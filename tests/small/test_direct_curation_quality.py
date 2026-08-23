@@ -426,6 +426,54 @@ def test_synthetic_incomplete_replay_is_unobserved_without_retrieval_credit(db_m
     assert evidence[0].productive_mutation_count == 0
 
 
+def test_quality_evidence_persists_advisory_writing_diagnostics(db_manager) -> None:
+    """Persist bounded writing signals without changing the quality outcome."""
+    memory_id = uuid4()
+    mutation = CurationQualityMutation(
+        mutation_id=uuid4(),
+        operation="rewrite_memory",
+        affected_memory_ids=(memory_id,),
+        verified=True,
+        evidence_id="diagnostics-evidence",
+        before_entities={
+            str(memory_id): {
+                "title": "Auth",
+                "summary": "Auth note.",
+                "content": "See src/auth.py for ENG-741.",
+            }
+        },
+        after_entities={
+            str(memory_id): {
+                "title": "JWT client authentication",
+                "summary": "JWT authentication uses src/auth.py for ENG-742.",
+                "content": "See src/auth.py for ENG-742.",
+            }
+        },
+    )
+    run = _direct_quality_run(_task())
+    SQLiteCurationStore(db_manager).create_run(run)
+    store = SQLiteCurationQualityStore(db_manager)
+    evidence = CurationQualitySampler(
+        quality_query=store,
+        search=_Search(),
+        repository=store,
+        sample_rate=1.0,
+    ).evaluate(run=run, mutations=[mutation])
+
+    diagnostics = evidence[0].engagement_evidence["retrieval_diagnostics"]
+    assert isinstance(diagnostics, dict)
+    assert diagnostics["records_compared"] == 1
+    assert diagnostics["before_anchor_count"] == 2
+    assert diagnostics["after_anchor_count"] == 2
+    assert diagnostics["preserved_anchor_count"] == 1
+    assert diagnostics["advisory_reasons"] == ["concrete_anchors_not_preserved"]
+    assert evidence[0].status == QualityOutcome.UNOBSERVED.value
+
+    stored = store.list_quality_evidence(run_id=evidence[0].run_id)
+    stored_diagnostics = stored[0].engagement_evidence["retrieval_diagnostics"]
+    assert stored_diagnostics == diagnostics
+
+
 @pytest.mark.parametrize(
     ("content_delta", "expected"),
     [

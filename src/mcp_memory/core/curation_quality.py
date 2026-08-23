@@ -479,6 +479,7 @@ class CurationQualitySampler:
             "policy_version": run.policy_version,
             "created_at": self._clock(),
         }
+        retrieval_diagnostics = _retrieval_writing_diagnostics(mutation)
         if identity_error is not None:
             return CurationQualityEvidence(
                 status=QualityOutcome.UNOBSERVED.value,
@@ -487,6 +488,7 @@ class CurationQualitySampler:
                 engagement_evidence={
                     "action_identity_error": identity_error,
                     "mutation_evidence_id": mutation.evidence_id,
+                    "retrieval_diagnostics": retrieval_diagnostics,
                 },
                 **common,
             )
@@ -496,7 +498,10 @@ class CurationQualitySampler:
                 status=QualityOutcome.UNVERIFIED.value,
                 useful_work=None,
                 neutral_reason="mutation_evidence_unverified",
-                engagement_evidence={"mutation_evidence_id": mutation.evidence_id},
+                engagement_evidence={
+                    "mutation_evidence_id": mutation.evidence_id,
+                    "retrieval_diagnostics": retrieval_diagnostics,
+                },
                 **common,
             )
         structural = evaluate_structural_mutation(
@@ -514,6 +519,7 @@ class CurationQualitySampler:
                 engagement_evidence={
                     "structural_verified": structural.verified,
                     "structural_details": dict(structural.details),
+                    "retrieval_diagnostics": retrieval_diagnostics,
                 },
                 **common,
             )
@@ -551,6 +557,7 @@ class CurationQualitySampler:
                 content_quality_score_after=content.after,
                 content_quality_delta=content.delta,
                 content_quality_improved=content.improved,
+                engagement_evidence={"retrieval_diagnostics": retrieval_diagnostics},
                 **common,
             )
 
@@ -599,6 +606,7 @@ class CurationQualitySampler:
                 engagement_evidence={
                     "query_provenance": query.provenance.value,
                     "query_trusted": query.trusted,
+                    "retrieval_diagnostics": retrieval_diagnostics,
                     **_replay_provenance(query, after_query_context, {}),
                 },
                 **common,
@@ -700,6 +708,7 @@ class CurationQualitySampler:
                 engagement_evidence={
                     "query_provenance": query.provenance.value,
                     "query_trusted": query.trusted,
+                    "retrieval_diagnostics": retrieval_diagnostics,
                     **_replay_provenance(query, after_query_context, after_epochs),
                     "consistency_flags": list(consistency.flags),
                 },
@@ -765,6 +774,7 @@ class CurationQualitySampler:
                 ),
                 "query_provenance": query.provenance.value,
                 "query_trusted": query.trusted,
+                "retrieval_diagnostics": retrieval_diagnostics,
                 **_replay_provenance(query, after_query_context, after_epochs),
                 "cluster_utility_delta": case.cluster_utility_delta,
                 "duplicate_density_change": case.duplicate_density_change,
@@ -1089,6 +1099,78 @@ def _content_quality_score(snapshot: Any) -> float | None:
     if re.search(r"(?:/[\w.-]+|#[0-9]+|[A-Z]{2,}-[0-9]+|\b(?:commit|error|exception)\b)", content, re.IGNORECASE):
         score += 1.0
     return round(score / 4.0, 3)
+
+
+_RETRIEVAL_ANCHOR_PATTERN = re.compile(
+    r"`[^`]+`"
+    r"|\b[\w.-]+(?:/[\w./-]+)+"
+    r"|/[\w./-]+"
+    r"|\b[A-Z]{2,}-\d+\b"
+    r"|\b\d{4}-\d{2}-\d{2}\b"
+    r"|\b[\w.-]+\.(?:py|js|jsx|ts|tsx|sql|md|json|yaml|yml)\b"
+)
+
+
+def _retrieval_writing_diagnostics(
+    mutation: CurationQualityMutation,
+) -> dict[str, object]:
+    """Describe durable writing signals without affecting mutation execution."""
+    ids = sorted(set(mutation.before_entities) | set(mutation.after_entities))
+    if not ids:
+        return {
+            "records_compared": 0,
+            "advisory_reasons": ["entity_snapshots_unavailable"],
+        }
+
+    before_anchor_count = after_anchor_count = preserved_anchor_count = 0
+    changed_records = missing_titles = missing_summaries = 0
+    reasons: set[str] = set()
+    for entity_id in ids:
+        before = _record_fields(mutation.before_entities.get(entity_id, {}))
+        after = _record_fields(mutation.after_entities.get(entity_id, {}))
+        before_surface = " ".join(before[field] for field in ("title", "summary", "content"))
+        after_surface = " ".join(after[field] for field in ("title", "summary", "content"))
+        before_anchors = _retrieval_anchors(before_surface)
+        after_anchors = _retrieval_anchors(" ".join(after[field] for field in ("title", "summary")))
+        before_anchor_count += len(before_anchors)
+        after_anchor_count += len(after_anchors)
+        preserved_anchor_count += len(before_anchors & after_anchors)
+        if before_surface != after_surface:
+            changed_records += 1
+        if not after["title"]:
+            missing_titles += 1
+            reasons.add("title_missing")
+        if not after["summary"]:
+            missing_summaries += 1
+            reasons.add("summary_missing")
+        if before_anchors - after_anchors:
+            reasons.add("concrete_anchors_not_preserved")
+
+    return {
+        "records_compared": len(ids),
+        "records_with_surface_changes": changed_records,
+        "before_anchor_count": before_anchor_count,
+        "after_anchor_count": after_anchor_count,
+        "preserved_anchor_count": preserved_anchor_count,
+        "new_anchor_count": max(after_anchor_count - preserved_anchor_count, 0),
+        "missing_after_title_count": missing_titles,
+        "missing_after_summary_count": missing_summaries,
+        "advisory_reasons": sorted(reasons),
+    }
+
+
+def _record_fields(snapshot: Mapping[str, Any]) -> dict[str, str]:
+    record = snapshot.get("record", snapshot)
+    if not isinstance(record, Mapping):
+        record = {}
+    return {
+        field: str(record.get(field) or "").strip()
+        for field in ("title", "summary", "content")
+    }
+
+
+def _retrieval_anchors(value: str) -> set[str]:
+    return {match.group(0).casefold() for match in _RETRIEVAL_ANCHOR_PATTERN.finditer(value)}
 
 
 def _neutral_query_reason(
