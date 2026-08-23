@@ -256,6 +256,10 @@ def build_curator_context_packet(
     graph_tokens: dict[str, str] = {}
     omissions: list[dict[str, str]] = []
     disclosed_chars = 0
+    scheduling_hints = {
+        str(record.id): curator_scheduling_hints(ctx, record)
+        for record in ordered_records
+    }
     for record in ordered_records:
         memory_id = str(record.id)
         if len(entries) >= configured_record_limit:
@@ -287,6 +291,7 @@ def build_curator_context_packet(
                 ),
                 adjacency=edges,
                 prior_feedback=curator_quality_feedback(ctx, record),
+                scheduling_hints=scheduling_hints[memory_id],
             )
         )
         disclosed_chars += entry_chars
@@ -326,6 +331,7 @@ def build_curator_context_packet(
             "scores": dict(seed_batch.strategy_selection_scores or {}),
             "signals": dict((seed_batch.selector_feature_snapshot or {}).get("strategy_signals", {})),
         },
+        "portfolio": curator_portfolio_advisory(ctx, ordered_records),
     }
     return CuratorContextPacket(payload=packet, packet_id=canonical_token(packet))
 
@@ -372,6 +378,48 @@ def _packet_edges(ctx: ApplicationContext, memory_id: str) -> list[dict[str, Any
     )
 
 
+def curator_scheduling_hints(ctx: ApplicationContext, record: Any) -> dict[str, Any]:
+    """Expose candidate history as provider-visible hints, never execution rules."""
+    memory_id = _candidate_uuid(record.id)
+    curation = getattr(ctx, "curation", None)
+    get_state = getattr(curation, "get_candidate_state", None)
+    if memory_id is None or not callable(get_state):
+        return {}
+    state = cast(CurationCandidateState | None, get_state(memory_id))
+    if state is None:
+        return {}
+    cooldown_until = getattr(state, "cooldown_until", None)
+    last_mutated_at = getattr(state, "last_mutated_at", None)
+    return {
+        "cooldown_until": (
+            cooldown_until.isoformat() if cooldown_until is not None else None
+        ),
+        "consecutive_no_op_count": getattr(state, "consecutive_no_op_count", 0),
+        "last_mutated_at": (
+            last_mutated_at.isoformat() if last_mutated_at is not None else None
+        ),
+        "last_disposition_reason": getattr(state, "last_disposition_reason", None),
+    }
+
+
+def curator_portfolio_advisory(ctx: ApplicationContext, records: list[Any]) -> dict[str, Any]:
+    """Summarize batch diversity and candidate history for provider planning."""
+    hints = [curator_scheduling_hints(ctx, record) for record in records]
+    return {
+        "record_count": len(records),
+        "types": {
+            memory_type: sum(1 for record in records if str(record.type) == memory_type)
+            for memory_type in sorted({str(record.type) for record in records})
+        },
+        "retrieval_friction_count": sum(
+            bool(retrieval_friction_flags(record)) for record in records
+        ),
+        "history_hints_count": sum(bool(hint) for hint in hints),
+        "cooldown_tracked_count": sum(bool(hint.get("cooldown_until")) for hint in hints),
+        "recent_mutation_count": sum(bool(hint.get("last_mutated_at")) for hint in hints),
+    }
+
+
 def _packet_record_entry(
     record: Any,
     *,
@@ -384,6 +432,7 @@ def _packet_record_entry(
     strategy_signals: dict[str, Any],
     adjacency: list[dict[str, Any]] | None,
     prior_feedback: dict[str, Any] | None,
+    scheduling_hints: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "memory_id": memory_id,
@@ -408,6 +457,7 @@ def _packet_record_entry(
             },
             "adjacency": _packet_adjacency(memory_id, adjacency),
             "prior_feedback": _packet_feedback(prior_feedback),
+            "scheduling_hints": dict(scheduling_hints or {}),
         },
         "disclosure": {
             "fields": ["memory_id", "title", "summary", "memory_type", "status"],

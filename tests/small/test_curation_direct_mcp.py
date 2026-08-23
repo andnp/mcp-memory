@@ -360,6 +360,9 @@ def test_curator_packet_bounds_adjacency_and_feedback() -> None:
         escalation_count=2,
         last_run_id=uuid4(),
         last_escalated_strategy="quality-signal",
+        cooldown_until=datetime(2026, 1, 1, 0, 5, tzinfo=UTC),
+        consecutive_no_op_count=3,
+        last_mutated_at=datetime(2026, 1, 1, 0, 2, tzinfo=UTC),
         coverage_evidence_json={"quality_regression": {"neutral_reason": "x" * 200}},
     )
     ctx = SimpleNamespace(
@@ -377,6 +380,20 @@ def test_curator_packet_bounds_adjacency_and_feedback() -> None:
     assert all(set(item) == {"memory_id", "direction", "type"} for item in evidence["adjacency"])
     assert evidence["prior_feedback"]["reason"] == "retrieval_regression"
     assert len(evidence["prior_feedback"]["neutral_reason"]) == 120
+    assert evidence["scheduling_hints"] == {
+        "cooldown_until": "2026-01-01T00:05:00+00:00",
+        "consecutive_no_op_count": 3,
+        "last_mutated_at": "2026-01-01T00:02:00+00:00",
+        "last_disposition_reason": "retrieval_regression",
+    }
+    assert packet["portfolio"] == {
+        "record_count": 1,
+        "types": {"fact": 1},
+        "retrieval_friction_count": 0,
+        "history_hints_count": 1,
+        "cooldown_tracked_count": 1,
+        "recent_mutation_count": 1,
+    }
 
 
 def test_curator_packet_identity_includes_record_evidence() -> None:
