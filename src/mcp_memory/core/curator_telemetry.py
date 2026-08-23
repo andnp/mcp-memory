@@ -24,6 +24,25 @@ class CuratorTokenTotals:
 
 
 @dataclass(frozen=True, slots=True)
+class CuratorTokenEconomics:
+    """Token denominators for comparing curator execution efficiency."""
+
+    uncached_input_tokens: int = 0
+    tokens_per_provider_attempt: float | None = None
+    tokens_per_verified_mutation: float | None = None
+    tokens_per_quality_evidence: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CuratorSessionTelemetry:
+    """Session and turn counts derived from identified provider attempts."""
+
+    session_count: int = 0
+    turn_count: int = 0
+    max_turns_per_session: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class CuratorTelemetryDiscrepancies:
     """Differences between independently persisted telemetry sources."""
 
@@ -63,6 +82,8 @@ class CuratorTelemetry:
     failures: int = 0
     retries: int = 0
     token_totals: CuratorTokenTotals = CuratorTokenTotals()
+    token_economics: CuratorTokenEconomics = CuratorTokenEconomics()
+    sessions: CuratorSessionTelemetry = CuratorSessionTelemetry()
     unattributed_calls: int = 0
     discrepancies: CuratorTelemetryDiscrepancies = CuratorTelemetryDiscrepancies()
     evidence_chain: CuratorEvidenceChain = CuratorEvidenceChain()
@@ -88,6 +109,7 @@ class CuratorProviderAggregation:
     failures: int = 0
     retries: int = 0
     token_totals: CuratorTokenTotals = CuratorTokenTotals()
+    sessions: CuratorSessionTelemetry = CuratorSessionTelemetry()
     unattributed_calls: int = 0
 
 
@@ -112,11 +134,14 @@ def aggregate_provider_attempts(
             identified[identity] = sample
 
     retry_groups: dict[str, int] = {}
+    session_turns: dict[str, int] = {}
     failures = 0
     tokens = CuratorTokenTotals()
     for sample in identified.values():
         group = f"{sample.task_id}:{sample.execution_epoch}"
         retry_groups[group] = retry_groups.get(group, 0) + 1
+        session = f"{sample.task_id}:{sample.execution_epoch}:{sample.request_id}"
+        session_turns[session] = session_turns.get(session, 0) + 1
         if sample.status not in {"success", "running"}:
             failures += 1
         tokens = _add_tokens(tokens, sample)
@@ -126,6 +151,11 @@ def aggregate_provider_attempts(
         failures=failures,
         retries=sum(max(count - 1, 0) for count in retry_groups.values()),
         token_totals=tokens,
+        sessions=CuratorSessionTelemetry(
+            session_count=len(session_turns),
+            turn_count=sum(session_turns.values()),
+            max_turns_per_session=max(session_turns.values(), default=0),
+        ),
         unattributed_calls=unattributed_calls,
     )
 
@@ -182,6 +212,12 @@ def project_curator_telemetry(
         retries=_non_negative_int(payload.get("retry_count")),
         unattributed_calls=_non_negative_int(payload.get("unattributed_provider_calls")),
     )
+    token_economics = _token_economics(
+        authoritative_provider.token_totals,
+        provider_attempts=authoritative_provider.provider_attempts,
+        verified_mutations=verified_mutations,
+        quality_evidence=quality_count,
+    )
     return CuratorTelemetry(
         internal_tool_calls=internal_tool_calls,
         provider_attempts=authoritative_provider.provider_attempts,
@@ -194,6 +230,8 @@ def project_curator_telemetry(
         failures=authoritative_provider.failures,
         retries=authoritative_provider.retries,
         token_totals=authoritative_provider.token_totals,
+        token_economics=token_economics,
+        sessions=authoritative_provider.sessions,
         unattributed_calls=authoritative_provider.unattributed_calls,
         discrepancies=CuratorTelemetryDiscrepancies(
             reported_tool_calls_delta=reported_tool_calls - internal_tool_calls,
@@ -210,6 +248,27 @@ def _non_negative_int(value: object) -> int:
     if isinstance(value, int):
         return max(value, 0)
     return 0
+
+
+def _token_economics(
+    totals: CuratorTokenTotals,
+    *,
+    provider_attempts: int,
+    verified_mutations: int,
+    quality_evidence: int,
+) -> CuratorTokenEconomics:
+    return CuratorTokenEconomics(
+        uncached_input_tokens=max(totals.input_tokens - totals.cached_input_tokens, 0),
+        tokens_per_provider_attempt=_ratio(totals.total_tokens, provider_attempts),
+        tokens_per_verified_mutation=_ratio(totals.total_tokens, verified_mutations),
+        tokens_per_quality_evidence=_ratio(totals.total_tokens, quality_evidence),
+    )
+
+
+def _ratio(numerator: int, denominator: int) -> float | None:
+    if denominator < 1:
+        return None
+    return round(numerator / denominator, 3)
 
 
 def classify_quality_utility(

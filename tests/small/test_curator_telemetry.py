@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-from mcp_memory.core.curator_telemetry import aggregate_provider_attempts, classify_quality_utility
+from mcp_memory.core.curator_telemetry import (
+    CuratorProviderAggregation,
+    CuratorTokenTotals,
+    aggregate_provider_attempts,
+    classify_quality_utility,
+    project_curator_telemetry,
+)
 from mcp_memory.management.reporting_rows import build_task_result_view
 from mcp_memory.operational_store_rows import ProviderUsageSample
 
@@ -41,6 +47,9 @@ def test_provider_attempt_aggregation_deduplicates_restart_rows() -> None:
     assert result.failures == 1
     assert result.retries == 1
     assert result.token_totals.total_tokens == 200
+    assert result.sessions.session_count == 1
+    assert result.sessions.turn_count == 2
+    assert result.sessions.max_turns_per_session == 2
 
 
 def test_provider_attempt_aggregation_surfaces_missing_identity() -> None:
@@ -139,3 +148,29 @@ def test_task_projection_reports_action_to_quality_evidence_gaps() -> None:
     assert view.curator_telemetry.evidence_chain.receipts_without_quality_evidence == 1
     assert view.curator_telemetry.evidence_chain.quality_evidence_without_receipt == 1
     assert view.curator_telemetry.evidence_chain.quality_evidence_without_action_id == 1
+
+
+def test_curator_telemetry_projects_token_economics_and_session_turns() -> None:
+    """Report token denominators beside provider session turn counts."""
+    telemetry = project_curator_telemetry(
+        {
+            "curation_campaign_result": {
+                "verified_mutation_count": 2,
+                "quality_evidence": [{"action_id": "action-1"}],
+            }
+        },
+        provider=CuratorProviderAggregation(
+            provider_attempts=2,
+            token_totals=CuratorTokenTotals(
+                input_tokens=1_000,
+                cached_input_tokens=200,
+                total_tokens=1_400,
+            ),
+        ),
+    )
+
+    assert telemetry.token_economics.uncached_input_tokens == 800
+    assert telemetry.token_economics.tokens_per_provider_attempt == 700.0
+    assert telemetry.token_economics.tokens_per_verified_mutation == 700.0
+    assert telemetry.token_economics.tokens_per_quality_evidence == 1_400.0
+    assert telemetry.sessions.session_count == 0
