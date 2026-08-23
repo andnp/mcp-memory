@@ -112,3 +112,30 @@ def test_task_projection_counts_composite_quality_denominators() -> None:
     assert view.curator_telemetry.quality_neutral == 1
     assert view.curator_telemetry.quality_regressions == 1
     assert view.curator_telemetry.quality_improvements == 1
+
+
+def test_task_projection_reports_action_to_quality_evidence_gaps() -> None:
+    """Expose evidence-chain gaps as telemetry without changing outcomes."""
+    view = build_task_result_view(
+        {
+            "curation_campaign_result": {
+                "curation_receipts": [
+                    {"action_id": "action-1"},
+                    {"action_id": "action-2"},
+                ],
+                "quality_evidence": [
+                    {"action_id": "action-2"},
+                    {"action_id": "action-3"},
+                    {},
+                ],
+            }
+        }
+    )
+
+    assert view.curator_telemetry is not None
+    assert view.curator_telemetry.evidence_chain.receipt_count == 2
+    assert view.curator_telemetry.evidence_chain.quality_evidence_count == 3
+    assert view.curator_telemetry.evidence_chain.matched_action_count == 1
+    assert view.curator_telemetry.evidence_chain.receipts_without_quality_evidence == 1
+    assert view.curator_telemetry.evidence_chain.quality_evidence_without_receipt == 1
+    assert view.curator_telemetry.evidence_chain.quality_evidence_without_action_id == 1

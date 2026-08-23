@@ -36,6 +36,19 @@ class CuratorTelemetryDiscrepancies:
 
 
 @dataclass(frozen=True, slots=True)
+class CuratorEvidenceChain:
+    """Observed links between action receipts and quality observations."""
+
+    receipt_count: int = 0
+    quality_evidence_count: int = 0
+    matched_action_count: int = 0
+    receipts_without_quality_evidence: int = 0
+    quality_evidence_without_receipt: int = 0
+    receipts_without_action_id: int = 0
+    quality_evidence_without_action_id: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class CuratorTelemetry:
     """Reconciled curator telemetry, separated by evidence authority."""
 
@@ -52,6 +65,7 @@ class CuratorTelemetry:
     token_totals: CuratorTokenTotals = CuratorTokenTotals()
     unattributed_calls: int = 0
     discrepancies: CuratorTelemetryDiscrepancies = CuratorTelemetryDiscrepancies()
+    evidence_chain: CuratorEvidenceChain = CuratorEvidenceChain()
 
     @property
     def compatibility_mutations(self) -> int:
@@ -147,6 +161,10 @@ def project_curator_telemetry(
     quality = campaign_payload.get("quality_evidence", payload.get("quality_evidence"))
     quality_count = len(quality) if isinstance(quality, list) else 0
     quality_counts = _classify_quality_evidence(quality)
+    evidence_chain = _evidence_chain(
+        campaign_payload.get("curation_receipts", payload.get("curation_receipts")),
+        quality,
+    )
     internal_tool_calls = _non_negative_int(
         campaign_payload.get("tool_calls_executed", payload.get("tool_calls_executed"))
     )
@@ -182,6 +200,7 @@ def project_curator_telemetry(
             reported_mutations_delta=reported_mutations - productive_mutations,
             verified_mutations_delta=verified_mutations - productive_mutations,
         ),
+        evidence_chain=evidence_chain,
     )
 
 
@@ -224,3 +243,34 @@ def _classify_quality_evidence(value: object) -> dict[QualityClassification, int
         )
         counts[classification] += 1
     return counts
+
+
+def _evidence_chain(receipts: object, quality: object) -> CuratorEvidenceChain:
+    receipt_rows = receipts if isinstance(receipts, list) else []
+    quality_rows = quality if isinstance(quality, list) else []
+    receipt_ids = {
+        str(row["action_id"])
+        for row in receipt_rows
+        if isinstance(row, Mapping) and row.get("action_id")
+    }
+    quality_ids = {
+        str(row["action_id"])
+        for row in quality_rows
+        if isinstance(row, Mapping) and row.get("action_id")
+    }
+    matched = receipt_ids & quality_ids
+    return CuratorEvidenceChain(
+        receipt_count=len(receipt_rows),
+        quality_evidence_count=len(quality_rows),
+        matched_action_count=len(matched),
+        receipts_without_quality_evidence=max(len(receipt_ids - quality_ids), 0),
+        quality_evidence_without_receipt=max(len(quality_ids - receipt_ids), 0),
+        receipts_without_action_id=sum(
+            not isinstance(row, Mapping) or not row.get("action_id")
+            for row in receipt_rows
+        ),
+        quality_evidence_without_action_id=sum(
+            not isinstance(row, Mapping) or not row.get("action_id")
+            for row in quality_rows
+        ),
+    )
