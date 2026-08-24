@@ -435,8 +435,8 @@ async def test_postgres_integration_public_memory_tools_work_through_real_runtim
             (
                 await call_memory_tool(
                     runtime,
-                    "read_memory_record",
-                    {"memory_id": memory_id},
+                    "read_memory_records",
+                    {"memory_refs": [f"mem-{memory_record.memory_ref}"]},
                 )
             )[0].text
         )
@@ -448,8 +448,8 @@ async def test_postgres_integration_public_memory_tools_work_through_real_runtim
             for result in search_payload["results"]
         )
         assert "status" not in read_payload
-        assert read_payload["record"]["memory_ref"] == f"mem-{memory_record.memory_ref}"
-        assert read_payload["record"]["content"] == "This memory should be searchable through the public MCP tools."
+        assert read_payload["records"][0]["memory_ref"] == f"mem-{memory_record.memory_ref}"
+        assert read_payload["records"][0]["content"] == "This memory should be searchable through the public MCP tools."
 
         assert runtime.db_manager is not None
         with runtime.db_manager.open_connection() as connection:

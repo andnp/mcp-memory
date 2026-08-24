@@ -38,72 +38,33 @@ async def test_call_memory_tool_returns_placeholder_payload() -> None:
 
 
 def test_get_memory_tools_returns_expected_names() -> None:
-    """Expose the verified disposition in the public observation schema."""
+    """Expose only the minimal public memory surface."""
     tools = get_memory_tools()
     names = [tool.name for tool in tools]
 
     assert names == [
         "record_thought",
-        "record_skill_observation",
-        "resolve_skill_observation",
-        "get_skill_review_ledger",
         "search_memory_records",
         "read_memory_records",
-        "read_memory_record",
-    ]
-    observation_tool = next(tool for tool in tools if tool.name == "record_skill_observation")
-    assert observation_tool.input_schema["required"] == [
-        "title",
-        "summary",
-        "content",
-        "skill",
-        "observation_kind",
-        "privacy_classification",
-    ]
-    resolution_tool = next(tool for tool in tools if tool.name == "resolve_skill_observation")
-    assert resolution_tool.input_schema["properties"]["resolution"]["enum"] == [
-        "actioned",
-        "deferred",
-        "verified",
     ]
 
     search_tool = next(tool for tool in tools if tool.name == "search_memory_records")
     assert search_tool.description is not None
-    assert "read_memory_record" in search_tool.description
-    read_tool = next(tool for tool in tools if tool.name == "read_memory_record")
+    assert "read_memory_records" in search_tool.description
+    assert set(search_tool.input_schema["properties"]) == {"query", "limit", "memory_type"}
+    read_tool = next(tool for tool in tools if tool.name == "read_memory_records")
     assert read_tool.description is not None
     assert read_tool.input_schema == {
         "type": "object",
         "properties": {
-            "memory_id": {"type": "string"},
-            "include_relationships": {
-                "type": "boolean",
-                "description": "Include incoming/outgoing relationship edges. Defaults to false to save tokens.",
+            "memory_refs": {
+                "type": "array",
+                "items": {"type": "string"},
+                "minItems": 1,
+                "maxItems": 20,
             },
-            "include_superseded": {
-                "type": "boolean",
-                "description": "Include superseded record breadcrumbs. Defaults to false to save tokens.",
-            },
-                "include_metadata": {
-                    "type": "boolean",
-                    "description": "Include maintenance metadata and workspace IDs. Defaults to false to save tokens.",
-                },
-                "summary_only": {
-                    "type": "boolean",
-                    "description": "Return a bounded summary projection without content.",
-                },
-                "content_offset": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "description": "Optional character offset for a bounded content chunk.",
-                },
-                "content_limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "Optional maximum characters in the returned content chunk.",
-                },
-            },
-        "required": ["memory_id"],
+        },
+        "required": ["memory_refs"],
     }
 
 
@@ -115,7 +76,6 @@ def test_skill_review_scope_advertises_only_read_tools() -> None:
         "get_skill_review_ledger",
         "search_memory_records",
         "read_memory_records",
-        "read_memory_record",
     ]
     assert allowed_memory_tool_names(SKILL_REVIEW_READ_ONLY_SCOPE) == frozenset(names)
 
@@ -126,13 +86,17 @@ def test_unknown_memory_tool_scope_is_rejected() -> None:
         get_memory_tools("untrusted")
 
 
-def test_skill_review_writer_scope_advertises_only_batch_commit() -> None:
-    """Expose only the atomic disposition writer to the separate writer session."""
+def test_skill_review_writer_scope_advertises_skill_writers() -> None:
+    """Keep skill observation mutations behind the explicit writer scope."""
     names = [tool.name for tool in get_memory_tools(SKILL_REVIEW_WRITER_SCOPE)]
 
-    assert names == ["commit_skill_review"]
+    assert names == [
+        "record_skill_observation",
+        "resolve_skill_observation",
+        "commit_skill_review",
+    ]
     assert allowed_memory_tool_names(SKILL_REVIEW_WRITER_SCOPE) == frozenset(names)
-    tool = get_memory_tools(SKILL_REVIEW_WRITER_SCOPE)[0]
+    tool = next(tool for tool in get_memory_tools(SKILL_REVIEW_WRITER_SCOPE) if tool.name == "commit_skill_review")
     assert tool.input_schema["properties"]["protocol_version"] == {"type": "integer", "const": 2}
 
 

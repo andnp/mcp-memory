@@ -6,7 +6,6 @@ from mcp_memory.application.skill_review_contract import (
     parse_skill_review_commit_request,
     parse_skill_review_ledger_request,
 )
-from mcp_memory.mcp.tools import RETRIEVAL_MODES
 from mcp_memory.toolkit.arg_validation import (
     optional_bool,
     optional_nonnegative_int,
@@ -54,24 +53,42 @@ def parse_skill_review_ledger_arguments(arguments: dict) -> SkillReviewLedgerReq
     return parse_skill_review_ledger_request(arguments)
 
 
-def parse_search_arguments(arguments: dict) -> dict:
-    retrieval_mode = arguments.get("retrieval_mode", "hybrid")
-    if not isinstance(retrieval_mode, str):
-        raise TypeError("retrieval_mode must be a string")
-    if retrieval_mode not in RETRIEVAL_MODES:
-        raise ValueError("retrieval_mode must be keyword, semantic, or hybrid")
-    return {
+def parse_search_arguments(arguments: dict, *, caller_kind: str = "external") -> dict:
+    if caller_kind == "external":
+        removed = sorted(
+            set(arguments).intersection(
+                {"workspace_id", "status", "tags", "include_superseded", "debug", "retrieval_mode"}
+            )
+        )
+        if removed:
+            raise ValueError(f"unsupported search arguments: {', '.join(removed)}")
+    parsed = {
         "query": require_string(arguments, "query"),
         "limit": optional_positive_int(arguments, "limit", 5),
         "adaptive_limit": "limit" not in arguments,
-        "workspace_id": optional_string(arguments, "workspace_id"),
         "memory_type": optional_string(arguments, "memory_type"),
-        "status": optional_string(arguments, "status"),
-        "tags": tuple(string_list(arguments, "tags")),
-        "include_superseded": optional_bool(arguments, "include_superseded", False),
-        "debug": optional_bool(arguments, "debug", False),
-        "retrieval_mode": retrieval_mode,
     }
+    if caller_kind == "internal":
+        parsed.update(
+            {
+                "workspace_id": optional_string(arguments, "workspace_id"),
+                "status": optional_string(arguments, "status"),
+                "tags": tuple(string_list(arguments, "tags")),
+                "include_superseded": optional_bool(arguments, "include_superseded", False),
+                "debug": optional_bool(arguments, "debug", False),
+            }
+        )
+    else:
+        parsed.update(
+            {
+                "workspace_id": None,
+                "status": None,
+                "tags": (),
+                "include_superseded": False,
+                "debug": False,
+            }
+        )
+    return parsed
 
 
 def parse_read_arguments(arguments: dict, *, caller_kind: str) -> dict:
@@ -95,25 +112,56 @@ def parse_read_arguments(arguments: dict, *, caller_kind: str) -> dict:
 
 
 def parse_batch_read_arguments(arguments: dict, *, caller_kind: str) -> dict:
-    field_name = "memory_refs" if "memory_refs" in arguments else "memory_ids"
+    if caller_kind == "external":
+        removed = sorted(
+            set(arguments).intersection(
+                {
+                    "memory_ids",
+                    "include_relationships",
+                    "include_superseded",
+                    "include_metadata",
+                    "summary_only",
+                    "content_offset",
+                    "content_limit",
+                }
+            )
+        )
+        if removed:
+            raise ValueError(f"unsupported read arguments: {', '.join(removed)}")
+    field_name = (
+        "memory_refs"
+        if caller_kind == "external" or "memory_refs" in arguments
+        else "memory_ids"
+    )
     memory_ids = list(dict.fromkeys(string_list(arguments, field_name, required=True)))
     maximum = 20 if caller_kind == "external" else 50
     if len(memory_ids) > maximum:
         raise ValueError(f"memory_ids must contain at most {maximum} identifiers")
-    return {
-        "memory_ids": memory_ids,
-        "include_relationships": optional_bool(
-            arguments, "include_relationships", caller_kind == "internal"
-        ),
-        "include_superseded": optional_bool(
-            arguments, "include_superseded", caller_kind == "internal"
-        ),
-        "include_metadata": optional_bool(arguments, "include_metadata", False),
-        "summary_only": optional_bool(arguments, "summary_only", False),
-        "content_offset": optional_nonnegative_int(arguments, "content_offset", 0),
-        "content_limit": (
-            optional_positive_int(arguments, "content_limit", 4_000)
-            if arguments.get("content_limit") is not None
-            else None
-        ),
-    }
+    parsed: dict[str, object] = {"memory_ids": memory_ids}
+    if caller_kind == "internal":
+        parsed.update(
+            {
+                "include_relationships": optional_bool(arguments, "include_relationships", True),
+                "include_superseded": optional_bool(arguments, "include_superseded", True),
+                "include_metadata": optional_bool(arguments, "include_metadata", False),
+                "summary_only": optional_bool(arguments, "summary_only", False),
+                "content_offset": optional_nonnegative_int(arguments, "content_offset", 0),
+                "content_limit": (
+                    optional_positive_int(arguments, "content_limit", 4_000)
+                    if arguments.get("content_limit") is not None
+                    else None
+                ),
+            }
+        )
+    else:
+        parsed.update(
+            {
+                "include_relationships": False,
+                "include_superseded": False,
+                "include_metadata": False,
+                "summary_only": False,
+                "content_offset": 0,
+                "content_limit": None,
+            }
+        )
+    return parsed

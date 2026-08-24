@@ -144,7 +144,7 @@ def search_memory_records_service(
     *,
     caller_kind: str = "external",
 ) -> dict:
-    parsed = parse_search_arguments(arguments)
+    parsed = parse_search_arguments(arguments, caller_kind=caller_kind)
     return SearchMemoryRecordsUseCase(
         _memory_read_dependencies(ctx), _ContextBoundRetrievalTelemetry(ctx)
     ).execute(parsed, caller_kind=caller_kind)
@@ -156,7 +156,7 @@ async def search_memory_records_async_service(
     *,
     caller_kind: str = "external",
 ) -> dict:
-    parsed = parse_search_arguments(arguments)
+    parsed = parse_search_arguments(arguments, caller_kind=caller_kind)
     if ctx.repository is not None:
         return await SearchMemoryRecordsUseCase(
             _memory_read_dependencies(ctx),

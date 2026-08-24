@@ -111,11 +111,10 @@ The following tools are exposed via the MCP server:
 
 ### Minimal Public Surface
 - `record_thought`: Record a raw system-1 thought in the system-1 journal. In shared Postgres `writeback` mode, this can degrade into a durable local outbox queue when the authoritative write times out or connectivity fails.
-- `search_memory_records`: Search relational memory records with compact summary-first results and staged ranking over weighted keyword + optional semantic retrieval. Debug mode exposes score/workspace/ranking details.
-- `read_memory_record`: Read one memory record by stable reference or legacy UUID with only the reference, title, and content by default. Relationships, superseded breadcrumbs, and metadata are explicit opt-ins.
+- `search_memory_records`: Search relational memory records with compact summary-first results and staged ranking over weighted keyword + optional semantic retrieval.
 - `read_memory_records`: Read up to 20 records by stable references in one call; unresolved references are included only when present.
 
-Agent-facing search results use `memory_ref` values such as `mem-123`. These references are persisted with each memory and are stable across restarts and migrations. Read tools accept both stable references and legacy UUIDs; UUIDs remain canonical in storage, telemetry, lineage, and debug/admin payloads.
+Agent-facing search results use `memory_ref` values such as `mem-123`. These references are persisted with each memory and are stable across restarts and migrations. The public read tool accepts stable references; UUIDs remain canonical in storage, telemetry, lineage, and debug/admin payloads.
 
 Everything else is intentionally kept out of the public MCP surface. Admin, migration, browsing, and operational views belong in the daemon management surface or CLI, not in the assistant-facing protocol.
 
@@ -140,7 +139,7 @@ Current maintenance/runtime highlights:
 - Agentic ingest prefers ingest-specific internal tools, preserving lineage and summarize-task enqueueing in the tool layer rather than in prompt-only behavior.
 - Deduplicator observation absorption stays deterministic; provider-assisted rewriting is reserved for fact-to-fact merges.
 - Provider usage reporting in `admin overview` and the dashboard is task-attributed, so you can see which background task is actually consuming model time.
-- Search debug output exposes graph/ranking fields useful for live tuning and dogfooding.
+- Internal search diagnostics expose graph/ranking fields useful for live tuning and dogfooding.
 
 For deeper architecture/history context, use `docs/README.md` rather than treating this README as the entire design archive.
 

@@ -8,7 +8,7 @@ The memory graph is represented by explicit typed rows in the `links` table.
 This allows:
 - lineage tracking through `SUPERSEDES`
 - dependency tracking through explicit typed links
-- progressive historical discovery through `read_memory_record`
+- progressive historical discovery through `read_memory_records`
 - durable relationships independent of memory titles or markdown syntax
 
 ## 2. Current Relationship Model
@@ -23,9 +23,8 @@ Relationships live in SQLite.
 
 ### 2.2 Active Retrieval Behavior
 - `search_memory_records` hides superseded memories by default
-- `read_memory_record` returns compact relationship counts by default
-- `read_memory_record` returns incoming/outgoing relationships when `include_relationships` is requested
-- `read_memory_record` returns superseded breadcrumbs when `include_superseded` is requested
+- `read_memory_records` returns compact records by default
+- relationship and supersession details remain available through internal maintenance reads
 
 ### 2.3 Current Link Authoring Boundary
 The runtime stores typed links relationally, but link authoring is not part of the minimal public MCP surface.

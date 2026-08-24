@@ -9,14 +9,14 @@
 This cache improves bounded-latency and degraded-read UX for:
 
 - `search_memory_records`
-- `read_memory_record`
+- `read_memory_records`
 
 The cache is **not** authoritative.
 Postgres remains authoritative at all times.
 
 ### Current implementation
 
-1. `storage.cache.mode = "readonly"` provides readthrough and degraded cached behavior for `search_memory_records` and `read_memory_record`.
+1. `storage.cache.mode = "readonly"` provides readthrough and degraded cached behavior for `search_memory_records` and `read_memory_records`.
 2. Exact hot search-response cache hits are active with conservative short-lived freshness.
 3. Cached memory-record payloads and cached search projections use authoritative validation tokens.
 4. Cached search projections can power degraded local search over recently seen records when authoritative search fails.

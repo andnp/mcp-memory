@@ -122,11 +122,15 @@ async def test_e2e_search_and_read_persist_across_runtime_recreation(monkeypatch
             )
         )
         read_payload = _payload_text(
-            await call_memory_tool(runtime_two, "read_memory_record", {"memory_id": record.id})
+            await call_memory_tool(
+                runtime_two,
+                "read_memory_records",
+                {"memory_refs": [f"mem-{record.memory_ref}"]},
+            )
         )
         assert [result["memory_ref"] for result in search_payload["results"]] == [
             f"mem-{record.memory_ref}"
         ]
-        assert read_payload["record"]["memory_ref"] == f"mem-{record.memory_ref}"
+        assert read_payload["records"][0]["memory_ref"] == f"mem-{record.memory_ref}"
     finally:
         runtime_two.close()

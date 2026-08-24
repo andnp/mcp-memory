@@ -35,8 +35,8 @@ async def test_search_and_read_tools_work_with_seeded_repository_records(
 
         read_result = await call_memory_tool(
             runtime,
-            "read_memory_record",
-            {"memory_id": record.id},
+            "read_memory_records",
+            {"memory_refs": [f"mem-{record.memory_ref}"]},
         )
         search_result = await call_memory_tool(
             runtime,
@@ -46,8 +46,8 @@ async def test_search_and_read_tools_work_with_seeded_repository_records(
         read_payload = json.loads(read_result[0].text)
         search_payload = json.loads(search_result[0].text)
 
-        assert read_payload["record"]["title"] == "Relational bootstrap"
-        assert "metadata" not in read_payload["record"]
+        assert read_payload["records"][0]["title"] == "Relational bootstrap"
+        assert "metadata" not in read_payload["records"][0]
         assert record.memory_ref is not None
         assert [result["memory_ref"] for result in search_payload["results"]] == [
             f"mem-{record.memory_ref}"
@@ -82,19 +82,19 @@ async def test_search_and_read_tools_persist_across_runtime_recreation(
     try:
         read_result = await call_memory_tool(
             second_runtime,
-            "read_memory_record",
-            {"memory_id": record.id},
+            "read_memory_records",
+            {"memory_refs": [f"mem-{record.memory_ref}"]},
         )
         search_result = await call_memory_tool(
             second_runtime,
             "search_memory_records",
-            {"query": "persistent fact", "workspace_id": second_runtime.workspace_id},
+            {"query": "persistent fact"},
         )
 
         read_payload = json.loads(read_result[0].text)
         search_payload = json.loads(search_result[0].text)
 
-        assert read_payload["record"]["title"] == "Persistent fact"
+        assert read_payload["records"][0]["title"] == "Persistent fact"
         assert record.memory_ref is not None
         assert [result["memory_ref"] for result in search_payload["results"]] == [
             f"mem-{record.memory_ref}"

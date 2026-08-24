@@ -1,23 +1,34 @@
 from mcp.types import Tool
 
+PUBLIC_MEMORY_TOOL_NAMES = frozenset(
+    {
+        "record_thought",
+        "search_memory_records",
+        "read_memory_records",
+    }
+)
 SKILL_REVIEW_READ_ONLY_SCOPE = "skill_review_read_only"
 SKILL_REVIEW_READ_ONLY_TOOLS = frozenset(
     {
         "get_skill_review_ledger",
         "search_memory_records",
         "read_memory_records",
-        "read_memory_record",
     }
 )
 SKILL_REVIEW_WRITER_SCOPE = "skill_review_writer"
-SKILL_REVIEW_WRITER_TOOLS = frozenset({"commit_skill_review"})
-RETRIEVAL_MODES = ("keyword", "semantic", "hybrid")
+SKILL_REVIEW_WRITER_TOOLS = frozenset(
+    {
+        "record_skill_observation",
+        "resolve_skill_observation",
+        "commit_skill_review",
+    }
+)
 
 
-def allowed_memory_tool_names(tool_scope: str | None = None) -> frozenset[str] | None:
+def allowed_memory_tool_names(tool_scope: str | None = None) -> frozenset[str]:
     """Return the tool names permitted by an optional stdio scope."""
     if tool_scope is None:
-        return None
+        return PUBLIC_MEMORY_TOOL_NAMES
     if tool_scope == SKILL_REVIEW_READ_ONLY_SCOPE:
         return SKILL_REVIEW_READ_ONLY_TOOLS
     if tool_scope == SKILL_REVIEW_WRITER_SCOPE:
@@ -27,8 +38,8 @@ def allowed_memory_tool_names(tool_scope: str | None = None) -> frozenset[str] |
     return frozenset()
 
 
-def get_memory_tools(tool_scope: str | None = None, *, include_writer_tools: bool = False) -> list[Tool]:
-    """Describe public memory tools, optionally restricted to a read-only scope."""
+def get_memory_tools(tool_scope: str | None = None) -> list[Tool]:
+    """Describe public memory tools, optionally restricted to a scoped surface."""
     tools = [
         Tool(
             name="record_thought",
@@ -159,8 +170,7 @@ def get_memory_tools(tool_scope: str | None = None, *, include_writer_tools: boo
             description=(
                 "Search relational memory records with summary-first results. "
                 "Results use compact format (memory_ref, title, summary) to minimize tokens. "
-                "Use summaries to choose promising memory_ref values, then read with read_memory_record "
-                "or read_memory_records. "
+                "Use summaries to choose promising memory_ref values, then read with read_memory_records. "
                 "Omit `limit` unless you need a strict fixed cap; when omitted, search may return an adaptive number of high-confidence results."
             ),
             input_schema={
@@ -172,28 +182,7 @@ def get_memory_tools(tool_scope: str | None = None, *, include_writer_tools: boo
                         "minimum": 1,
                         "description": "Optional strict cap. Omit this unless you specifically need a fixed result count; omitted requests may return an adaptive number of high-confidence matches.",
                     },
-                    "workspace_id": {
-                        "type": "string",
-                        "description": "Optional explicit workspace filter. Omit for global search; the caller workspace only influences ranking.",
-                    },
                     "memory_type": {"type": "string"},
-                    "status": {"type": "string"},
-                    "tags": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "Return records that have every listed tag.",
-                    },
-                    "include_superseded": {"type": "boolean"},
-                    "debug": {
-                        "type": "boolean",
-                        "description": "Opt-in diagnostics with bounded per-result evidence.",
-                    },
-                    "retrieval_mode": {
-                        "type": "string",
-                        "enum": list(RETRIEVAL_MODES),
-                        "default": "hybrid",
-                        "description": "Optional retrieval strategy. Defaults to hybrid.",
-                    },
                 },
                 "required": ["query"],
             },
@@ -201,10 +190,8 @@ def get_memory_tools(tool_scope: str | None = None, *, include_writer_tools: boo
         Tool(
             name="read_memory_records",
             description=(
-                "Read up to 20 memory records by memory_refs or legacy UUIDs in one call. "
-                "The legacy memory_ids field is also accepted. "
-                "Returns compact records plus a missing list; optional relationships, superseded breadcrumbs, "
-                "and metadata can be requested when needed."
+                "Read up to 20 memory records by stable memory_refs in one call. "
+                "Returns compact records plus a missing list."
             ),
             input_schema={
                 "type": "object",
@@ -215,68 +202,10 @@ def get_memory_tools(tool_scope: str | None = None, *, include_writer_tools: boo
                         "minItems": 1,
                         "maxItems": 20,
                     },
-                    "memory_ids": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "minItems": 1,
-                        "maxItems": 20,
-                    },
-                    "include_relationships": {"type": "boolean"},
-                    "include_superseded": {"type": "boolean"},
-                    "include_metadata": {"type": "boolean"},
-                    "summary_only": {"type": "boolean"},
-                    "content_offset": {"type": "integer", "minimum": 0},
-                    "content_limit": {"type": "integer", "minimum": 1},
                 },
-                "anyOf": [
-                    {"required": ["memory_refs"]},
-                    {"required": ["memory_ids"]},
-                ],
-            },
-        ),
-        Tool(
-            name="read_memory_record",
-            description=(
-                "Read one memory record using its memory_ref or legacy UUID. Returns minimal fields "
-                "(memory_ref, title, content) by default to save tokens. Request optional extras "
-                "(relationships, superseded, metadata) only when needed."
-            ),
-            input_schema={
-                "type": "object",
-                "properties": {
-                    "memory_id": {"type": "string"},
-                    "include_relationships": {
-                        "type": "boolean",
-                        "description": "Include incoming/outgoing relationship edges. Defaults to false to save tokens.",
-                    },
-                    "include_superseded": {
-                        "type": "boolean",
-                        "description": "Include superseded record breadcrumbs. Defaults to false to save tokens.",
-                    },
-                    "include_metadata": {
-                        "type": "boolean",
-                        "description": "Include maintenance metadata and workspace IDs. Defaults to false to save tokens.",
-                    },
-                    "summary_only": {
-                        "type": "boolean",
-                        "description": "Return a bounded summary projection without content.",
-                    },
-                    "content_offset": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "description": "Optional character offset for a bounded content chunk.",
-                    },
-                    "content_limit": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "description": "Optional maximum characters in the returned content chunk.",
-                    },
-                },
-                "required": ["memory_id"],
+                "required": ["memory_refs"],
             },
         ),
     ]
     allowed = allowed_memory_tool_names(tool_scope)
-    if allowed is None and not include_writer_tools:
-        return [tool for tool in tools if tool.name not in SKILL_REVIEW_WRITER_TOOLS]
-    return [tool for tool in tools if allowed is None or tool.name in allowed]
+    return [tool for tool in tools if tool.name in allowed]

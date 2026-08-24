@@ -26,7 +26,7 @@ from mcp_memory.utils.read_through_cache import (
 )
 
 SEARCH_READ_GUIDANCE = (
-    "Read promising memory_ref values with read_memory_record or read_memory_records."
+    "Read promising memory_ref values with read_memory_records."
 )
 _FRESH_SEARCH_CACHE_HIT_TTL_SECONDS = 5.0
 _CACHE_VALIDATION_TOKENS_FIELD = "_cache_validation_tokens"
@@ -71,11 +71,6 @@ def build_search_cache_request(
     policy_version: str = DEFAULT_SEARCH_POLICY_VERSION,
     feature_fingerprint: str | None = None,
 ) -> SharedReadCacheSearchRequest:
-    retrieval_mode = arguments.get("retrieval_mode", "hybrid")
-    if retrieval_mode != "hybrid":
-        feature_fingerprint = (
-            f"{feature_fingerprint or 'default'}|retrieval_mode={retrieval_mode}"
-        )
     return SharedReadCacheSearchRequest(
         query=str(arguments["query"]),
         workspace_id=(

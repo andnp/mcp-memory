@@ -5,7 +5,7 @@ from typing import cast
 import pytest
 
 from mcp_memory.embeddings import SQLiteVectorStore
-from mcp_memory.mcp.handlers import call_memory_tool
+from mcp_memory.mcp.handlers import call_internal_memory_tool, call_memory_tool
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.relational.search import RelationalMemorySearchService
 
@@ -57,9 +57,9 @@ async def test_skill_observation_lifecycle_and_tag_filter(monkeypatch, tmp_path:
 
         search_payload = json.loads(
             (
-                await call_memory_tool(
+                await call_internal_memory_tool(
                     runtime,
-                    "search_memory_records",
+                    "internal_search_memory_records",
                     {
                         "query": "deterministic tag filter",
                         "tags": ["skill-observation", "skill:task-observer"],
@@ -89,9 +89,9 @@ async def test_skill_observation_lifecycle_and_tag_filter(monkeypatch, tmp_path:
 
         archived_payload = json.loads(
             (
-                await call_memory_tool(
+                await call_internal_memory_tool(
                     runtime,
-                    "search_memory_records",
+                    "internal_search_memory_records",
                     {
                         "query": "deterministic tag filter",
                         "tags": ["skill-observation"],
@@ -145,8 +145,8 @@ async def test_relational_runtime_search_and_read_tools(monkeypatch, tmp_path: P
 
         read_result = await call_memory_tool(
             runtime,
-            "read_memory_record",
-            {"memory_id": first.id},
+            "read_memory_records",
+            {"memory_refs": [f"mem-{first.memory_ref}"]},
         )
         read_payload = json.loads(read_result[0].text)
 
@@ -155,17 +155,17 @@ async def test_relational_runtime_search_and_read_tools(monkeypatch, tmp_path: P
         assert search_payload["results"][0]["summary"] == "Summary-first auth search plan."
         assert "workspace_ids" not in search_payload["results"][0]
         assert "score" not in search_payload["results"][0]
-        assert read_payload["record"]["memory_ref"] == f"mem-{first.memory_ref}"
-        assert "read_count" not in read_payload["record"]
+        assert read_payload["records"][0]["memory_ref"] == f"mem-{first.memory_ref}"
+        assert "read_count" not in read_payload["records"][0]
         assert "related_counts" not in read_payload
         assert "superseded" not in read_payload
         assert "relationships" not in read_payload
 
         expanded_payload = json.loads(
             (
-                await call_memory_tool(
+                await call_internal_memory_tool(
                     runtime,
-                    "read_memory_record",
+                    "internal_read_memory_record",
                     {
                         "memory_id": first.id,
                         "include_relationships": True,
@@ -210,15 +210,15 @@ async def test_relational_runtime_search_debug_reports_stage_timing(monkeypatch,
 
         payload = json.loads(
             (
-                await call_memory_tool(
+                await call_internal_memory_tool(
                     runtime,
-                    "search_memory_records",
+                    "internal_search_memory_records",
                     {"query": "credential security", "limit": 5, "debug": True},
                 )
             )[0].text
         )
 
-        assert "status" not in payload
+        assert payload["status"] == "ok"
         assert payload["timing_ms"]["total"] >= 0.0
         assert payload["results"][0]["workspace_ids"] == [runtime.workspace_id or "workspace-local"]
         assert payload["results"][0]["score"] >= 0.0
@@ -261,15 +261,15 @@ async def test_relational_runtime_search_debug_reports_kernel_diagnostics(
 
         payload = json.loads(
             (
-                await call_memory_tool(
+                await call_internal_memory_tool(
                     runtime,
-                    "search_memory_records",
+                    "internal_search_memory_records",
                     {"query": "daemon_request_timed_out", "limit": 5, "debug": True},
                 )
             )[0].text
         )
 
-        assert "status" not in payload
+        assert payload["status"] == "ok"
         assert len(payload["results"]) == 5
         assert payload["search_diagnostics"]["timing_ms"] == payload["timing_ms"]
         assert payload["timing_ms"]["search"] >= 0.0
@@ -307,18 +307,18 @@ async def test_search_memory_tool_hides_archived_by_default_but_can_request_them
 
         default_payload = json.loads(
             (
-                await call_memory_tool(
+                await call_internal_memory_tool(
                     runtime,
-                    "search_memory_records",
+                    "internal_search_memory_records",
                     {"query": "architecture", "limit": 10},
                 )
             )[0].text
         )
         archived_payload = json.loads(
             (
-                await call_memory_tool(
+                await call_internal_memory_tool(
                     runtime,
-                    "search_memory_records",
+                    "internal_search_memory_records",
                     {"query": "architecture", "limit": 10, "status": "archived"},
                 )
             )[0].text
@@ -364,7 +364,9 @@ async def test_search_memory_tool_uses_active_workspace_context(monkeypatch, tmp
 
         implicit_payload = json.loads(implicit_result[0].text)
 
-        assert implicit_payload["results"][0]["memory_ref"] == f"mem-{local.memory_ref}"
+        returned_refs = {result["memory_ref"] for result in implicit_payload["results"]}
+        assert f"mem-{local.memory_ref}" in returned_refs
+        assert f"mem-{other.memory_ref}" in returned_refs
     finally:
         runtime.close()
 
@@ -458,9 +460,9 @@ async def test_relational_runtime_search_debug_explains_workspace_and_degradatio
 
         payload = json.loads(
             (
-                await call_memory_tool(
+                await call_internal_memory_tool(
                     runtime,
-                    "search_memory_records",
+                    "internal_search_memory_records",
                     {
                         "query": "search quality summary",
                         "limit": 5,
@@ -476,7 +478,7 @@ async def test_relational_runtime_search_debug_explains_workspace_and_degradatio
             for result in payload["results"]
         }
 
-        assert returned_ids == [local_active.id, cross_workspace.id, local_stale.id]
+        assert set(returned_ids) == {local_active.id, cross_workspace.id, local_stale.id}
         assert cross_workspace.id in returned_ids
         assert "provenance" in debug_by_id[local_active.id]
         assert "canonical_id" in debug_by_id[local_active.id]

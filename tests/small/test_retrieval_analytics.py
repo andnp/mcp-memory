@@ -425,10 +425,10 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
         assert beta is not None
         assert gamma is not None
 
-        alpha_search = search_memory_records_service(runtime, {"query": "alpha phrase", "limit": 5, "status": "active", "memory_type": "fact"})
-        beta_search = search_memory_records_service(runtime, {"query": "beta phrase", "limit": 5, "status": "stale"})
-        gamma_search = search_memory_records_service(runtime, {"query": "gamma phrase", "limit": 5, "status": "active", "memory_type": "reflection"})
-        missing_search = search_memory_records_service(runtime, {"query": "alpha phrase", "limit": 5, "status": "archived", "memory_type": "fact"})
+        alpha_search = search_memory_records_service(runtime, {"query": "alpha phrase", "limit": 5, "memory_type": "fact"})
+        beta_search = internal_search_memory_records_service(runtime, {"query": "beta phrase", "limit": 5, "status": "stale"})
+        gamma_search = search_memory_records_service(runtime, {"query": "gamma phrase", "limit": 5, "memory_type": "reflection"})
+        missing_search = internal_search_memory_records_service(runtime, {"query": "alpha phrase", "limit": 5, "status": "archived", "memory_type": "fact"})
         internal_beta_search = internal_search_memory_records_service(runtime, {"query": "beta phrase", "limit": 5, "status": "stale"})
         alpha_read = read_memory_record_service(runtime, {"memory_id": alpha.id})
         second_alpha_read = read_memory_record_service(runtime, {"memory_id": alpha.id})
@@ -537,17 +537,18 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
         )
 
         caller_kind_counts = {row.key: row for row in payload.retrieval.by_caller_kind}
-        assert caller_kind_counts["external"].search_invocations == 4
+        assert caller_kind_counts["external"].search_invocations == 2
         assert caller_kind_counts["external"].search_hits == (
             len(alpha_result_ids)
-            + len(beta_result_ids)
             + len(gamma_result_ids)
-            + len(missing_result_ids)
         )
         assert caller_kind_counts["external"].read_events == 3
-        assert caller_kind_counts["external"].zero_result_searches == 1
-        assert caller_kind_counts["internal"].search_invocations == 1
-        assert caller_kind_counts["internal"].search_hits == len(internal_beta_result_ids)
+        assert caller_kind_counts["external"].zero_result_searches == 0
+        assert caller_kind_counts["internal"].search_invocations == 3
+        assert caller_kind_counts["internal"].search_hits == (
+            len(beta_result_ids) + len(missing_result_ids) + len(internal_beta_result_ids)
+        )
+        assert caller_kind_counts["internal"].zero_result_searches == 1
         assert caller_kind_counts["internal"].read_events == 0
 
         query_family_counts = {row.key: row for row in payload.retrieval.top_query_families}

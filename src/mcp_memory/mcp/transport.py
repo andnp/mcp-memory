@@ -248,7 +248,6 @@ def _resolve_execution_epoch(
 def tool_services() -> dict[str, ToolService]:
     from mcp_memory.mcp.services import (
         commit_skill_review_service,
-        read_memory_record_service,
         read_memory_records_service,
         record_skill_observation_service,
         record_thought_service,
@@ -264,7 +263,6 @@ def tool_services() -> dict[str, ToolService]:
         "commit_skill_review": commit_skill_review_service,
         "get_skill_review_ledger": skill_review_ledger_service,
         "search_memory_records": search_memory_records_async_service,
-        "read_memory_record": read_memory_record_service,
         "read_memory_records": read_memory_records_service,
     }
 

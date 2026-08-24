@@ -1108,7 +1108,7 @@ def test_search_memory_records_service_serves_stale_cache_on_authoritative_failu
                 "score": 0.9,
             }
         ],
-        "recommended_follow_up_tool": "read_memory_record",
+        "recommended_follow_up_tool": "read_memory_records",
         "guidance": "cached guidance",
     }
     request = SharedReadCacheSearchRequest(
@@ -1336,7 +1336,7 @@ def test_search_memory_records_service_skips_cache_for_internal_calls(tmp_path: 
         {
             "status": "ok",
             "results": [],
-            "recommended_follow_up_tool": "read_memory_record",
+            "recommended_follow_up_tool": "read_memory_records",
             "guidance": "cached guidance",
         },
     )
@@ -1387,7 +1387,7 @@ def test_search_memory_records_service_short_circuits_on_fresh_cache_hit(
                 "score": 0.9,
             }
         ],
-        "recommended_follow_up_tool": "read_memory_record",
+        "recommended_follow_up_tool": "read_memory_records",
         "guidance": "cached guidance",
     }
     monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 100.0)
@@ -1404,7 +1404,7 @@ def test_search_memory_records_service_short_circuits_on_fresh_cache_hit(
     assert response == {
         "status": "ok",
         "results": [_compact_projection_payload(cached_payload["results"][0])],
-        "recommended_follow_up_tool": "read_memory_record",
+        "recommended_follow_up_tool": "read_memory_records",
         "guidance": "cached guidance",
     }
     assert search_service.calls == 0
@@ -1597,7 +1597,7 @@ def test_search_memory_records_service_refreshes_expired_cache_entry(
     cached_payload = {
         "status": "ok",
         "results": [],
-        "recommended_follow_up_tool": "read_memory_record",
+        "recommended_follow_up_tool": "read_memory_records",
         "guidance": "cached guidance",
     }
     monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 100.0)
@@ -1635,14 +1635,16 @@ def test_search_memory_records_service_debug_bypasses_fresh_cache_hit(
         {
             "status": "ok",
             "results": [],
-            "recommended_follow_up_tool": "read_memory_record",
+            "recommended_follow_up_tool": "read_memory_records",
             "guidance": "cached guidance",
         },
     )
     search_service = CountingSearchService()
     ctx = _build_context(read_cache=cache, relational_search=search_service)
     monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 104.0)
-    response = search_memory_records_service(ctx, {"query": "warm cache", "debug": True})
+    response = search_memory_records_service(
+        ctx, {"query": "warm cache", "debug": True}, caller_kind="internal"
+    )
 
     assert response["status"] == "ok"
     assert "timing_ms" in response["search_diagnostics"]
@@ -1656,7 +1658,9 @@ def test_search_memory_records_service_debug_call_does_not_warm_projection_rows(
     cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
     search_service = ProjectionAwareSearchService(token_by_memory_id={"memory-1": "token-1"})
     ctx = _build_context(read_cache=cache, relational_search=search_service)
-    response = search_memory_records_service(ctx, {"query": "warm cache", "debug": True})
+    response = search_memory_records_service(
+        ctx, {"query": "warm cache", "debug": True}, caller_kind="internal"
+    )
 
     assert response["status"] == "ok"
     assert "timing_ms" in response["search_diagnostics"]
@@ -1693,7 +1697,7 @@ def test_search_memory_records_service_uses_stale_fallback_after_hot_hit_ttl_exp
                 "score": 0.9,
             }
         ],
-        "recommended_follow_up_tool": "read_memory_record",
+        "recommended_follow_up_tool": "read_memory_records",
         "guidance": "cached guidance",
     }
     monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 100.0)
@@ -1729,7 +1733,7 @@ def test_search_memory_records_service_stale_exact_fallback_takes_precedence_ove
     stale_payload = {
         "status": "ok",
         "results": [_projection_payload("memory-stale", title="Exact stale hit", summary="Exact cached response")],
-        "recommended_follow_up_tool": "read_memory_record",
+        "recommended_follow_up_tool": "read_memory_records",
         "guidance": "cached guidance",
     }
     monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 100.0)
@@ -1916,7 +1920,9 @@ def test_search_memory_records_service_projection_fallback_is_disabled_for_inter
         search_memory_records_service(ctx, {"query": "warm cache"}, caller_kind="internal")
 
     with pytest.raises(TimeoutError, match="authoritative search timed out"):
-        search_memory_records_service(ctx, {"query": "warm cache", "debug": True})
+        search_memory_records_service(
+            ctx, {"query": "warm cache", "debug": True}, caller_kind="internal"
+        )
 
 
 def test_shared_read_cache_projection_search_respects_filters_and_ignores_tokenless_rows(
@@ -2109,7 +2115,7 @@ def test_shared_read_cache_metrics_snapshot_tracks_inventory_and_zero_safe_rates
         {
             "status": "ok",
             "results": [],
-            "recommended_follow_up_tool": "read_memory_record",
+            "recommended_follow_up_tool": "read_memory_records",
             "guidance": "cached guidance",
         },
     )
@@ -2417,7 +2423,7 @@ def test_search_memory_records_service_coalesced_authoritative_failure_preserves
     cached_payload = {
         "status": "ok",
         "results": [_projection_payload("memory-1", title="Warm cache", summary="Cached result")],
-        "recommended_follow_up_tool": "read_memory_record",
+        "recommended_follow_up_tool": "read_memory_records",
         "guidance": "cached guidance",
     }
     monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 100.0)

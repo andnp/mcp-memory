@@ -15,19 +15,15 @@
 
 ## 2. Progressive Discovery Tools
 
-1. **`search_memories`**:
-    - **Inputs**: `query`, `limit`, with optional `memory_type` / `status`.
+1. **`search_memory_records`**:
+    - **Inputs**: `query`, `limit`, with optional `memory_type`.
     - **Workspace Context**: caller workspace is runtime context supplied by the client/proxy layer, not an agent-controlled search argument.
     - **Outputs**: Returns compact summary-first matches by default: `memory_ref`, title, and summary. `memory_ref` is rendered as `mem-<number>` for agents; canonical UUIDs remain available in debug/audit fields.
     - **Telemetry**: Updates `last_surfaced_at` for all returned results in one batch write.
-2. **`read_memory`**:
-    - **Inputs**: `memory_ref` or a legacy UUID.
-    - **Outputs**: Returns only the stable reference, title, and full record content by default. Relationship edges, superseded breadcrumbs, and metadata/workspace routing fields are explicit opt-ins for callers that need traceability.
-    - **Side Effect**: Decays `access_score` and adds `+1.0` (Working Memory boost).
-3. **`read_memory_records`**:
-    - **Inputs**: Up to 20 `memory_ref` values or legacy UUIDs.
+2. **`read_memory_records`**:
+    - **Inputs**: Up to 20 stable `memory_ref` values.
     - **Outputs**: Returns all found records and a separate missing-reference list without aborting the batch.
-4. **`record_thought`**: Quickly stashes raw context into System 1.
+3. **`record_thought`**: Quickly stashes raw context into System 1.
 
 ## 3. Search Ranking & Scoring Pipeline (The 10-Stage Gauntlet)
 

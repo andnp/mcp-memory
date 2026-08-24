@@ -15,7 +15,7 @@ This document defines the highest-value user journeys that should stay green as 
 - background ingest worker
 - relational repository
 - `search_memory_records`
-- `read_memory_record`
+- `read_memory_records`
 
 **Key invariants:**
 - the ingest task is created once at the threshold and reused afterward
@@ -31,7 +31,7 @@ This document defines the highest-value user journeys that should stay green as 
 - `create_memory_link`
 - `delete_memory_link`
 - relational `links` table
-- `read_memory_record`
+- `read_memory_records`
 
 **Key invariants:**
 - creating a link makes it visible in the read payload immediately
@@ -61,7 +61,7 @@ This document defines the highest-value user journeys that should stay green as 
 - relational SQLite storage
 - daemon shutdown/reacquire
 - `search_memory_records`
-- `read_memory_record`
+- `read_memory_records`
 
 **Key invariants:**
 - seeded records survive runtime shutdown

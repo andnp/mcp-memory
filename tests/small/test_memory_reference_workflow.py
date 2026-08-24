@@ -8,9 +8,10 @@ import pytest
 from mcp_memory.application.ports import MemoryReadContext, MemorySearchPort
 from mcp_memory.config import Config
 from mcp_memory.context import ApplicationContext, MemoryReadCapabilities
+from mcp_memory.mcp.adapters import parse_batch_read_arguments, parse_search_arguments
+from mcp_memory.mcp.internal_read_services import internal_read_memory_records_service
 from mcp_memory.mcp.services import (
     _memory_read_dependencies,
-    read_memory_record_service,
     read_memory_records_service,
     search_memory_records_service,
 )
@@ -18,6 +19,15 @@ from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
 
 pytestmark = pytest.mark.small
+
+
+def test_public_read_and_search_parsers_reject_removed_controls() -> None:
+    """Reject lifecycle, diagnostics, and legacy read controls at the public boundary."""
+    with pytest.raises(ValueError, match="unsupported search arguments: status"):
+        parse_search_arguments({"query": "memory", "status": "active"})
+
+    with pytest.raises(ValueError, match="unsupported read arguments: memory_ids"):
+        parse_batch_read_arguments({"memory_ids": ["legacy-id"]}, caller_kind="external")
 
 
 def test_services_prefer_composed_memory_read_capabilities() -> None:
@@ -94,13 +104,13 @@ def test_agent_search_read_batch_workflow_uses_stable_references(db_manager) -> 
     assert {record["memory_ref"] for record in batch["records"]} == set(references)
     assert batch["missing"] == ["mem-999999"]
 
-    singular = read_memory_record_service(context, {"memory_id": references[0]})
-    assert singular["status"] == "ok"
-    assert singular["record"]["memory_ref"] == references[0]
+    single = read_memory_records_service(context, {"memory_refs": [references[0]]})
+    assert single["status"] == "ok"
+    assert single["records"][0]["memory_ref"] == references[0]
 
-    legacy = read_memory_record_service(context, {"memory_id": first.id})
+    legacy = read_memory_records_service(context, {"memory_refs": [first.id]})
     assert legacy["status"] == "ok"
-    assert legacy["record"]["memory_ref"] == f"mem-{first.memory_ref}"
+    assert legacy["records"][0]["memory_ref"] == f"mem-{first.memory_ref}"
 
     context.retrieval_telemetry.flush()
     rows = db_manager.get_connection().execute(
@@ -147,23 +157,23 @@ def test_read_supports_summary_and_bounded_content_projections(db_manager) -> No
     )
     assert record is not None
 
-    summary = read_memory_record_service(
+    summary = internal_read_memory_records_service(
         context,
-        {"memory_id": f"mem-{record.memory_ref}", "summary_only": True},
+        {"memory_refs": [f"mem-{record.memory_ref}"], "summary_only": True},
     )
-    chunk = read_memory_record_service(
+    chunk = internal_read_memory_records_service(
         context,
         {
-            "memory_id": f"mem-{record.memory_ref}",
+            "memory_refs": [f"mem-{record.memory_ref}"],
             "content_offset": 5,
             "content_limit": 10,
         },
     )
 
-    assert summary["record"] == {
+    assert summary["records"][0] == {
         "memory_ref": f"mem-{record.memory_ref}",
         "title": "Projection memory",
         "summary": "Compact projection summary.",
     }
-    assert chunk["record"]["content"] == "5678901234"
-    assert chunk["record"]["content_has_more"] is True
+    assert chunk["records"][0]["content"] == "5678901234"
+    assert chunk["records"][0]["content_has_more"] is True

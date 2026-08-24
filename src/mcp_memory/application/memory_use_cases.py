@@ -283,7 +283,6 @@ def _search_memory_records(
         "tags": arguments["tags"],
         "include_superseded": arguments["include_superseded"],
         "debug": debug_enabled,
-        "retrieval_mode": arguments.get("retrieval_mode", "hybrid"),
     }
     cache_request = build_search_cache_request(
         ctx,
@@ -377,96 +376,58 @@ def _search_memory_records(
     repair_health_before = _embedding_repair_health_snapshot(ctx)
     authoritative_search_started = perf_counter()
     try:
-        if execution_arguments["retrieval_mode"] == "hybrid":
-            retrieval_port = cast(MemoryRetrievalPort, retrieval)
-            request = MemorySearchRequest(
-                query=query,
-                workspace_id=execution_arguments["workspace_id"],
-                limit=execution_arguments["limit"],
-                adaptive_limit=execution_arguments["adaptive_limit"],
-                memory_type=execution_arguments["memory_type"],
-                status=execution_arguments["status"],
-                tags=execution_arguments["tags"],
-                include_superseded=execution_arguments["include_superseded"],
-                ranking_workspace_id=execution_arguments["ranking_workspace_id"],
-            )
-            typed_diagnostics = callable(
-                getattr(retrieval_port, "search_sync_with_diagnostics", None)
-            )
-            typed_search = callable(getattr(retrieval_port, "search_sync", None))
-            if debug_enabled and typed_diagnostics:
-                outcome, diagnostics = retrieval_port.search_sync_with_diagnostics(
-                    request,
-                    debug=True,
-                )
-                raw_search_results = outcome.results
-                results = [_to_relational_search_result(result) for result in outcome.results]
-                for result in results:
-                    if result.ranking_debug is not None:
-                        result.ranking_debug["final_duplicate"] = (
-                            result.memory_id
-                            in (getattr(diagnostics, "final_duplicate_ids", None) or [])
-                        )
-            elif debug_enabled:
-                started_at = perf_counter()
-                outcome = retrieval_port.search_sync(request)
-                raw_search_results = outcome.results
-                total_ms = (perf_counter() - started_at) * 1000.0
-                try:
-                    diagnostics = build_search_execution_diagnostics(
-                        outcome,
-                        workspace_id=request.workspace_id,
-                        ranking_workspace_id=request.ranking_workspace_id,
-                        total_ms=total_ms,
-                        debug=True,
-                    )
-                except AttributeError:
-                    diagnostics = SearchExecutionDiagnostics(
-                        timing_ms={"total": round(total_ms, 3)},
-                    )
-                results = [_to_relational_search_result(result) for result in outcome.results]
-                for result in results:
-                    if result.ranking_debug is not None:
-                        result.ranking_debug["final_duplicate"] = (
-                            result.memory_id in (diagnostics.final_duplicate_ids or [])
-                        )
-            elif typed_search:
-                outcome = retrieval_port.search_sync(request)
-                raw_search_results = outcome.results
-                results = [_to_relational_search_result(result) for result in outcome.results]
-            else:
-                outcome = retrieval_port.search_sync(request)
-                raw_search_results = outcome.results
-                results = [_to_relational_search_result(result) for result in outcome.results]
-        elif debug_enabled:
-            outcome, diagnostics = retrieval.search_sync_with_diagnostics(
-                query,
-                limit=execution_arguments["limit"],
-                adaptive_limit=execution_arguments["adaptive_limit"],
-                workspace_id=execution_arguments["workspace_id"],
-                memory_type=execution_arguments["memory_type"],
-                status=execution_arguments["status"],
-                tags=execution_arguments["tags"],
-                include_superseded=execution_arguments["include_superseded"],
-                ranking_workspace_id=execution_arguments["ranking_workspace_id"],
-                filters={"retrieval_mode": execution_arguments["retrieval_mode"]},
+        retrieval_port = cast(MemoryRetrievalPort, retrieval)
+        request = MemorySearchRequest(
+            query=query,
+            workspace_id=execution_arguments["workspace_id"],
+            limit=execution_arguments["limit"],
+            adaptive_limit=execution_arguments["adaptive_limit"],
+            memory_type=execution_arguments["memory_type"],
+            status=execution_arguments["status"],
+            tags=execution_arguments["tags"],
+            include_superseded=execution_arguments["include_superseded"],
+            ranking_workspace_id=execution_arguments["ranking_workspace_id"],
+        )
+        typed_diagnostics = getattr(retrieval_port, "search_sync_with_diagnostics", None)
+        if debug_enabled and callable(typed_diagnostics):
+            outcome, diagnostics = retrieval_port.search_sync_with_diagnostics(
+                request,
                 debug=True,
             )
             raw_search_results = outcome.results
             results = [_to_relational_search_result(result) for result in outcome.results]
+            for result in results:
+                if result.ranking_debug is not None:
+                    result.ranking_debug["final_duplicate"] = (
+                        result.memory_id
+                        in (getattr(diagnostics, "final_duplicate_ids", None) or [])
+                    )
+        elif debug_enabled:
+            started_at = perf_counter()
+            outcome = retrieval_port.search_sync(request)
+            raw_search_results = outcome.results
+            total_ms = (perf_counter() - started_at) * 1000.0
+            try:
+                diagnostics = build_search_execution_diagnostics(
+                    outcome,
+                    workspace_id=request.workspace_id,
+                    ranking_workspace_id=request.ranking_workspace_id,
+                    total_ms=total_ms,
+                    debug=True,
+                )
+            except AttributeError:
+                diagnostics = SearchExecutionDiagnostics(
+                    timing_ms={"total": round(total_ms, 3)},
+                )
+            results = [_to_relational_search_result(result) for result in outcome.results]
+            for result in results:
+                if result.ranking_debug is not None:
+                    result.ranking_debug["final_duplicate"] = (
+                        result.memory_id in (diagnostics.final_duplicate_ids or [])
+                    )
         else:
-            outcome = retrieval.search_sync(
-                query,
-                limit=execution_arguments["limit"],
-                adaptive_limit=execution_arguments["adaptive_limit"],
-                workspace_id=execution_arguments["workspace_id"],
-                memory_type=execution_arguments["memory_type"],
-                status=execution_arguments["status"],
-                tags=execution_arguments["tags"],
-                include_superseded=execution_arguments["include_superseded"],
-                ranking_workspace_id=execution_arguments["ranking_workspace_id"],
-                filters={"retrieval_mode": execution_arguments["retrieval_mode"]},
-            )
+            outcome = retrieval_port.search_sync(request)
+            raw_search_results = outcome.results
             results = [_to_relational_search_result(result) for result in outcome.results]
     except Exception as error:
         _finish_inflight_search_coalescing(ctx, inflight_search, error=error)
@@ -647,9 +608,8 @@ async def _search_memory_records_async(
         tags=arguments["tags"],
         include_superseded=arguments["include_superseded"],
     )
-    retrieval_filters = {
+    retrieval_filters: dict[str, object] = {
         "_ranking_workspace_id": ctx.workspace_id,
-        "retrieval_mode": arguments.get("retrieval_mode", "hybrid"),
     }
     diagnostics = None
     if arguments["debug"]:

@@ -26,8 +26,9 @@ from mcp_memory.daemon_ports import DaemonMetadataProvider, DaemonRoutesProvider
 from mcp_memory.daemon_transport import DaemonZmqServer, request_daemon_json
 from mcp_memory.hook_reminders import HookReminderService
 from mcp_memory.management.service import ManagementService
+from mcp_memory.mcp.internal_read_services import internal_search_memory_records_service
 from mcp_memory.mcp.runtime import create_runtime
-from mcp_memory.mcp.services import read_memory_record_service, search_memory_records_service
+from mcp_memory.mcp.services import read_memory_record_service
 from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.runtime_logging import SQLiteStructuredLogHandler
 from mcp_memory.storage.shared_read_cache import SharedReadCache
@@ -119,8 +120,8 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         )
         assert primary is not None and superseded is not None
         seed_runtime.repository.add_link(primary.id, superseded.id, "SUPERSEDES", "Superseded during epic 6")
-        search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5, "status": "active"})
-        search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5, "status": "archived"})
+        internal_search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5, "status": "active"})
+        internal_search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5, "status": "archived"})
         read_memory_record_service(seed_runtime, {"memory_id": primary.id})
         read_memory_record_service(seed_runtime, {"memory_id": primary.id})
         foreign_memory = seed_runtime.repository.create_memory(
