@@ -44,6 +44,9 @@ def test_get_memory_tools_returns_expected_names() -> None:
 
     assert names == [
         "record_thought",
+        "record_skill_observation",
+        "resolve_skill_observation",
+        "get_skill_review_ledger",
         "search_memory_records",
         "read_memory_records",
     ]

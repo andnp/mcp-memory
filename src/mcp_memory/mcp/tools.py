@@ -3,6 +3,9 @@ from mcp.types import Tool
 PUBLIC_MEMORY_TOOL_NAMES = frozenset(
     {
         "record_thought",
+        "record_skill_observation",
+        "resolve_skill_observation",
+        "get_skill_review_ledger",
         "search_memory_records",
         "read_memory_records",
     }
