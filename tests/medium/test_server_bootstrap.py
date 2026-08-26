@@ -12,7 +12,10 @@ from mcp.types import TextContent
 
 from mcp_memory.cli import main
 from mcp_memory.mcp.handlers import call_internal_memory_tool, call_memory_tool
-from mcp_memory.mcp.internal_tools import get_internal_maintenance_tools
+from mcp_memory.mcp.internal_tools import (
+    INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX,
+    get_internal_maintenance_tools,
+)
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.mcp.tools import (
     SKILL_REVIEW_READ_ONLY_SCOPE,
@@ -438,6 +441,39 @@ def test_mcp_server_tool_requests_raise_after_exhausting_retry_budget(monkeypatc
             {"content": "retry budget exhausted", "__workspace_root": "demo-workspace"},
         ),
     ]
+
+
+@pytest.mark.asyncio
+async def test_internal_maintenance_proxy_lists_the_mutation_tools_it_proxies() -> None:
+    """Serve the maintenance surface from the internal proxy, not the public allowlist."""
+    server = MCPServer(
+        workspace_root="demo-workspace",
+        server_name="mcp-memory-internal",
+        tool_path_prefix=INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX,
+    )
+    server._daemon = object()
+    requested_paths: list[str] = []
+
+    def maintenance_tools(path: str, _payload: dict | None) -> dict[str, object]:
+        requested_paths.append(path)
+        return {
+            "tools": [
+                {"name": tool.name, "description": tool.description, "inputSchema": tool.input_schema}
+                for tool in get_internal_maintenance_tools()
+            ]
+        }
+
+    server._request_json_with_recovery = maintenance_tools  # type: ignore[method-assign]
+
+    handler = server.server.get_request_handler("tools/list")
+    assert handler is not None
+    result = cast(
+        types.ListToolsResult,
+        await handler.handler(cast(Any, None), types.PaginatedRequestParams()),
+    )
+
+    assert requested_paths == [INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX]
+    assert {tool.name for tool in result.tools} == {tool.name for tool in get_internal_maintenance_tools()}
 
 
 @pytest.mark.asyncio

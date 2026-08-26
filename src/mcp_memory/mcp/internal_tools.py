@@ -2,6 +2,13 @@ from mcp.types import Tool
 
 from mcp_memory.mcp.internal_search_contract import INTERNAL_SEARCH_TOOL_NAME
 
+INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX = "/internal/maintenance/tools"
+
+
+def internal_maintenance_tool_names() -> frozenset[str]:
+    """Return the tool names served by the internal maintenance surface."""
+    return frozenset(tool.name for tool in get_internal_maintenance_tools())
+
 
 def get_internal_maintenance_tools() -> list[Tool]:
     return [
