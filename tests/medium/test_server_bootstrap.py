@@ -11,6 +11,7 @@ from mcp import types
 from mcp.types import TextContent
 
 from mcp_memory.cli import main
+from mcp_memory.core.curation_investigation import CURATOR_AGENT_TOOLS
 from mcp_memory.mcp.handlers import call_internal_memory_tool, call_memory_tool
 from mcp_memory.mcp.internal_tools import (
     INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX,
@@ -474,6 +475,99 @@ async def test_internal_maintenance_proxy_lists_the_mutation_tools_it_proxies() 
 
     assert requested_paths == [INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX]
     assert {tool.name for tool in result.tools} == {tool.name for tool in get_internal_maintenance_tools()}
+
+
+@pytest.mark.asyncio
+async def test_internal_maintenance_proxy_admits_every_curator_agent_tool() -> None:
+    """Keep the curator's agent session stocked with the tools it is allowed to call."""
+    server = MCPServer(
+        workspace_root="demo-workspace",
+        server_name="mcp-memory-internal",
+        tool_path_prefix=INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX,
+    )
+    server._daemon = object()
+
+    def maintenance_tools(_path: str, _payload: dict | None) -> dict[str, object]:
+        return {
+            "tools": [
+                {"name": tool.name, "description": tool.description, "inputSchema": tool.input_schema}
+                for tool in get_internal_maintenance_tools()
+            ]
+        }
+
+    server._request_json_with_recovery = maintenance_tools  # type: ignore[method-assign]
+
+    handler = server.server.get_request_handler("tools/list")
+    assert handler is not None
+    result = cast(
+        types.ListToolsResult,
+        await handler.handler(cast(Any, None), types.PaginatedRequestParams()),
+    )
+
+    assert set(CURATOR_AGENT_TOOLS) <= {tool.name for tool in result.tools}
+
+
+@pytest.mark.asyncio
+async def test_internal_maintenance_proxy_forwards_a_curator_mutation_call() -> None:
+    """Forward an allowed maintenance mutation instead of rejecting it as out of scope."""
+    server = MCPServer(
+        workspace_root="demo-workspace",
+        server_name="mcp-memory-internal",
+        tool_path_prefix=INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX,
+    )
+    server._daemon = object()
+    requested_paths: list[str] = []
+
+    def archive_record(path: str, _payload: dict | None) -> dict[str, object]:
+        requested_paths.append(path)
+        return {"contents": [{"text": "archived"}]}
+
+    server._request_json_with_recovery = archive_record  # type: ignore[method-assign]
+
+    handler = server.server.get_request_handler("tools/call")
+    assert handler is not None
+    result = cast(
+        types.CallToolResult,
+        await handler.handler(
+            cast(Any, None),
+            types.CallToolRequestParams(
+                name="internal_archive_memory_record",
+                arguments={"memory_id": "mem-1"},
+            ),
+        ),
+    )
+
+    assert requested_paths == [f"{INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX}/internal_archive_memory_record"]
+    assert not result.is_error
+
+
+@pytest.mark.asyncio
+async def test_public_proxy_never_serves_internal_maintenance_tools() -> None:
+    """Keep maintenance mutations off the public surface even when the daemon offers them."""
+    server = MCPServer(workspace_root="demo-workspace")
+    server._daemon = object()
+
+    def every_tool(_path: str, _payload: dict | None) -> dict[str, object]:
+        tools = get_internal_maintenance_tools() + get_memory_tools()
+        return {
+            "tools": [
+                {"name": tool.name, "description": tool.description, "inputSchema": tool.input_schema}
+                for tool in tools
+            ]
+        }
+
+    server._request_json_with_recovery = every_tool  # type: ignore[method-assign]
+
+    handler = server.server.get_request_handler("tools/list")
+    assert handler is not None
+    result = cast(
+        types.ListToolsResult,
+        await handler.handler(cast(Any, None), types.PaginatedRequestParams()),
+    )
+
+    names = {tool.name for tool in result.tools}
+    assert names == {tool.name for tool in get_memory_tools()}
+    assert not any(name.startswith("internal_") for name in names)
 
 
 @pytest.mark.asyncio
