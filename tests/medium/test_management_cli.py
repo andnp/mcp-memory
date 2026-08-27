@@ -581,7 +581,7 @@ def test_run_command_records_logs_without_polluting_stdio(monkeypatch, tmp_path:
     async def fake_run(self) -> None:
         logging.getLogger("mcp_memory.server").info("stdio bootstrap log")
 
-    monkeypatch.setattr("mcp_memory.cli.MCPServer.run", fake_run)
+    monkeypatch.setattr("mcp_memory.server.MCPServer.run", fake_run)
 
     result = runner.invoke(main, ["run", "--workspace-root", str(workspace)])
 

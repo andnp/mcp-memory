@@ -47,7 +47,7 @@ def test_cli_run_invokes_server_with_workspace_root(monkeypatch) -> None:
         async def run(self) -> None:
             captured["ran"] = True
 
-    monkeypatch.setattr("mcp_memory.cli.MCPServer", FakeServer)
+    monkeypatch.setattr("mcp_memory.server.MCPServer", FakeServer)
 
     result = runner.invoke(main, ["run", "--workspace-root", "demo-workspace"])
 

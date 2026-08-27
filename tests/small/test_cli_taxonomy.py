@@ -29,7 +29,7 @@ def test_run_forwards_to_existing_stdio_proxy_helper(monkeypatch) -> None:
         captured["server_name"] = server_name
         captured["tool_path_prefix"] = tool_path_prefix
 
-    monkeypatch.setattr("mcp_memory.cli._run_stdio_proxy", fake_run_stdio_proxy)
+    monkeypatch.setattr("mcp_memory.cli_proxy._run_stdio_proxy", fake_run_stdio_proxy)
 
     result = runner.invoke(main, ["--debug", "run", "--workspace-root", "/tmp/demo"])
 
@@ -60,7 +60,7 @@ def test_internal_run_forwards_to_existing_internal_stdio_proxy_helper(monkeypat
         captured["server_name"] = server_name
         captured["tool_path_prefix"] = tool_path_prefix
 
-    monkeypatch.setattr("mcp_memory.cli._run_stdio_proxy", fake_run_stdio_proxy)
+    monkeypatch.setattr("mcp_memory.cli_proxy._run_stdio_proxy", fake_run_stdio_proxy)
 
     result = runner.invoke(main, ["--debug", "internal-run", "--workspace-root", "/tmp/demo"])
 

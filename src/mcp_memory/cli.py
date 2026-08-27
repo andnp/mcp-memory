@@ -32,7 +32,7 @@ from mcp_memory.cli_admin_commands import (
 from mcp_memory.cli_daemon_commands import build_daemon_command_family
 from mcp_memory.cli_hook_runner_commands import build_hook_runner_command
 from mcp_memory.cli_memory import build_memory_group
-from mcp_memory.cli_stdio_proxy_commands import build_stdio_proxy_command_family
+from mcp_memory.cli_proxy import stdio_proxy_command_family
 from mcp_memory.cli_tui import run_monitor_tui
 from mcp_memory.config import load_config, resolve_memory_path
 from mcp_memory.core.journal_operations import RecordThoughtOperation
@@ -63,9 +63,7 @@ from mcp_memory.relational.importer import (
 from mcp_memory.runtime_logging import (
     configure_cli_logging,
     configure_global_daemon_logging,
-    configure_workspace_logging,
 )
-from mcp_memory.server import MCPServer
 from mcp_memory.storage.sqlite_to_postgres_migration import migrate_sqlite_to_postgres
 
 console = Console()
@@ -83,33 +81,6 @@ def _run_or_exit(action: Callable[[], None]) -> None:
         action()
     except Exception as exc:
         _exit_cli_error(exc)
-
-
-def _run_stdio_proxy(
-    debug_enabled: bool,
-    workspace_root: str | None,
-    source: str,
-    server_name: str,
-    tool_path_prefix: str,
-) -> None:
-    configure_workspace_logging(
-        debug_enabled,
-        workspace_root_override=workspace_root,
-        console_output=False,
-        source=source,
-    )
-    server = MCPServer(
-        workspace_root=workspace_root,
-        server_name=server_name,
-        tool_path_prefix=tool_path_prefix,
-    )
-    try:
-        asyncio.run(server.run())
-    except KeyboardInterrupt:
-        return
-    except Exception as exc:
-        click.echo(f"mcp-memory: {exc}", err=True)
-        sys.exit(1)
 
 
 def _start_daemon(
@@ -1718,33 +1689,8 @@ import_markdown = memory_group.commands["import-markdown"]
 main.add_command(memory_group)
 
 
-def _run_command_action(debug_enabled: bool, workspace_root: str | None) -> None:
-    _run_stdio_proxy(
-        debug_enabled,
-        workspace_root,
-        "stdio",
-        "mcp-memory",
-        "/internal/tools",
-    )
-
-
-def _internal_run_command_action(debug_enabled: bool, workspace_root: str | None) -> None:
-    _run_stdio_proxy(
-        debug_enabled,
-        workspace_root,
-        "internal-stdio",
-        "mcp-memory-internal",
-        "/internal/maintenance/tools",
-    )
-
-
-_stdio_proxy_command_family = build_stdio_proxy_command_family(
-    workspace_root_option,
-    run_stdio_proxy=_run_command_action,
-    run_internal_stdio_proxy=_internal_run_command_action,
-)
-run = _stdio_proxy_command_family.run
-internal_run = _stdio_proxy_command_family.internal_run
+run = stdio_proxy_command_family.run
+internal_run = stdio_proxy_command_family.internal_run
 main.add_command(run)
 main.add_command(internal_run)
 

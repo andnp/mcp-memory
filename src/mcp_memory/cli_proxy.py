@@ -67,10 +67,10 @@ def main(ctx: click.Context, debug: bool) -> None:
     ctx.obj["debug"] = debug
 
 
-_stdio_proxy_command_family = build_stdio_proxy_command_family(
+stdio_proxy_command_family = build_stdio_proxy_command_family(
     workspace_root_option,
     run_stdio_proxy=_run_command_action,
     run_internal_stdio_proxy=_internal_run_command_action,
 )
-main.add_command(_stdio_proxy_command_family.run)
-main.add_command(_stdio_proxy_command_family.internal_run)
+main.add_command(stdio_proxy_command_family.run)
+main.add_command(stdio_proxy_command_family.internal_run)
