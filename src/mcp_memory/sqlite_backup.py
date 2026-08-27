@@ -42,14 +42,14 @@ def create_sqlite_backup(db_path: Path, backup_dir: Path, *, now: float | None =
     return destination
 
 
-def prune_old_backups(backup_dir: Path, *, max_snapshots: int) -> tuple[Path, ...]:
+def prune_old_backups(backup_dir: Path, *, max_snapshots: int, suffix: str = ".sqlite3") -> tuple[Path, ...]:
     if max_snapshots < 1:
         raise ValueError("max_snapshots must be >= 1")
     if not backup_dir.exists():
         return ()
 
     snapshots = sorted(
-        (path for path in backup_dir.iterdir() if path.is_file() and path.name.startswith("memory-") and path.suffix == ".sqlite3"),
+        (path for path in backup_dir.iterdir() if path.is_file() and path.name.startswith("memory-") and path.suffix == suffix),
         key=lambda path: (path.stat().st_mtime, path.name),
         reverse=True,
     )

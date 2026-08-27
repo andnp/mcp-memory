@@ -113,3 +113,19 @@ def test_log_shared_storage_risks_logs_again_when_warning_fingerprint_changes(
     assert len(warnings) == 2
     assert "syncthing_marker_detected." in warnings[0]
     assert "syncthing_marker_detected, sqlite_sync_conflicts_detected:1." in warnings[1]
+
+
+def test_prune_old_backups_only_considers_the_requested_suffix(tmp_path: Path) -> None:
+    """Keep each backup format on its own retention series."""
+    backup_dir = tmp_path / "backups"
+    backup_dir.mkdir()
+    for name in ("memory-1.sqlite3", "memory-2.sqlite3", "memory-1.dump", "memory-2.dump"):
+        (backup_dir / name).write_text(name)
+
+    pruned = prune_old_backups(backup_dir, max_snapshots=1, suffix=".dump")
+
+    assert {path.name for path in pruned} <= {"memory-1.dump", "memory-2.dump"}
+    assert len(pruned) == 1
+    assert (backup_dir / "memory-1.sqlite3").exists()
+    assert (backup_dir / "memory-2.sqlite3").exists()
+
