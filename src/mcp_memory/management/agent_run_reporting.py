@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from mcp_memory.core.ports.tasks import TaskReportingPort
 from mcp_memory.core.task_handlers import CURATOR_TASK_NAME, TRIGGERABLE_BACKGROUND_TASK_NAMES
@@ -27,6 +27,22 @@ CURATOR_NARRATIVE_ONLY = "narrative_only"
 CURATOR_OBSERVED_MUTATION = "observed_mutation"
 CURATOR_VALID_NO_OP = "valid_no_op"
 CURATOR_UNKNOWN_LEGACY = "unknown_legacy"
+CURATOR_NARRATIVE_ONLY_ALERT_STREAK = 3
+
+
+def curator_narrative_only_streak(runs: Iterable[AgentRunHistoryPayload]) -> int:
+    """Count the newest consecutive curator runs that produced narrative and no tool calls."""
+    curator_runs = sorted(
+        (run for run in runs if run.task_name == CURATOR_TASK_NAME),
+        key=lambda run: run.completed_at,
+        reverse=True,
+    )
+    streak = 0
+    for run in curator_runs:
+        if run.run_classification != CURATOR_NARRATIVE_ONLY:
+            break
+        streak += 1
+    return streak
 
 _CURATOR_MUTATION_KEYS = ("created", "merged", "updated", "archived", "degraded", "restored")
 

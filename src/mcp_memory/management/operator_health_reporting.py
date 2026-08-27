@@ -3,6 +3,10 @@ from __future__ import annotations
 import time
 from statistics import mean
 
+from mcp_memory.management.agent_run_reporting import (
+    CURATOR_NARRATIVE_ONLY_ALERT_STREAK,
+    curator_narrative_only_streak,
+)
 from mcp_memory.management.analytics_provider_policy import build_provider_policy_rollups
 from mcp_memory.management.models import (
     MemoryToolLatencyMetricPayload,
@@ -133,6 +137,7 @@ def build_operator_health_snapshot_payload(
     alerts = build_operator_health_alerts(
         health=health,
         log_summary=log_summary,
+        recent_runs=recent_runs,
         recent_failures=recent_failures,
         recent_retries=recent_retries,
         conversation_counts=conversation_counts,
@@ -183,6 +188,7 @@ def build_operator_health_alerts(
     *,
     health,
     log_summary,
+    recent_runs,
     recent_failures,
     recent_retries,
     conversation_counts: dict[str, int],
@@ -205,6 +211,8 @@ def build_operator_health_alerts(
         alerts.append("recent_task_retries")
     if conversation_counts.get("error", 0) > 0:
         alerts.append("recent_ai_errors")
+    if curator_narrative_only_streak(recent_runs) >= CURATOR_NARRATIVE_ONLY_ALERT_STREAK:
+        alerts.append("curator_narrative_only_streak")
     if any(stat.value > 0 for stat in provider_policy.stats[:3]):
         alerts.append("provider_policy_churn")
     return alerts
