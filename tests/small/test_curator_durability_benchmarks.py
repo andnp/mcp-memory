@@ -178,7 +178,7 @@ def test_direct_prompt_requires_guarded_curator_judgment() -> None:
     assert "transient content" in prompt
     assert "mixed content" in prompt
     assert "Flag work logs, status updates, task-complete summaries, and execution residue" in prompt
-    assert "Never archive or delete solely due to age, date, or access" in prompt
+    assert "Archive a record when it carries no durable claim" in prompt
     assert "preserve every durable claim and its meaningful qualifiers" in prompt
     assert "Omit records that need no change" in prompt
     assert "pure_transient_content" in prompt

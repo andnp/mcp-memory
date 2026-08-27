@@ -287,7 +287,7 @@ def test_direct_curator_prompt_contains_durability_retention_guardrails() -> Non
     assert "preserve meaningful dates and qualifiers" in prompt
     assert "work logs, status updates, task-complete summaries, and execution residue" in prompt
     assert "advisory cleanup candidates" in prompt
-    assert "Never archive or delete solely due to age, date, or access" in prompt
+    assert "Archive a record when it carries no durable claim" in prompt
     assert "preserve every durable claim and its meaningful qualifiers" in prompt
     assert "make each title conclusion-first" in prompt
     assert "independently distinguishable without the full record" in prompt

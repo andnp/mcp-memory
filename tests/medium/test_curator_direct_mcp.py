@@ -89,3 +89,19 @@ def test_curator_prompt_resolves_contradictions_by_supersession() -> None:
     assert "archive the superseded record" in prompt
     assert "are not contradictions" in prompt
 
+
+def test_curator_prompt_treats_access_as_supporting_durability_evidence() -> None:
+    """Let access signals strengthen an archive decision without ever deciding it alone."""
+    from mcp_memory.core.curation_direct_mcp import _direct_curator_prompt
+
+    prompt = _direct_curator_prompt(
+        task=_curator_task("durability-task"),
+        seed_records=[],
+        campaign_hypothesis=None,
+    )
+
+    assert "Archive a record when it carries no durable claim" in prompt
+    assert "never sufficient reason on their own" in prompt
+    assert "however old or unread" in prompt
+    assert "Never archive or delete solely due to age" not in prompt
+
