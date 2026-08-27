@@ -72,3 +72,20 @@ def test_curator_prompt_requires_direct_mcp_mutations() -> None:
     assert "no planning or submission stage" in prompt
     assert "submit_curation_plan" not in prompt
     assert all(tool_name.startswith("internal_") for tool_name in CURATOR_AGENT_TOOLS)
+
+
+def test_curator_prompt_resolves_contradictions_by_supersession() -> None:
+    """Let the newest record win a genuine contradiction, keeping durable detail."""
+    from mcp_memory.core.curation_direct_mcp import _direct_curator_prompt
+
+    prompt = _direct_curator_prompt(
+        task=_curator_task("supersession-task"),
+        seed_records=[],
+        campaign_hypothesis=None,
+    )
+
+    assert "most recently updated record as canonical" in prompt
+    assert "merge any durable detail" in prompt
+    assert "archive the superseded record" in prompt
+    assert "are not contradictions" in prompt
+

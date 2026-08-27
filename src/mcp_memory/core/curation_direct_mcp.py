@@ -493,6 +493,11 @@ def _direct_curator_prompt(
         "as filenames, symbols, issue or commit IDs, error strings, dates, named entities, and "
         "relationship qualifiers. Treat tags as secondary metadata, never as a substitute for "
         "specific title or summary language. "
+        "Supersession: when two records state contradictory versions of the same fact, treat the "
+        "most recently updated record as canonical, merge any durable detail the superseded record "
+        "still holds into it, and archive the superseded record. Recency decides only genuine "
+        "contradictions; records that describe different subjects, or that document a deliberate "
+        "history of how something changed, are not contradictions. "
         "Use archive instead of delete. Return a short JSON summary after tool work with "
         "summary and mutations_attempted fields.\n"
         + json.dumps(context, sort_keys=True, default=str)
