@@ -14,19 +14,9 @@ from mcp_memory.core.tasks import TaskRecord
 pytestmark = pytest.mark.medium
 
 
-def test_curator_config_has_no_legacy_execution_flags() -> None:
-    config = CurationConfig()
-
-    assert not hasattr(config, "shadow_mode_enabled")
-    assert not hasattr(config, "normalize_execution_enabled")
-    assert not hasattr(config, "create_link_execution_enabled")
-
-
-def test_curator_requires_an_agentic_provider() -> None:
-    from mcp_memory.core.curation_direct_mcp import _curator_agentic_provider
-
-    task = TaskRecord(
-        id="curator-agentic-task",
+def _curator_task(task_id: str) -> TaskRecord:
+    return TaskRecord(
+        id=task_id,
         task_name=CURATOR_TASK_NAME,
         data={},
         workspace_id="workspace-a",
@@ -43,6 +33,20 @@ def test_curator_requires_an_agentic_provider() -> None:
         last_error=None,
         execution_epoch=7,
     )
+
+
+def test_curator_config_has_no_legacy_execution_flags() -> None:
+    config = CurationConfig()
+
+    assert not hasattr(config, "shadow_mode_enabled")
+    assert not hasattr(config, "normalize_execution_enabled")
+    assert not hasattr(config, "create_link_execution_enabled")
+
+
+def test_curator_requires_an_agentic_provider() -> None:
+    from mcp_memory.core.curation_direct_mcp import _curator_agentic_provider
+
+    task = _curator_task("curator-agentic-task")
 
     assert (
         _curator_agentic_provider(
@@ -57,24 +61,7 @@ def test_curator_requires_an_agentic_provider() -> None:
 def test_curator_prompt_requires_direct_mcp_mutations() -> None:
     from mcp_memory.core.curation_direct_mcp import _direct_curator_prompt
 
-    task = TaskRecord(
-        id="direct-mcp-task",
-        task_name=CURATOR_TASK_NAME,
-        data={},
-        workspace_id="workspace-a",
-        status="running",
-        priority=100,
-        retries_count=0,
-        max_retries=3,
-        created_at=0.0,
-        updated_at=0.0,
-        available_at=0.0,
-        claimed_at=0.0,
-        started_at=0.0,
-        completed_at=None,
-        last_error=None,
-        execution_epoch=7,
-    )
+    task = _curator_task("direct-mcp-task")
 
     prompt = _direct_curator_prompt(
         task=task,
