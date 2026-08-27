@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from mcp_memory.application.skill_review_contract import (
     SkillReviewCommitRequest,
     SkillReviewLedgerRequest,
@@ -62,7 +64,7 @@ def parse_search_arguments(arguments: dict, *, caller_kind: str = "external") ->
         )
         if removed:
             raise ValueError(f"unsupported search arguments: {', '.join(removed)}")
-    parsed = {
+    parsed: dict[str, Any] = {
         "query": require_string(arguments, "query"),
         "limit": optional_positive_int(arguments, "limit", 5),
         "adaptive_limit": "limit" not in arguments,
