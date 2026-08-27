@@ -11,6 +11,7 @@ from mcp_memory.config import IngestSuppressionConfig
 from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.journal_operations import RecordThoughtWritebackFlushResult
 from mcp_memory.core.ports.tasks import TaskQueue
+from mcp_memory.postgres_backup import PostgresBackupResult
 from mcp_memory.sqlite_backup import SQLiteBackupResult
 from mcp_memory.storage.shared_read_cache import SharedReadCache
 
@@ -36,6 +37,11 @@ class EmbeddingWarmupCompletionPort(Protocol):
 @runtime_checkable
 class BackupPort(Protocol):
     def __call__(self, db_path: Path, backup_dir: Path, *, max_snapshots: int) -> SQLiteBackupResult: ...
+
+
+@runtime_checkable
+class PostgresBackupPort(Protocol):
+    def __call__(self, dsn: str, backup_dir: Path, *, max_snapshots: int) -> PostgresBackupResult: ...
 
 
 @runtime_checkable
@@ -133,6 +139,7 @@ __all__ = [
     "HookClientCountPort",
     "HookPersistencePort",
     "ManagementControllerPort",
+    "PostgresBackupPort",
     "TransportDiagnosticsPort",
     "TransportLifecyclePort",
     "WritebackDependencies",

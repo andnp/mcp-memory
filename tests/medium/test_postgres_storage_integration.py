@@ -635,12 +635,12 @@ async def test_postgres_integration_daemon_hooks_persist_conversation_state_and_
 
 
 @pytest.mark.asyncio
-async def test_postgres_backup_loop_skips_sqlite_snapshot_work(
+async def test_postgres_backup_loop_takes_a_postgres_snapshot(
     postgres_storage_config,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """The typed daemon bundle skips SQLite snapshots for Postgres storage."""
+    """The typed daemon bundle snapshots Postgres storage instead of skipping it."""
 
     from mcp_memory.config import Config
     from mcp_memory.daemon_app import _run_periodic_backup_loop
@@ -649,6 +649,16 @@ async def test_postgres_backup_loop_skips_sqlite_snapshot_work(
     monkeypatch.setattr(
         "mcp_memory.daemon_app.create_and_prune_sqlite_backup",
         lambda *args, **kwargs: called.append(True),
+    )
+    dumped: list[str] = []
+
+    def _fake_postgres_backup(dsn: str, backup_dir: Path, *, max_snapshots: int):
+        dumped.append(dsn)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(
+        "mcp_memory.daemon_app.create_and_prune_postgres_backup",
+        _fake_postgres_backup,
     )
 
     config = Config()
@@ -669,9 +679,11 @@ async def test_postgres_backup_loop_skips_sqlite_snapshot_work(
             ),
         )
 
-        await asyncio.wait_for(_run_periodic_backup_loop(daemon), timeout=1.0)
+        with pytest.raises(KeyboardInterrupt):
+            await asyncio.wait_for(_run_periodic_backup_loop(daemon), timeout=5.0)
 
     assert called == []
+    assert len(dumped) == 1
 
 
 def test_postgres_integration_task_queue_lifecycle_and_task_runs(postgres_storage_config) -> None:

@@ -8,9 +8,16 @@ from pathlib import Path
 
 from mcp_memory.config import resolve_backup_dir
 from mcp_memory.core.journal_operations import flush_record_thought_writeback_outbox
-from mcp_memory.daemon_ports import BackupPort, EmbeddingModelPort, WritebackDependencies, WritebackFlushPort
+from mcp_memory.daemon_ports import (
+    BackupPort,
+    EmbeddingModelPort,
+    PostgresBackupPort,
+    WritebackDependencies,
+    WritebackFlushPort,
+)
 from mcp_memory.management.frontend_build import ensure_dashboard_frontend_built
 from mcp_memory.mcp.runtime import DaemonCapabilityBundle
+from mcp_memory.postgres_backup import create_and_prune_postgres_backup
 from mcp_memory.sqlite_backup import create_and_prune_sqlite_backup, log_shared_storage_risks
 
 logger = logging.getLogger(__name__)
@@ -49,6 +56,7 @@ async def run_periodic_backup_loop(
     daemon: DaemonCapabilityBundle,
     *,
     backup_fn: BackupPort = create_and_prune_sqlite_backup,
+    postgres_backup_fn: PostgresBackupPort = create_and_prune_postgres_backup,
 ) -> None:
     config = daemon.memory.config
     db_manager = daemon.resources.storage.db_manager
@@ -62,10 +70,15 @@ async def run_periodic_backup_loop(
     if backup_config.warn_on_shared_storage:
         log_shared_storage_risks(app_data_dir)
 
-    if storage_backend != "sqlite":
-        logger.info("Skipping periodic SQLite backup loop for storage backend %s", storage_backend)
-        return
     if not backup_config.enabled:
+        return
+
+    postgres_dsn = config.storage.postgres.dsn if storage_backend == "postgres" else None
+    if storage_backend not in {"sqlite", "postgres"}:
+        logger.warning(
+            "Periodic backups are enabled but unsupported for storage backend %s; the memory store is unprotected",
+            storage_backend,
+        )
         return
 
     backup_dir = resolve_backup_dir()
@@ -75,19 +88,28 @@ async def run_periodic_backup_loop(
             await asyncio.sleep(backup_config.interval_seconds)
         should_run_immediately = False
         try:
-            result = await asyncio.to_thread(
-                backup_fn,
-                memory_path / "indices" / "memory.db",
-                backup_dir,
-                max_snapshots=backup_config.max_snapshots,
-            )
+            if postgres_dsn is None:
+                result = await asyncio.to_thread(
+                    backup_fn,
+                    memory_path / "indices" / "memory.db",
+                    backup_dir,
+                    max_snapshots=backup_config.max_snapshots,
+                )
+            else:
+                result = await asyncio.to_thread(
+                    postgres_backup_fn,
+                    postgres_dsn,
+                    backup_dir,
+                    max_snapshots=backup_config.max_snapshots,
+                )
             logger.info(
-                "SQLite backup snapshot created: %s pruned=%s",
+                "%s backup snapshot created: %s pruned=%s",
+                storage_backend,
                 result.backup_path,
                 len(result.pruned_paths),
             )
         except Exception as exc:
-            logger.warning("SQLite backup snapshot failed: %s", exc)
+            logger.warning("%s backup snapshot failed: %s", storage_backend, exc)
 
 
 def resolve_record_thought_writeback_flush_context(
