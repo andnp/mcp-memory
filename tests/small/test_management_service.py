@@ -9,7 +9,7 @@ from typing import cast
 import pytest
 
 from mcp_memory.application.ports import MemorySearchPort
-from mcp_memory.config import Config, CurationConfig, StorageCacheMode
+from mcp_memory.config import Config, StorageCacheMode
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.ports import (
@@ -189,7 +189,7 @@ def test_management_service_exposes_isolated_typed_capabilities(db_manager) -> N
 
 
 def test_management_service_omits_legacy_curation_mode_flags(db_manager) -> None:
-    config = Config(curation=CurationConfig())
+    config = Config()
     service = ManagementService(
         ApplicationContext(
             config=config,

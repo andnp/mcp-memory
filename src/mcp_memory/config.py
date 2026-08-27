@@ -198,11 +198,6 @@ class IngestEscalationConfig:
 
 
 @dataclass
-class CurationConfig:
-    """Curator runtime configuration."""
-
-
-@dataclass
 class MaintenanceConfig:
     archived_memory_retention_days: int = 90
     memory_gc_batch_size: int = 100
@@ -477,7 +472,6 @@ class Config:
     ingress_evidence_mode: IngressEvidenceMode = "off"
     ingress_replay_policy: IngressReplayPolicy = "legacy"
     ingress_quality_admission: IngressQualityAdmission = "disabled"
-    curation: CurationConfig = field(default_factory=CurationConfig)
     maintenance: MaintenanceConfig = field(default_factory=MaintenanceConfig)
 
     def __post_init__(self) -> None:
@@ -881,7 +875,6 @@ def load_config(config_path: Path | None = None) -> Config:
         ingress_evidence_mode=cast(IngressEvidenceMode, raw.get("ingress_evidence_mode", "off")),
         ingress_replay_policy=cast(IngressReplayPolicy, raw.get("ingress_replay_policy", "legacy")),
         ingress_quality_admission=cast(IngressQualityAdmission, raw.get("ingress_quality_admission", "disabled")),
-        curation=_load_dataclass_from_dict(CurationConfig, raw.get("curation", {})),
         maintenance=_load_dataclass_from_dict(MaintenanceConfig, raw.get("maintenance", {})),
     )
 
