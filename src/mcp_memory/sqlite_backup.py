@@ -60,6 +60,30 @@ def prune_old_backups(backup_dir: Path, *, max_snapshots: int, suffix: str = ".s
     return tuple(pruned_paths)
 
 
+def has_recent_backup(
+    backup_dir: Path,
+    *,
+    interval_seconds: float,
+    suffix: str,
+    now: float | None = None,
+) -> bool:
+    if interval_seconds <= 0:
+        raise ValueError("interval_seconds must be > 0")
+    if not backup_dir.exists():
+        return False
+
+    latest_mtime = max(
+        (
+            path.stat().st_mtime
+            for path in backup_dir.iterdir()
+            if path.is_file() and path.name.startswith("memory-") and path.suffix == suffix
+        ),
+        default=None,
+    )
+    current_time = time.time() if now is None else now
+    return latest_mtime is not None and current_time - latest_mtime < interval_seconds
+
+
 def create_and_prune_sqlite_backup(
     db_path: Path,
     backup_dir: Path,

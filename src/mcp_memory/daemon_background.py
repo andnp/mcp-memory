@@ -18,7 +18,7 @@ from mcp_memory.daemon_ports import (
 from mcp_memory.management.frontend_build import ensure_dashboard_frontend_built
 from mcp_memory.mcp.runtime import DaemonCapabilityBundle
 from mcp_memory.postgres_backup import create_and_prune_postgres_backup
-from mcp_memory.sqlite_backup import create_and_prune_sqlite_backup, log_shared_storage_risks
+from mcp_memory.sqlite_backup import create_and_prune_sqlite_backup, has_recent_backup, log_shared_storage_risks
 
 logger = logging.getLogger(__name__)
 RECORD_THOUGHT_WRITEBACK_FLUSH_INTERVAL_SECONDS = 5.0
@@ -82,7 +82,12 @@ async def run_periodic_backup_loop(
         return
 
     backup_dir = resolve_backup_dir()
-    should_run_immediately = backup_config.create_startup_snapshot
+    backup_suffix = ".dump" if postgres_dsn is not None else ".sqlite3"
+    should_run_immediately = backup_config.create_startup_snapshot and not has_recent_backup(
+        backup_dir,
+        interval_seconds=backup_config.interval_seconds,
+        suffix=backup_suffix,
+    )
     while True:
         if not should_run_immediately:
             await asyncio.sleep(backup_config.interval_seconds)

@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import pytest
 from mcp_memory.sqlite_backup import (
     create_and_prune_sqlite_backup,
     detect_shared_storage_risks,
+    has_recent_backup,
     log_shared_storage_risks,
     prune_old_backups,
 )
@@ -129,3 +131,21 @@ def test_prune_old_backups_only_considers_the_requested_suffix(tmp_path: Path) -
     assert (backup_dir / "memory-1.sqlite3").exists()
     assert (backup_dir / "memory-2.sqlite3").exists()
 
+
+def test_has_recent_backup_prevents_repeated_startup_snapshots(tmp_path: Path) -> None:
+    """
+    A completed dump inside the interval suppresses another startup dump.
+
+    The check still ignores snapshots from a different backend format.
+    """
+    backup_dir = tmp_path / "backups"
+    backup_dir.mkdir()
+    recent_dump = backup_dir / "memory-pg-recent.dump"
+    recent_dump.write_text("dump")
+    old_sqlite_snapshot = backup_dir / "memory-old.sqlite3"
+    old_sqlite_snapshot.write_text("sqlite")
+    os.utime(recent_dump, (1000.0, 1000.0))
+    os.utime(old_sqlite_snapshot, (1.0, 1.0))
+
+    assert has_recent_backup(backup_dir, interval_seconds=100.0, suffix=".dump", now=1050.0)
+    assert not has_recent_backup(backup_dir, interval_seconds=10.0, suffix=".dump", now=1050.0)

@@ -54,6 +54,53 @@ async def test_warm_embedding_model_uses_daemon_embedder_port() -> None:
 
 
 @pytest.mark.asyncio
+async def test_backup_loop_skips_recent_postgres_startup_snapshot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A recent dump prevents an idle-shutdown restart from dumping again.
+
+    The test exercises the Postgres suffix selection through the loop.
+    """
+    import mcp_memory.daemon_background as daemon_background
+    from mcp_memory.config import Config
+
+    backup_dir = tmp_path / "backups"
+    backup_dir.mkdir()
+    (backup_dir / "memory-pg-recent.dump").write_text("dump", encoding="utf-8")
+
+    config = Config()
+    config.backups.interval_seconds = 3600.0
+    config.backups.create_startup_snapshot = True
+    config.backups.warn_on_shared_storage = False
+    config.storage.backend = "postgres"
+    config.storage.postgres.dsn = "postgresql://user:password@db.example.test/mcp_memory"
+    daemon = SimpleNamespace(
+        memory=SimpleNamespace(config=config, memory_path=tmp_path / "memories"),
+        resources=SimpleNamespace(storage=SimpleNamespace(db_manager=object(), backend="postgres")),
+    )
+    backup_calls: list[str] = []
+
+    def _unexpected_backup(*args, **kwargs):
+        del args, kwargs
+        backup_calls.append("called")
+        raise AssertionError("recent startup snapshots should be skipped")
+
+    async def _stop_after_check(_interval_seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(daemon_background, "resolve_backup_dir", lambda: backup_dir)
+    monkeypatch.setattr(daemon_background.asyncio, "sleep", _stop_after_check)
+    monkeypatch.setattr(daemon_app_module, "create_and_prune_postgres_backup", _unexpected_backup)
+
+    with pytest.raises(KeyboardInterrupt):
+        await daemon_app_module._run_periodic_backup_loop(daemon)
+
+    assert backup_calls == []
+
+
+@pytest.mark.asyncio
 async def test_record_thought_writeback_flush_loop_runs_immediately_then_polls(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
