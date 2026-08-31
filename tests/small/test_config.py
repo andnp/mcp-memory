@@ -257,7 +257,7 @@ def test_default_config_is_created_once(tmp_path: Path) -> None:
     assert loaded.maintenance.dangling_link_gc_batch_size == 100
     assert loaded.maintenance.memory_gc_mode == "report-only"
     assert loaded.backups.enabled is True
-    assert loaded.backups.interval_seconds == 3600.0
+    assert loaded.backups.interval_seconds == 86400.0
     assert loaded.backups.max_snapshots == 24
     assert loaded.embeddings.provider == "sentence-transformers"
     assert loaded.embeddings.model == "sentence-transformers/all-MiniLM-L6-v2"

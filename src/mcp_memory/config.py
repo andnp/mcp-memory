@@ -300,7 +300,7 @@ class StorageConfig:
 @dataclass
 class BackupsConfig:
     enabled: bool = True
-    interval_seconds: float = 3600.0
+    interval_seconds: float = 86400.0
     max_snapshots: int = 24
     create_startup_snapshot: bool = True
     warn_on_shared_storage: bool = True
@@ -758,7 +758,7 @@ def ensure_default_config_exists(config_path: Path | None = None) -> Path:
     }
     document["backups"] = {
         "enabled": True,
-        "interval_seconds": 3600.0,
+        "interval_seconds": 86400.0,
         "max_snapshots": 24,
         "create_startup_snapshot": True,
         "warn_on_shared_storage": True,

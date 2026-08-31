@@ -195,7 +195,7 @@ healthcheck_interval_seconds = 0.05
 
 [backups]
 enabled = true
-interval_seconds = 3600.0
+interval_seconds = 86400.0
 max_snapshots = 24
 create_startup_snapshot = true
 warn_on_shared_storage = true
