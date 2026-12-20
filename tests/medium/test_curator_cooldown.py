@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
 
+from mcp_memory.config import PostgresStorageConfig
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.task_handlers.curator_support import (
     _quality_feedback_candidates,
@@ -15,10 +17,11 @@ from mcp_memory.core.task_handlers.curator_support import (
     record_curator_no_op_dispositions,
 )
 from mcp_memory.curation_records import CandidateDisposition, CurationCandidateState
-from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.mutation_history import MutationActorKind
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_curation_store import PostgresCurationStore
 
-pytestmark = pytest.mark.small
+pytestmark = pytest.mark.medium
 
 
 def _record(memory_id: UUID) -> SimpleNamespace:
@@ -55,19 +58,28 @@ class _Repository:
         ]
 
 
-def _context(db_manager, repository: _Repository, history=None) -> ApplicationContext:
+@pytest.fixture
+def curation_store(postgres_storage_config: PostgresStorageConfig) -> Generator[PostgresCurationStore]:
+    manager = PostgresConnectionManager(postgres_storage_config)
+    try:
+        yield PostgresCurationStore(manager)
+    finally:
+        manager.close()
+
+
+def _context(curation_store: PostgresCurationStore, repository: _Repository, history=None) -> ApplicationContext:
     return ApplicationContext(
         repository=repository,
-        curation=SQLiteCurationStore(db_manager),
+        curation=curation_store,
         mutation_history=history,
     )
 
 
-def test_noop_cooldown_is_per_record_not_frontier_composition(db_manager) -> None:
+def test_noop_cooldown_is_per_record_not_frontier_composition(curation_store) -> None:
     repository = _Repository()
     first = _record(uuid4())
     second = _record(uuid4())
-    ctx = _context(db_manager, repository)
+    ctx = _context(curation_store, repository)
     now = datetime(2026, 1, 1, tzinfo=UTC)
     ctx.curation.put_candidate_state(
         CurationCandidateState(
@@ -83,14 +95,14 @@ def test_noop_cooldown_is_per_record_not_frontier_composition(db_manager) -> Non
     assert filter_curator_candidates(ctx, [second, first], now=now) == [second]
 
 
-def test_noop_cooldown_is_bounded_and_exact_expiry_is_eligible(db_manager) -> None:
+def test_noop_cooldown_is_bounded_and_exact_expiry_is_eligible(curation_store) -> None:
     """Allow a no-op candidate to re-enter selection at exact expiry.
 
     Repeated no-ops back off without making a candidate permanently ineligible.
     """
     repository = _Repository()
     record = _record(uuid4())
-    ctx = _context(db_manager, repository)
+    ctx = _context(curation_store, repository)
     now = datetime(2026, 1, 1, tzinfo=UTC)
 
     record_curator_no_op_dispositions(ctx, [record], now=now)
@@ -109,10 +121,10 @@ def test_noop_cooldown_is_bounded_and_exact_expiry_is_eligible(db_manager) -> No
 
 
 @pytest.mark.parametrize("change", ["revision", "adjacency"])
-def test_revision_or_adjacency_change_resets_noop_eligibility(db_manager, change: str) -> None:
+def test_revision_or_adjacency_change_resets_noop_eligibility(curation_store, change: str) -> None:
     repository = _Repository()
     record = _record(uuid4())
-    ctx = _context(db_manager, repository)
+    ctx = _context(curation_store, repository)
     now = datetime(2026, 1, 1, tzinfo=UTC)
     ctx.curation.put_candidate_state(
         CurationCandidateState(
@@ -144,10 +156,10 @@ def test_revision_or_adjacency_change_resets_noop_eligibility(db_manager, change
     assert state.cooldown_until is None
 
 
-def test_candidate_cas_loss_uses_authoritative_winner(db_manager, monkeypatch) -> None:
+def test_candidate_cas_loss_uses_authoritative_winner(curation_store, monkeypatch) -> None:
     repository = _Repository()
     record = _record(uuid4())
-    ctx = _context(db_manager, repository)
+    ctx = _context(curation_store, repository)
     now = datetime(2026, 1, 1, tzinfo=UTC)
     original = CurationCandidateState(
         memory_id=UUID(record.id),
@@ -170,10 +182,10 @@ def test_candidate_cas_loss_uses_authoritative_winner(db_manager, monkeypatch) -
     assert filter_curator_candidates(ctx, [record], now=now) == []
 
 
-def test_quality_feedback_escalation_survives_revision_change(db_manager) -> None:
+def test_quality_feedback_escalation_survives_revision_change(curation_store) -> None:
     repository = _Repository()
     record = _record(uuid4())
-    ctx = _context(db_manager, repository)
+    ctx = _context(curation_store, repository)
     state = CurationCandidateState(
         memory_id=UUID(record.id),
         last_observed_revision_token="stale-token",
@@ -191,11 +203,11 @@ def test_quality_feedback_escalation_survives_revision_change(db_manager) -> Non
     assert updated.last_observed_revision_token == curator_candidate_revision_token(ctx, record)
 
 
-def test_quality_feedback_candidates_are_prioritized(db_manager) -> None:
+def test_quality_feedback_candidates_are_prioritized(curation_store) -> None:
     repository = _Repository()
     first = _record(uuid4())
     second = _record(uuid4())
-    ctx = _context(db_manager, repository)
+    ctx = _context(curation_store, repository)
     ctx.curation.put_candidate_state(
         CurationCandidateState(
             memory_id=UUID(second.id),
@@ -212,10 +224,10 @@ def test_quality_feedback_candidates_are_prioritized(db_manager) -> None:
     assert feedback["escalation_count"] == 2
 
 
-def test_failed_quality_repairs_cool_down_until_quality_route(db_manager) -> None:
+def test_failed_quality_repairs_cool_down_until_quality_route(curation_store) -> None:
     repository = _Repository()
     record = _record(uuid4())
-    ctx = _context(db_manager, repository)
+    ctx = _context(curation_store, repository)
     now = datetime(2026, 1, 1, tzinfo=UTC)
     ctx.curation.put_candidate_state(
         CurationCandidateState(
@@ -236,9 +248,9 @@ def test_failed_quality_repairs_cool_down_until_quality_route(db_manager) -> Non
     ) == [record]
 
 
-def test_acceptance_failure_is_quality_feedback_for_retry(db_manager) -> None:
+def test_acceptance_failure_is_quality_feedback_for_retry(curation_store) -> None:
     record = _record(uuid4())
-    ctx = _context(db_manager, _Repository())
+    ctx = _context(curation_store, _Repository())
     ctx.curation.put_candidate_state(
         CurationCandidateState(
             memory_id=UUID(record.id),
@@ -263,9 +275,9 @@ def test_acceptance_failure_is_quality_feedback_for_retry(db_manager) -> None:
 
 
 @pytest.mark.parametrize("neutral_reason", ["no_query", "irrelevant_query", "inconclusive"])
-def test_neutral_quality_evidence_is_not_feedback(db_manager, neutral_reason: str) -> None:
+def test_neutral_quality_evidence_is_not_feedback(curation_store, neutral_reason: str) -> None:
     record = _record(uuid4())
-    ctx = _context(db_manager, _Repository())
+    ctx = _context(curation_store, _Repository())
     ctx.curation.put_candidate_state(
         CurationCandidateState(
             memory_id=UUID(record.id),
@@ -283,7 +295,7 @@ def test_neutral_quality_evidence_is_not_feedback(db_manager, neutral_reason: st
     assert curator_quality_feedback(ctx, record) is None
 
 
-def test_recent_human_and_cross_family_edits_stabilize_candidates(db_manager) -> None:
+def test_recent_human_and_cross_family_edits_stabilize_candidates(curation_store) -> None:
     repository = _Repository()
     record = _record(uuid4())
     now = datetime(2026, 1, 1, tzinfo=UTC)
@@ -301,7 +313,7 @@ def test_recent_human_and_cross_family_edits_stabilize_candidates(db_manager) ->
             ),
         ]
     )
-    ctx = _context(db_manager, repository, history)
+    ctx = _context(curation_store, repository, history)
 
     assert filter_curator_candidates(ctx, [record], now=now) == []
     assert filter_curator_candidates(
