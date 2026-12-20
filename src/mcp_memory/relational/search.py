@@ -325,22 +325,24 @@ class RelationalMemorySearchService(
             )
         return results, diagnostics
 
+    def _count_read(self, record: MemoryRecord) -> MemoryRecord | None:
+        decayed_score = _decayed_access_score(
+            record.access_score,
+            record.last_accessed_at,
+        )
+        return self._repository.record_access(
+            record.id,
+            decayed_score + 1.0,
+            _utc_now(),
+            increment_read_count=True,
+        )
+
     def read_memory(self, memory_id: str) -> RelationalReadResult | None:
         record = self._repository.get_memory(memory_id)
         if record is None:
             return None
 
-        decayed_score = _decayed_access_score(
-            record.access_score,
-            record.last_accessed_at,
-        )
-        updated_record = self._repository.record_access(
-            memory_id,
-            decayed_score + 1.0,
-            _utc_now(),
-            increment_read_count=True,
-        )
-        current = updated_record or record
+        current = self._count_read(record) or record
 
         outgoing = self._repository.get_links(memory_id, direction="outgoing")
         incoming = self._repository.get_links(memory_id, direction="incoming")
