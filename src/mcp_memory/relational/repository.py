@@ -1364,36 +1364,6 @@ class RelationalMemoryRepository:
         rows = conn.execute(query, params).fetchall()
         return [self._hydrate_record(conn, row) for row in rows]
 
-    def list_skill_review_observations(
-        self,
-        *,
-        limit: int,
-        offset: int,
-    ) -> list[MemoryRecord]:
-        """List the authoritative global open skill-observation ledger slice."""
-        if limit <= 0 or offset < 0:
-            raise ValueError("ledger limit and offset are invalid")
-        conn = self._db.get_connection()
-        rows = conn.execute(
-            """
-            SELECT DISTINCT memories.*
-            FROM memories
-            WHERE memories.status = 'active'
-              AND memories.type = 'observation'
-              AND EXISTS (
-                  SELECT 1
-                  FROM memory_tags
-                  JOIN tags ON tags.id = memory_tags.tag_id
-                  WHERE memory_tags.memory_id = memories.id
-                    AND tags.name = 'skill-observation'
-              )
-            ORDER BY memories.updated_at ASC, memories.created_at ASC, memories.id ASC
-            LIMIT ? OFFSET ?
-            """,
-            (limit, offset),
-        ).fetchall()
-        return [self._hydrate_record(conn, row) for row in rows]
-
     def count_memories_updated_since(
         self,
         cutoff: str,

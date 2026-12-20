@@ -69,14 +69,6 @@ def create_current_schema(conn: sqlite3.Connection) -> None:
             value TEXT NOT NULL
         );
 
-        CREATE TABLE IF NOT EXISTS skill_review_commits (
-            review_run_id TEXT PRIMARY KEY,
-            request_digest TEXT NOT NULL,
-            request_json TEXT NOT NULL,
-            response_json TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        );
-
         CREATE TABLE IF NOT EXISTS memories (
             id TEXT PRIMARY KEY,
             memory_ref INTEGER,
