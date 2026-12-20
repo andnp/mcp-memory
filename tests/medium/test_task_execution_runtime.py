@@ -5,10 +5,11 @@ from pathlib import Path
 import pytest
 
 from mcp_memory.mcp.runtime import create_runtime
-from mcp_memory.task_execution_store import TaskExecutionAttemptRepository
+from mcp_memory.storage.postgres_task_execution_store import PostgresTaskExecutionAttemptRepository
+
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
-@pytest.mark.medium
 def test_create_runtime_initializes_task_execution_attempt_repository(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -16,7 +17,7 @@ def test_create_runtime_initializes_task_execution_attempt_repository(monkeypatc
     runtime = create_runtime(workspace_root_override=None, cwd=tmp_path / "workspace")
     try:
         assert runtime.task_execution_attempts is not None
-        assert isinstance(runtime.task_execution_attempts, TaskExecutionAttemptRepository)
+        assert isinstance(runtime.task_execution_attempts, PostgresTaskExecutionAttemptRepository)
 
         attempt = runtime.task_execution_attempts.start_attempt(
             task_id="runtime-task",
