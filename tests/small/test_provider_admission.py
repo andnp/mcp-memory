@@ -13,13 +13,13 @@ from mcp_memory.core.providers.interfaces import (
     ProviderBudgetExceeded,
     ProviderRateLimitExceeded,
 )
-from mcp_memory.provider_usage_store import ProviderUsageRepository
+from tests.small.recording_provider_usage import RecordingProviderUsage
 
 pytestmark = pytest.mark.small
 
 
-def test_provider_admission_allows_provider_under_limits(db_manager) -> None:
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+def test_provider_admission_allows_provider_under_limits() -> None:
+    repository = RecordingProviderUsage()
 
     decision = evaluate_provider_admission(
         repository,
@@ -36,8 +36,8 @@ def test_provider_admission_allows_provider_under_limits(db_manager) -> None:
     assert decision.reason is None
 
 
-def test_provider_admission_blocks_daily_profile_budget(db_manager) -> None:
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+def test_provider_admission_blocks_daily_profile_budget() -> None:
+    repository = RecordingProviderUsage()
     repository.record_call(
         task_name="ingest-system1",
         task_id="task-a",
@@ -68,8 +68,8 @@ def test_provider_admission_blocks_daily_profile_budget(db_manager) -> None:
     assert isinstance(exc, ProviderBudgetExceeded)
 
 
-def test_provider_admission_blocks_model_burst_limit(db_manager) -> None:
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+def test_provider_admission_blocks_model_burst_limit() -> None:
+    repository = RecordingProviderUsage()
     repository.record_call(
         task_name="sample-task",
         task_id="task-a",
@@ -100,8 +100,8 @@ def test_provider_admission_blocks_model_burst_limit(db_manager) -> None:
     assert isinstance(exc, ProviderRateLimitExceeded)
 
 
-def test_provider_admission_blocks_active_upstream_backoff_state(db_manager) -> None:
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+def test_provider_admission_blocks_active_upstream_backoff_state() -> None:
+    repository = RecordingProviderUsage()
     repository.upsert_admission_state(
         provider_key="gemini-cli",
         model_name="gemini-3-flash-preview",
