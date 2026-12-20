@@ -88,7 +88,6 @@ class MemoryService:
         suppression_config = None if dependencies.config is None else dependencies.config.ingest_suppression
         cache_state = resolve_shared_mode_cache_state(
             dependencies.config,
-            storage_backend=dependencies.storage_backend,
             read_cache=dependencies.read_cache,
         )
         return RecordThoughtOperation(

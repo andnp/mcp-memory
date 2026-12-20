@@ -388,7 +388,6 @@ def _daemon_writeback_dependencies(
 ) -> WritebackDependencies | None:
     cache_state = resolve_shared_mode_cache_state(
         memory.config,
-        storage_backend=resources.storage.backend,
         read_cache=resources.storage.read_cache,
     )
     if cache_state.writeback_cache is None or resources.storage.journal is None:

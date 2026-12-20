@@ -757,7 +757,6 @@ class _NoEmbeddingIntegrityEvents:
     ("backend", "cache_enabled", "cache_mode", "read_cache_path", "expected_state", "expected_path_suffix"),
     [
         ("sqlite", False, "readonly", None, "disabled", None),
-        ("sqlite", True, "readonly", None, "unsupported_backend", None),
         ("postgres", True, "writeback", None, "inactive", "cache/shared_read_cache.sqlite3"),
         ("postgres", True, "writeback", "active-cache.sqlite3", "active", "active-cache.sqlite3"),
         ("postgres", True, "readonly", None, "inactive", "cache/shared_read_cache.sqlite3"),

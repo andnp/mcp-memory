@@ -103,7 +103,6 @@ def record_thought_service(ctx: ApplicationContext, arguments: dict) -> dict:
     content = parse_record_thought_arguments(arguments)
     cache_state = resolve_shared_mode_cache_state(
         ctx.config,
-        storage_backend=ctx.storage_backend,
         read_cache=getattr(ctx, "read_cache", None),
     )
     return RecordThoughtUseCase(

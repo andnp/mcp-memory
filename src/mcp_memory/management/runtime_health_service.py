@@ -137,21 +137,11 @@ class RuntimeHealthService:
         dependencies = self._dependencies
         cache_state = resolve_shared_mode_cache_state(
             dependencies.config,
-            storage_backend=dependencies.storage_backend,
             read_cache=dependencies.read_cache,
         )
         metrics = self._build_cache_metrics_payload()
         if not cache_state.enabled:
             return CacheHealthPayload(enabled=False, mode=None, state="disabled", path=None, metrics=metrics)
-
-        if not cache_state.backend_supported:
-            return CacheHealthPayload(
-                enabled=True,
-                mode=cache_state.mode,
-                state="unsupported_backend",
-                path=None,
-                metrics=metrics,
-            )
 
         configured_path = self._configured_cache_path()
         if not cache_state.active:
