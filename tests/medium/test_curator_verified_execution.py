@@ -19,8 +19,9 @@ from mcp_memory.core.tasks import TaskRecord
 from mcp_memory.curation_records import CurationReceiptState, CurationRunState
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.mcp.transport import dispatch_internal_memory_tool
+from tests.support.postgres_queries import query_postgres
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 class _DirectSession:
@@ -269,22 +270,25 @@ async def test_direct_campaign_invokes_mcp_mutation_and_completes_work_item(
         assert result["curation_campaign_result"][
             "curation_receipt_reconciliation_reason"
         ] is None
-        connection = runtime.db_manager.get_connection()
-        history = connection.execute(
-            "SELECT curation_run_id, action_id FROM memory_mutation_events WHERE id = ?",
+        history = query_postgres(
+            runtime.db_manager,
+            "SELECT curation_run_id, action_id FROM memory_mutation_events WHERE id = %s",
             (str(receipt.mutation_event_id),),
-        ).fetchone()
-        assert history is not None
+        )[0]
         assert history[0] == str(run_id)
         assert history[1] == str(receipt.action_id)
-        assert connection.execute(
-            "SELECT COUNT(*) FROM memory_record_revisions WHERE event_id = ?",
+        revision_count = query_postgres(
+            runtime.db_manager,
+            "SELECT COUNT(*) FROM memory_record_revisions WHERE event_id = %s",
             (str(receipt.mutation_event_id),),
-        ).fetchone()[0] == 1
-        assert connection.execute(
-            "SELECT COUNT(*) FROM embedding_repair_queue WHERE memory_id = ?",
+        )[0][0]
+        assert revision_count == 1
+        repair_count = query_postgres(
+            runtime.db_manager,
+            "SELECT COUNT(*) FROM embedding_repair_queue WHERE memory_id = %s",
             (str(record.id),),
-        ).fetchone()[0] >= 1
+        )[0][0]
+        assert repair_count != 0, "expected a repair queue entry for the edited memory"
         assert runtime.work_items.get_item(item.id).status == "completed"
     finally:
         runtime.close()
