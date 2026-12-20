@@ -12,10 +12,9 @@ from mcp_memory.core.curation_models import CurationVerificationDescriptor
 from mcp_memory.curation_action_store import (
     CurationActionFatalError,
     CurationActionInjectedFailure,
-    CurationActionStaleError,
-    MutationResult,
     SQLiteCurationActionStore,
 )
+from mcp_memory.curation_action_uow import CurationActionStaleError, MutationResult
 from mcp_memory.curation_records import CurationRun, CurationRunState
 from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.mutation_history import Protection, ProtectionMode

@@ -62,12 +62,10 @@ __all__ = [
     "CurationActionError",
     "CurationActionFatalError",
     "CurationActionInjectedFailure",
-    "CurationActionStaleError",
     "CurationActionStore",
     "CurationActionTransientError",
     "CurationTransaction",
     "MutationReceipt",
-    "MutationResult",
     "SQLiteCurationActionStore",
 ]
 

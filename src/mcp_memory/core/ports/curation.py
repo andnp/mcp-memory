@@ -3,12 +3,11 @@ from mcp_memory.core.curation_models import CurationRunOutcome
 from mcp_memory.curation_action_store import (
     CurationActionContractError,
     CurationActionFatalError,
-    CurationActionStaleError,
     CurationActionStore,
     CurationActionTransientError,
     CurationTransaction,
-    MutationResult,
 )
+from mcp_memory.curation_action_uow import CurationActionStaleError, MutationResult
 from mcp_memory.curation_records import (
     CandidateDisposition,
     CurationActionReceipt,

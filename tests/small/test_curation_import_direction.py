@@ -34,10 +34,8 @@ ALLOWED_COMPATIBILITY_IMPORTS = {
     ("curation.py", "mcp_memory.curation_action_store", "CurationActionContractError"),
     ("curation.py", "mcp_memory.curation_action_store", "CurationActionFatalError"),
     ("curation.py", "mcp_memory.curation_action_store", "CurationActionStore"),
-    ("curation.py", "mcp_memory.curation_action_store", "CurationActionStaleError"),
     ("curation.py", "mcp_memory.curation_action_store", "CurationTransaction"),
     ("curation.py", "mcp_memory.curation_action_store", "CurationActionTransientError"),
-    ("curation.py", "mcp_memory.curation_action_store", "MutationResult"),
     ("maintenance.py", "mcp_memory.relational.search", "MaintenanceReadRepositoryLike"),
 }
 

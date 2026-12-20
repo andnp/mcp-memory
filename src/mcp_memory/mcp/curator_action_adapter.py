@@ -10,11 +10,8 @@ from mcp_memory.core.curation_investigation import CURATOR_MUTATION_TOOLS
 from mcp_memory.core.curation_quality_inputs import direct_action_id
 from mcp_memory.core.curator_evidence import current_curator_execution
 from mcp_memory.core.direct_mutation_evidence import DirectMutationEvidence
-from mcp_memory.curation_action_store import (
-    CurationActionContractError,
-    CurationTransaction,
-    MutationResult,
-)
+from mcp_memory.curation_action_store import CurationActionContractError, CurationTransaction
+from mcp_memory.curation_action_uow import MutationResult
 from mcp_memory.curation_records import CurationActionReceipt
 
 MutationService = Callable[[ApplicationContext, dict[str, Any]], dict[str, Any]]
