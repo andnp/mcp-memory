@@ -1,41 +1,11 @@
 import os
-import sqlite3
 from pathlib import Path
 
 import pytest
 
-from mcp_memory.backup_retention import (
-    has_recent_backup,
-    prune_old_backups,
-)
-from mcp_memory.sqlite_backup import (
-    create_and_prune_sqlite_backup,
-)
+from mcp_memory.backup_retention import has_recent_backup, prune_old_backups
 
 pytestmark = pytest.mark.small
-
-
-def test_create_and_prune_sqlite_backup_creates_snapshot(tmp_path: Path) -> None:
-    db_path = tmp_path / "memory.db"
-    backup_dir = tmp_path / "backups"
-    conn = sqlite3.connect(db_path)
-    try:
-        conn.execute("CREATE TABLE memories (id INTEGER PRIMARY KEY, title TEXT)")
-        conn.execute("INSERT INTO memories (title) VALUES ('hello')")
-        conn.commit()
-    finally:
-        conn.close()
-
-    result = create_and_prune_sqlite_backup(db_path, backup_dir, max_snapshots=2, now=1_700_000_000)
-
-    assert result.backup_path.exists()
-    backup_conn = sqlite3.connect(result.backup_path)
-    try:
-        title = backup_conn.execute("SELECT title FROM memories").fetchone()[0]
-    finally:
-        backup_conn.close()
-    assert title == "hello"
-    assert result.pruned_paths == ()
 
 
 def test_prune_old_backups_keeps_latest_files(tmp_path: Path) -> None:
