@@ -13,7 +13,6 @@ from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.ports.embedding_maintenance import EmbeddingDatabaseHealthError
 from mcp_memory.curation_action_store import SQLiteCurationActionStore
 from mcp_memory.curation_store import SQLiteCurationStore
-from mcp_memory.embedding_integrity_event_store import EmbeddingIntegrityEventRepository
 from mcp_memory.embedding_repair_store import SQLiteEmbeddingRepairQueue
 from mcp_memory.embeddings import SQLiteVectorStore
 from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
@@ -112,7 +111,7 @@ def build_sqlite_runtime_components(
         provider_usage=provider_usage,
         runtime_logs=runtime_logs,
         provider_policy_events=None,
-        embedding_integrity_events=EmbeddingIntegrityEventRepository(db_manager, workspace_id=None),
+        embedding_integrity_events=None,
         task_execution_attempts=task_execution_attempts,
         work_items=work_items,
         embedding_repair_queue=embedding_repair_queue,

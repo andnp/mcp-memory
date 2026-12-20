@@ -359,22 +359,6 @@ class EmbeddingIntegrityEventRecord:
     details: JsonObject = field(default_factory=dict)
 
     @classmethod
-    def from_sqlite_row(cls, row: Mapping[str, object]) -> Self:
-        return cls(
-            id=_require_int(row["id"], "id"),
-            workspace_id=_optional_str(row["workspace_id"]),
-            event_kind=_require_str(row["event_kind"], "event_kind"),
-            model_name=_optional_str(row["model_name"]),
-            source_kind=_optional_str(row["source_kind"]),
-            source_id=_optional_str(row["source_id"]),
-            scanned_row_count=_optional_int(row["scanned_row_count"]),
-            invalid_row_count=_optional_int(row["invalid_row_count"]),
-            mixed_dimension_group_count=_optional_int(row["mixed_dimension_group_count"]),
-            created_at=_require_float(row["created_at"], "created_at"),
-            details=decode_json_object(row["details_json"]),
-        )
-
-    @classmethod
     def from_postgres_row(cls, row: Sequence[object]) -> Self:
         return cls(
             id=_require_int(row[0], "id"),
