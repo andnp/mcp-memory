@@ -749,11 +749,6 @@ async def test_postgres_backup_loop_takes_a_postgres_snapshot(
     from mcp_memory.config import Config
     from mcp_memory.daemon_app import _run_periodic_backup_loop
 
-    called: list[bool] = []
-    monkeypatch.setattr(
-        "mcp_memory.daemon_background.create_and_prune_sqlite_backup",
-        lambda *args, **kwargs: called.append(True),
-    )
     dumped: list[str] = []
 
     def _fake_postgres_backup(dsn: str, backup_dir: Path, *, max_snapshots: int):
@@ -786,7 +781,6 @@ async def test_postgres_backup_loop_takes_a_postgres_snapshot(
         with pytest.raises(KeyboardInterrupt):
             await asyncio.wait_for(_run_periodic_backup_loop(daemon), timeout=5.0)
 
-    assert called == []
     assert len(dumped) == 1
 
 
