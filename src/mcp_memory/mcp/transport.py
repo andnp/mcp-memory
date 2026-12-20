@@ -19,12 +19,12 @@ from mcp_memory.core.direct_mutation_evidence import (
     entity_deltas_for_payload,
     reconcile_direct_mutation_evidence,
 )
-from mcp_memory.curation_action_store import (
+from mcp_memory.curation_action_uow import (
     CurationActionContractError,
     CurationActionFatalError,
+    CurationActionStaleError,
     CurationActionTransientError,
 )
-from mcp_memory.curation_action_uow import CurationActionStaleError
 from mcp_memory.internal_tool_call_tracking import InternalToolCallTracker, internal_tool_is_mutating
 from mcp_memory.mcp.curator_action_adapter import execute_curator_mutation, is_curator_mutation_tool
 from mcp_memory.mcp.internal_search_contract import INTERNAL_SEARCH_TOOL_NAME

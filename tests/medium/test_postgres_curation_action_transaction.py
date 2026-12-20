@@ -11,11 +11,14 @@ import pytest
 
 from mcp_memory.core.curation_identity import graph_token, record_token
 from mcp_memory.curation_action_store import (
-    CurationActionFatalError,
-    CurationActionInjectedFailure,
     CurationActionReceipt,
 )
-from mcp_memory.curation_action_uow import CurationActionStaleError, MutationResult
+from mcp_memory.curation_action_uow import (
+    CurationActionFatalError,
+    CurationActionInjectedFailure,
+    CurationActionStaleError,
+    MutationResult,
+)
 from mcp_memory.curation_records import CurationRun, CurationRunState
 from mcp_memory.mutation_history import Protection, ProtectionMode
 from mcp_memory.storage.postgres import ensure_postgres_schema

@@ -6,10 +6,10 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from mcp_memory.curation_action_store import CurationActionStore
 from mcp_memory.curation_action_uow import (
     CurationActionError,
     CurationActionRequest,
+    CurationActionStore,
     CurationTransaction,
     MutationResult,
 )
