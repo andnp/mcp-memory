@@ -57,7 +57,7 @@ async def run_periodic_backup_loop(
     config = daemon.memory.config
     db_manager = daemon.resources.storage.db_manager
     memory_path = daemon.memory.memory_path
-    storage_backend = daemon.resources.storage.backend or "sqlite"
+    storage_backend = daemon.resources.storage.backend
     if config is None or db_manager is None or memory_path is None:
         return
 
