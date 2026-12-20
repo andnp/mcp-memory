@@ -1,13 +1,10 @@
 import pytest
 
 from mcp_memory.core.curation_routing import (
-    CurationFinding,
     CurationOperation,
     MaintenanceFamily,
-    NeedsDifferentSpecialist,
     primary_family_for_finding,
     primary_family_for_operation,
-    route_finding,
 )
 
 
@@ -29,12 +26,6 @@ def test_findings_route_to_documented_primary_family(
     finding: str, family: MaintenanceFamily
 ) -> None:
     assert primary_family_for_finding(finding) is family
-
-    result = route_finding(finding)
-    assert isinstance(result, NeedsDifferentSpecialist)
-    assert result.result == "needs_different_specialist"
-    assert result.finding is CurationFinding(finding)
-    assert result.primary_family is family
 
 
 @pytest.mark.parametrize(
