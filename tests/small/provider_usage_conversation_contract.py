@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol
 
-from mcp_memory.provider_usage_store import AIConversationRecord
+from mcp_memory.operational_store_rows import AIConversationRecord
 
 
 class ProviderUsageConversationRepositoryLike(Protocol):

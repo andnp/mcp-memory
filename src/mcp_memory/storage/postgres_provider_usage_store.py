@@ -6,16 +6,14 @@ from typing import cast
 
 from mcp_memory.core.providers.interfaces import ProviderTokenUsage
 from mcp_memory.operational_store_rows import (
+    ALL_WORKSPACES,
+    UNCHANGED,
     AIConversationRecord,
     ProviderAdmissionStateRecord,
     ProviderUsageSample,
     ProviderUsageSummary,
     build_provider_usage_summaries,
     encode_optional_json_object,
-)
-from mcp_memory.provider_usage_store import (
-    _ALL_WORKSPACES,
-    _UNCHANGED,
 )
 from mcp_memory.storage.postgres_store_support import optional_connection
 from mcp_memory.storage.session import DbConnectionLike, SessionManager
@@ -204,7 +202,7 @@ class PostgresProviderUsageRepository:
     def list_conversations(
         self,
         *,
-        workspace_id: str | None | object = _ALL_WORKSPACES,
+        workspace_id: str | None | object = ALL_WORKSPACES,
         request_id: str | None = None,
         task_id: str | None = None,
         task_name: str | None = None,
@@ -213,7 +211,7 @@ class PostgresProviderUsageRepository:
     ) -> list[AIConversationRecord]:
         clauses: list[str] = []
         params: list[object] = []
-        active_workspace_id = None if workspace_id is _ALL_WORKSPACES else workspace_id
+        active_workspace_id = None if workspace_id is ALL_WORKSPACES else workspace_id
         if active_workspace_id is not None:
             clauses.append("workspace_id = %s")
             params.append(active_workspace_id)
@@ -281,8 +279,8 @@ class PostgresProviderUsageRepository:
         reason_code: str | None = None,
         retry_delay_seconds: float | None = None,
         completed_at: float | None = None,
-        response_text: str | object = _UNCHANGED,
-        parsed: Mapping[str, object] | None | object = _UNCHANGED,
+        response_text: str | object = UNCHANGED,
+        parsed: Mapping[str, object] | None | object = UNCHANGED,
     ) -> int:
         return self._finalize_running_conversations(
             where_clause="request_id = %s",
@@ -324,10 +322,10 @@ class PostgresProviderUsageRepository:
         *,
         request_id: str,
         completed_at: float | None = None,
-        subprocess_pid: int | None | object = _UNCHANGED,
+        subprocess_pid: int | None | object = UNCHANGED,
     ) -> int:
         heartbeat_at = time.time() if completed_at is None else completed_at
-        keep_subprocess_pid = subprocess_pid is _UNCHANGED
+        keep_subprocess_pid = subprocess_pid is UNCHANGED
         next_subprocess_pid = None if keep_subprocess_pid else subprocess_pid
         with optional_connection(self._sessions) as connection:
             if connection is None:
@@ -364,13 +362,13 @@ class PostgresProviderUsageRepository:
         reason_code: str | None,
         retry_delay_seconds: float | None,
         completed_at: float | None,
-        response_text: str | object = _UNCHANGED,
-        parsed: Mapping[str, object] | None | object = _UNCHANGED,
+        response_text: str | object = UNCHANGED,
+        parsed: Mapping[str, object] | None | object = UNCHANGED,
     ) -> int:
         finalized_at = time.time() if completed_at is None else completed_at
-        keep_response_text = response_text is _UNCHANGED
+        keep_response_text = response_text is UNCHANGED
         next_response_text = "" if keep_response_text else str(response_text)
-        keep_parsed = parsed is _UNCHANGED
+        keep_parsed = parsed is UNCHANGED
         next_parsed_json = None
         if not keep_parsed:
             assert parsed is None or isinstance(parsed, Mapping)
@@ -415,11 +413,11 @@ class PostgresProviderUsageRepository:
     def summarize_usage(
         self,
         *,
-        workspace_id: str | None | object = _ALL_WORKSPACES,
+        workspace_id: str | None | object = ALL_WORKSPACES,
         now: float | None = None,
     ) -> list[ProviderUsageSummary]:
         current_time = time.time() if now is None else now
-        active_workspace_id = None if workspace_id is _ALL_WORKSPACES else workspace_id
+        active_workspace_id = None if workspace_id is ALL_WORKSPACES else workspace_id
         query = (
             "SELECT task_name, task_id, execution_epoch, request_id, attempt, attempt_identity, provider_key, provider_name, model_name, status, duration_seconds, created_at, reason_code, "
             "input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens, total_tokens, token_usage_source, curation_packet_id "
