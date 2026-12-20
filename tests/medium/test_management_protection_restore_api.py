@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 from uuid import uuid4
@@ -9,35 +11,50 @@ import pytest
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curation_identity import record_token
 from mcp_memory.core.curation_models import ActionPreconditions, NormalizeMemoryAction
-from mcp_memory.curation_action_store import SQLiteCurationActionStore
 from mcp_memory.curation_records import CurationRun, CurationRunState
-from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.daemon_dispatch import dispatch_management_request
 from mcp_memory.daemon_ports import ManagementControllerPort
 from mcp_memory.management.service import ManagementService
-from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
-from mcp_memory.relational.repository import RelationalMemoryRepository
+from mcp_memory.storage.postgres import ensure_postgres_schema
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_curation_action_store import PostgresCurationActionStore
+from mcp_memory.storage.postgres_curation_store import PostgresCurationStore
+from mcp_memory.storage.postgres_mutation_history_store import PostgresMutationHistoryStore
+from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
 from tests.support.curation_executor import CurationExecutor
 
 pytestmark = pytest.mark.medium
 
 
-def _service(db_manager, repository, history, curation) -> ManagementService:
+@pytest.fixture
+def stores(postgres_storage_config) -> Iterator[SimpleNamespace]:
+    ensure_postgres_schema(postgres_storage_config)
+    manager = PostgresConnectionManager(postgres_storage_config)
+    yield SimpleNamespace(
+        repository=PostgresRelationalMemoryRepository(manager),
+        history=PostgresMutationHistoryStore(manager),
+        curation=PostgresCurationStore(manager),
+        action_store=PostgresCurationActionStore(manager),
+    )
+    manager.close()
+
+
+def _service(stores: SimpleNamespace, memory_path: Path) -> ManagementService:
     return ManagementService(
         ApplicationContext(
-            db_manager=db_manager,
-            memory_path=db_manager.db_path.parent,
-            repository=repository,
-            mutation_history=history,
-            curation=curation,
-            curation_action_store=SQLiteCurationActionStore(db_manager),
+            db_manager=None,
+            memory_path=memory_path,
+            repository=stores.repository,
+            mutation_history=stores.history,
+            curation=stores.curation,
+            curation_action_store=stores.action_store,
         ).management_view(),
         cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
     )
 
 
-def _seed_normalization(db_manager):
-    repository = RelationalMemoryRepository(db_manager)
+def _seed_normalization(stores: SimpleNamespace):
+    repository = stores.repository
     memory_id = uuid4()
     repository.create_memory(
         "Original title",
@@ -55,8 +72,7 @@ def _seed_normalization(db_manager):
         context_fingerprint="management-context",
         state=CurationRunState.EXECUTING,
     )
-    curation = SQLiteCurationStore(db_manager)
-    curation.create_run(run)
+    stores.curation.create_run(run)
     action = NormalizeMemoryAction(
         action_id=uuid4(),
         target_id=memory_id,
@@ -65,23 +81,20 @@ def _seed_normalization(db_manager):
         title="Normalized title",
         preconditions=ActionPreconditions(record_tokens={memory_id: record_token(before)}),
     )
-    receipt = CurationExecutor(SQLiteCurationActionStore(db_manager)).execute_normalize(
+    receipt = CurationExecutor(stores.action_store).execute_normalize(
         action,
         run_id=run.run_id,
         memory_type=before.type,
     )
     changed = repository.get_memory(str(memory_id))
     assert changed is not None and receipt.mutation_event_id is not None
-    history = SQLiteMutationHistoryStore(db_manager)
-    return repository, history, curation, memory_id, receipt.mutation_event_id, changed
+    return repository, stores.history, stores.curation, memory_id, receipt.mutation_event_id, changed
 
 
-def test_management_protection_api_crud_uses_typed_store_outcomes(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
+def test_management_protection_api_crud_uses_typed_store_outcomes(stores, tmp_path) -> None:
     memory_id = uuid4()
-    repository.create_memory("Title", "Content", ["workspace"], memory_id=str(memory_id))
-    history = SQLiteMutationHistoryStore(db_manager)
-    service = _service(db_manager, repository, history, SQLiteCurationStore(db_manager))
+    stores.repository.create_memory("Title", "Content", ["workspace"], memory_id=str(memory_id))
+    service = _service(stores, tmp_path)
 
     applied = dispatch_management_request(
         SimpleNamespace(service=service),
@@ -117,9 +130,9 @@ def test_management_protection_api_crud_uses_typed_store_outcomes(db_manager) ->
     }
 
 
-def test_management_restore_api_eligibility_and_request_are_idempotent(db_manager) -> None:
-    repository, history, curation, memory_id, event_id, changed = _seed_normalization(db_manager)
-    service = _service(db_manager, repository, history, curation)
+def test_management_restore_api_eligibility_and_request_are_idempotent(stores, tmp_path) -> None:
+    repository, history, curation, memory_id, event_id, changed = _seed_normalization(stores)
+    service = _service(stores, tmp_path)
 
     eligibility = dispatch_management_request(
         SimpleNamespace(service=service),
@@ -152,10 +165,10 @@ def test_management_restore_api_eligibility_and_request_are_idempotent(db_manage
     assert repository.get_memory(str(memory_id)).title == "Original title"  # type: ignore[union-attr]
 
 
-def test_management_restore_api_returns_current_token_conflict_and_requires_confirmation(db_manager) -> None:
-    repository, history, curation, memory_id, event_id, changed = _seed_normalization(db_manager)
+def test_management_restore_api_returns_current_token_conflict_and_requires_confirmation(stores, tmp_path) -> None:
+    repository, history, curation, memory_id, event_id, changed = _seed_normalization(stores)
     repository.update_memory(str(memory_id), title="Later human edit")
-    service = _service(db_manager, repository, history, curation)
+    service = _service(stores, tmp_path)
 
     eligibility = service.get_restore_eligibility(str(event_id))
     conflict = service.request_restore(
@@ -171,7 +184,7 @@ def test_management_restore_api_returns_current_token_conflict_and_requires_conf
     # A separate fresh mutation demonstrates that manual-review protection gates
     # the request, while explicit confirmation satisfies that policy gate.
     repository.update_memory(str(memory_id), title=changed.title)
-    fresh = _service(db_manager, repository, history, curation)
+    fresh = _service(stores, tmp_path)
     fresh.set_protection(memory_id=str(memory_id), mode="manual_review_required", reason="review first")
     eligibility = fresh.get_restore_eligibility(str(event_id))
     assert eligibility.requires_confirmation is True
