@@ -136,7 +136,7 @@ def test_management_service_health_tolerates_transport_diagnostics_failures(
     assert any("Failed to read daemon transport diagnostics" in message for message in caplog.messages)
 
 
-def test_build_embedding_status_surfaces_blocked_fallback_persistence_policy_for_postgres() -> None:
+def test_build_embedding_status_surfaces_blocked_fallback_persistence_policy() -> None:
     payload = build_embedding_status(
         SimpleNamespace(
             status=lambda: EmbedderStatus(
@@ -146,7 +146,6 @@ def test_build_embedding_status_surfaces_blocked_fallback_persistence_policy_for
                 model_cached=False,
             )
         ),
-        storage_backend="postgres",
         vector_store=SimpleNamespace(
             get_write_policy_state=lambda: SimpleNamespace(
                 fallback_persistence_policy="blocked",

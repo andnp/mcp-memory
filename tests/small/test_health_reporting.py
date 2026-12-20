@@ -120,7 +120,6 @@ def test_build_embedding_status_uses_vector_store_override_and_integrity_summary
 
     payload = build_embedding_status(
         None,
-        storage_backend="postgres",
         vector_store=SimpleNamespace(
             get_write_policy_state=lambda: SimpleNamespace(
                 fallback_persistence_policy="allowed",
@@ -142,7 +141,6 @@ def test_build_embedding_status_uses_vector_store_override_and_integrity_summary
 def test_build_embedding_status_maps_real_embedder_status() -> None:
     payload = build_embedding_status(
         HashingEmbedder(model_name="hash:test-model"),
-        storage_backend="postgres",
     )
 
     assert payload.model_name == "hash:test-model"

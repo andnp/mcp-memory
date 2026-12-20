@@ -277,7 +277,6 @@ class ManagementService:
                 provider_usage_repo=self._provider_usage,
                 runtime_logs_repo=self._runtime_logs,
                 embedder=self._embedder,
-                storage_backend=self._storage_backend,
                 vector_store=self._vector_store,
                 relational_search=self._relational_search,
                 retrieval_telemetry=self._retrieval_telemetry,

@@ -26,7 +26,6 @@ class OverviewServiceDependencies:
     provider_usage_repo: Any
     runtime_logs_repo: Any
     embedder: Any
-    storage_backend: str | None
     vector_store: Any
     relational_search: MemorySearchPort | None
     retrieval_telemetry: Any
@@ -56,7 +55,6 @@ class OverviewService:
             provider_usage_repo=dependencies.provider_usage_repo,
             runtime_logs_repo=dependencies.runtime_logs_repo,
             embedder=dependencies.embedder,
-            storage_backend=dependencies.storage_backend,
             vector_store=dependencies.vector_store,
             relational_search=dependencies.search_health or dependencies.relational_search,
             search_diagnostics=search_diagnostics_snapshot(dependencies.retrieval_telemetry),

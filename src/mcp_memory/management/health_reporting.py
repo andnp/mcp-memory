@@ -78,21 +78,19 @@ def _narrow_search_diagnostics(
 def build_embedding_status(
     embedder,
     *,
-    storage_backend: str | None = None,
     vector_store=None,
     integrity_event_summary: EmbeddingIntegrityEventSummaryPayload | None = None,
 ) -> EmbeddingStatusPayload:
-    fallback_persistence_policy = "blocked" if (storage_backend or "sqlite") == "postgres" else "allowed"
     status = describe_embedder(embedder)
     if status is None:
-        payload = EmbeddingStatusPayload(fallback_persistence_policy=fallback_persistence_policy)
+        payload = EmbeddingStatusPayload(fallback_persistence_policy="blocked")
     else:
         payload = EmbeddingStatusPayload(
             model_name=status.model_name,
             configured_model_name=status.configured_model_name,
             backend=status.backend,
             model_cached=status.model_cached,
-            fallback_persistence_policy=fallback_persistence_policy,
+            fallback_persistence_policy="blocked",
         )
 
     get_write_policy_state = getattr(vector_store, "get_write_policy_state", None)

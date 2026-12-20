@@ -91,7 +91,6 @@ class RuntimeHealthService:
         embedding_integrity_summary = self._embedding_integrity_summary(workspace_id=None)
         embedder_status = build_embedding_status(
             dependencies.embedder,
-            storage_backend=dependencies.storage_backend,
             vector_store=dependencies.vector_store,
             integrity_event_summary=embedding_integrity_summary,
         )

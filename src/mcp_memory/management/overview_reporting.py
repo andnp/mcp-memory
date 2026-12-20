@@ -148,7 +148,6 @@ def build_overview(
     provider_usage_repo,
     runtime_logs_repo,
     embedder,
-    storage_backend: str | None,
     vector_store,
     relational_search,
     cache: CacheHealthPayload,
@@ -206,7 +205,6 @@ def build_overview(
         memories=OverviewCounts(total=total_memories, by_type=by_type, by_status=by_status),
         embeddings=build_embedding_status(
             embedder,
-            storage_backend=storage_backend,
             vector_store=vector_store,
             integrity_event_summary=embedding_integrity_summary,
         ),
