@@ -22,7 +22,7 @@ from mcp_memory.mutation_history import (
 )
 from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 def _service(db_manager, mutation_history, curation) -> ManagementService:
