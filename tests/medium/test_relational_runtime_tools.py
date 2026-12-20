@@ -4,10 +4,10 @@ from typing import cast
 
 import pytest
 
-from mcp_memory.embeddings import SQLiteVectorStore
 from mcp_memory.mcp.handlers import call_internal_memory_tool, call_memory_tool
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.relational.search import RelationalMemorySearchService
+from mcp_memory.storage.postgres_vector_store import PostgresVectorStore
 
 pytestmark = pytest.mark.medium
 
@@ -113,7 +113,7 @@ async def test_relational_runtime_search_debug_reports_stage_timing(monkeypatch,
         assert runtime.repository is not None
         assert runtime.db_manager is not None
         runtime.embedder = _RuntimeFusionFakeEmbedder()
-        runtime.vector_store = SQLiteVectorStore(runtime.db_manager)
+        runtime.vector_store = PostgresVectorStore(runtime.db_manager)
         assert runtime.relational_search is not None
         search = cast(RelationalMemorySearchService, runtime.relational_search)
         search._embedder = runtime.embedder
@@ -161,7 +161,7 @@ async def test_relational_runtime_search_debug_reports_kernel_diagnostics(
         assert runtime.repository is not None
         assert runtime.db_manager is not None
         runtime.embedder = _RuntimeFusionFakeEmbedder()
-        runtime.vector_store = SQLiteVectorStore(runtime.db_manager)
+        runtime.vector_store = PostgresVectorStore(runtime.db_manager)
         monkeypatch.setattr(runtime.vector_store, "supports_candidate_filtering", True, raising=False)
         assert runtime.relational_search is not None
         search = cast(RelationalMemorySearchService, runtime.relational_search)
@@ -301,7 +301,7 @@ async def test_relational_runtime_search_combines_keyword_and_semantic_candidate
         assert runtime.repository is not None
         assert runtime.db_manager is not None
         runtime.embedder = _RuntimeFusionFakeEmbedder()
-        runtime.vector_store = SQLiteVectorStore(runtime.db_manager)
+        runtime.vector_store = PostgresVectorStore(runtime.db_manager)
         assert runtime.relational_search is not None
         search = cast(RelationalMemorySearchService, runtime.relational_search)
         search._embedder = runtime.embedder
