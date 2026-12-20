@@ -5,8 +5,8 @@ class NoopProviderUsageRepository:
     def __init__(self, *, workspace_id: str | None) -> None:
         self._workspace_id = workspace_id
 
-    def summarize_usage(self, *, workspace_id: str | None | object = None):
-        del workspace_id
+    def summarize_usage(self, *, workspace_id: str | None | object = None, now: float | None = None):
+        del workspace_id, now
         return []
 
     def list_conversations(
