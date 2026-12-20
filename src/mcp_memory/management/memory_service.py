@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any, cast
 from uuid import uuid4
@@ -162,14 +161,6 @@ class MemoryService:
         else:
             outcome = dependencies.retrieval.search_sync(request)
             results = [_to_relational_search_result(result) for result in outcome.results]
-        surfaced_memory_ids = [result.memory_id for result in results]
-        touch_last_surfaced = getattr(dependencies.repository, "touch_last_surfaced", None)
-        if surfaced_memory_ids and callable(touch_last_surfaced):
-            touch_last_surfaced(
-                surfaced_memory_ids,
-                datetime.now(UTC).isoformat(),
-                best_effort=True,
-            )
         duration_ms = (perf_counter() - started_at) * 1000.0
         invocation_id = str(uuid4())
         dependencies.retrieval_telemetry.record_search(

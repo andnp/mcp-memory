@@ -86,7 +86,7 @@ def _build_management_service(
     )
 
 
-def test_management_search_uses_retrieval_facade_and_preserves_surfacing(db_manager, monkeypatch) -> None:
+def test_management_search_uses_retrieval_facade_without_surfacing(db_manager, monkeypatch) -> None:
     repository = RelationalMemoryRepository(db_manager)
     native_search = RelationalMemorySearchService(repository, Config())
     context = ApplicationContext(
@@ -122,7 +122,7 @@ def test_management_search_uses_retrieval_facade_and_preserves_surfacing(db_mana
 
     assert [result.title for result in payload.results] == ["Facade management result"]
     refreshed = repository.get_memory(record.id)
-    assert refreshed is not None and refreshed.last_surfaced_at is not None
+    assert refreshed is not None and refreshed.last_surfaced_at is None
 
 
 def test_management_service_accepts_structural_management_context(db_manager) -> None:
