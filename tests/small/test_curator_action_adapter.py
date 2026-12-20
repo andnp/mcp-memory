@@ -26,7 +26,6 @@ from mcp_memory.mcp.internal_mutation_services import (
     internal_update_memory_record_service,
 )
 from mcp_memory.relational.repository import RelationalMemoryRepository
-from mcp_memory.storage.direct_mutation_evidence_store import SQLiteDirectMutationEvidenceStore
 
 
 def _task() -> TaskRecord:
@@ -117,60 +116,6 @@ def test_curator_action_replay_returns_one_canonical_receipt(db_manager) -> None
     refreshed = repository.get_memory(record.id)
     assert refreshed is not None
     assert refreshed.summary == "A specific adapter conclusion."
-
-
-@pytest.mark.asyncio
-async def test_dispatch_replay_reuses_direct_action_identity(db_manager) -> None:
-    """Retrying one dispatch reuses its receipt without reapplying the write."""
-    repository = RelationalMemoryRepository(db_manager)
-    record = repository.create_memory(
-        title="Dispatch target",
-        content="This record exercises dispatch-level replay.",
-        workspace_ids=["workspace"],
-        summary="Dispatch target summary.",
-        memory_type="fact",
-    )
-    assert record is not None
-    task = _task()
-    run = _direct_quality_run(task)
-    curation = SQLiteCurationStore(db_manager)
-    curation.create_run(run)
-    planning = run.model_copy(update={"state": CurationRunState.PLANNING})
-    curation.transition_run(run.run_id, CurationRunState.CREATED, planning)
-    executing = planning.model_copy(update={"state": CurationRunState.EXECUTING})
-    curation.transition_run(run.run_id, CurationRunState.PLANNING, executing)
-    evidence_store = SQLiteDirectMutationEvidenceStore(db_manager)
-    ctx = ApplicationContext(
-        repository=repository,
-        curation_action_store=SQLiteCurationActionStore(db_manager),
-        curation=curation,
-        direct_mutation_evidence=evidence_store,
-    )
-    arguments = {
-        "memory_id": record.id,
-        "summary": "A replayable dispatch conclusion.",
-        "task_id": task.id,
-    }
-
-    async def dispatch_once() -> dict:
-        reset_curator_execution(task.id, execution_epoch=task.execution_epoch, run_id=run.run_id)
-        try:
-            response = await transport.dispatch_internal_memory_tool(
-                ctx,
-                "internal_update_memory_record",
-                arguments,
-            )
-        finally:
-            finalize_curator_execution()
-        return json.loads(response[0].text)
-
-    first = await dispatch_once()
-    replay = await dispatch_once()
-
-    assert replay["curation_receipt"] == first["curation_receipt"]
-    assert len(evidence_store.list_for_execution(task.id, task.execution_epoch)) == 1
-    connection = db_manager.get_connection()
-    assert connection.execute("SELECT COUNT(*) FROM memory_mutation_events").fetchone()[0] == 1
 
 
 def test_direct_evidence_identity_includes_arguments_and_sequence() -> None:

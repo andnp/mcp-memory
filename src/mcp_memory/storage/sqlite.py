@@ -21,7 +21,6 @@ from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.relational.repository import SQLiteRelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.runtime_log_store import RuntimeLogRepository
-from mcp_memory.storage.direct_mutation_evidence_store import SQLiteDirectMutationEvidenceStore
 from mcp_memory.storage.guarded_health_check import GuardedHealthCheck
 from mcp_memory.storage.ingress_evidence_store import (
     SQLiteIngressActionReceiptStore,
@@ -127,7 +126,7 @@ def build_sqlite_runtime_components(
         mutation_history=SQLiteMutationHistoryStore(db_manager),
         curation=SQLiteCurationStore(db_manager),
         curation_action_store=SQLiteCurationActionStore(db_manager),
-        direct_mutation_evidence=SQLiteDirectMutationEvidenceStore(db_manager),
+        direct_mutation_evidence=None,
         ingress_batch_evidence=SQLiteIngressBatchEvidenceStore(db_manager),
         ingress_action_receipts=SQLiteIngressActionReceiptStore(db_manager),
         source_coverage=SQLiteSourceCoverageStore(db_manager),

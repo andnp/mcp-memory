@@ -227,6 +227,8 @@ def test_postgres_integration_persists_direct_mutation_evidence(postgres_storage
         assert store.save(evidence) == evidence
         assert store.get(evidence.evidence_id) == evidence
         assert store.append(evidence) == evidence
+        assert store.get_by_idempotency_key(evidence.idempotency_key) == evidence
+        assert store.list_for_execution("postgres-evidence-task", 1) == [evidence]
 
     assert [delta.before_exists for delta in evidence.deltas] == [False, True]
     assert [delta.after_exists for delta in evidence.deltas] == [True, False]
