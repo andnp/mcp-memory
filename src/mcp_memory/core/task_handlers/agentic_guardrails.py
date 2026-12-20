@@ -116,15 +116,6 @@ def build_ingest_guardrails() -> str:
     )
 
 
-def build_deduplicator_guardrails() -> str:
-    return "\n".join(
-        [
-            build_agentic_memory_guardrails(),
-            "- Merge only when the records describe the same durable concept; otherwise keep them separate and preserve lineage.",
-        ]
-    )
-
-
 def build_curator_guardrails() -> str:
     return "\n".join(
         [

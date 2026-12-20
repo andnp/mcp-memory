@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
 
@@ -8,7 +7,6 @@ from searchkernel.ingestion import embed_in_batches
 from searchkernel.utils.similarity import cosine_similarity_lists
 
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core.ports.search import INTERNAL_SEARCH_TOOL_NAME
 from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.core.ports.work_items import (
     EXECUTION_LANE_AGENTIC,
@@ -19,15 +17,6 @@ from mcp_memory.core.sampling import (
     COOLDOWN_ESCAPE_STRATEGY,
     SEMANTIC_STRATEGY,
     SamplingBatch,
-)
-from mcp_memory.core.task_handlers.agentic_guardrails import build_deduplicator_guardrails
-from mcp_memory.core.task_handlers.agentic_result_support import (
-    build_tool_usage_summary,
-    coerce_non_negative_int,
-    coerce_text_summary,
-    count_mutating_agentic_tool_calls,
-    extract_agentic_tool_names,
-    extract_embedded_json_object,
 )
 from mcp_memory.core.task_handlers.constants import DEDUPLICATOR_TASK_NAME, DEFAULT_AGENT_SCAN_LIMIT
 from mcp_memory.core.task_handlers.maintenance_framework import (
@@ -347,25 +336,12 @@ DEDUPLICATOR_MAX_SEED_RECORDS = 8
 DEDUPLICATOR_MAX_SUPPORT_RECORDS = 4
 DEDUPLICATOR_SIZE_ANOMALY_SEED_RECORDS = 2
 DEDUPLICATOR_OBSERVATION_SEED_RECORDS = 4
-CURATOR_MAX_TITLE_CHARS = 80
-CURATOR_MAX_SUMMARY_CHARS = 220
-CURATOR_MAX_TAGS = 6
 
 DEDUPLICATOR_ALLOWED_STRATEGIES = (
     SEMANTIC_STRATEGY,
     ANOMALY_STRATEGY,
     COOLDOWN_ESCAPE_STRATEGY,
 )
-
-_DEDUPLICATOR_READ_ONLY_TOOL_NAMES = {
-    "mcp_mcp-memory-internal_task_complete",
-    "mcp_mcp-memory-internal_internal_get_next_dedup_batch",
-    "mcp_mcp-memory-internal_internal_read_memory_record",
-    f"mcp_mcp-memory-internal_{INTERNAL_SEARCH_TOOL_NAME}",
-    "mcp_mcp-memory-internal_internal_list_memory_records",
-    "mcp_mcp-memory-internal_internal_task_complete",
-}
-
 
 def select_deduplicator_seed_batch(
     ctx: ApplicationContext,
@@ -419,46 +395,6 @@ def select_deduplicator_seed_batch(
         strategy_selection_reason=sampled_batch.strategy_selection_reason,
         strategy_selection_scores=sampled_batch.strategy_selection_scores,
     )
-
-
-def build_deduplicator_agent_prompt(task: TaskRecord, seed_records: list, *, strategy_used: str) -> str:
-    seed_payload = [_deduplicator_seed_payload_item(record) for record in seed_records]
-    return (
-        "You are the deduplicator maintenance agent for the global memory store.\n"
-        "Use the workspace-local internal MCP maintenance tools directly to inspect and mutate memories.\n"
-        f"Start with internal_get_next_dedup_batch using task_id='{task.id}' to confirm the current seed batch before making changes.\n"
-        f"{build_deduplicator_guardrails()}\n"
-        "Merge highly similar fact memories into canonical records, preserve lineage with SUPERSEDES links, and absorb matching observations into the most appropriate fact when justified.\n"
-        "Prefer internal_merge_memory_into_canonical for every merge or observation absorption so canonical metadata, archived sources, and lineage stay consistent.\n"
-        f"When using internal_merge_memory_into_canonical, include metadata with deduplicator_task_id='{task.id}' and preserve merged_source_ids.\n"
-        "When the merged canonical fact is clear, include a concise summary in the same merge call so no separate summarizer pass is needed.\n"
-        "Only fall back to separate update/archive/link calls when you are creating a brand new canonical fact first and then merging other records into it.\n"
-        "Prefer safe, minimal merges. Do not merge records unless the content overlap is strong and the resulting canonical memory stays coherent.\n"
-        "Do not call record_thought or create journal/observation memories for routine completion, counters, or status traces; use task_complete for operational closeout only.\n"
-        "Do not claim work you did not actually execute through MCP tools.\n"
-        f"When your pass is complete, call task_complete with task_id='{task.id}', task_name='deduplicator', and a short summary before your final JSON response.\n"
-        'When finished, output final JSON only in the form {"summary": "...", "merged": N, "archived": N, "absorbed_observations": N}.\n\n'
-        f"Sampling strategy: {strategy_used}\n"
-        f"Seed memories (compact view):\n{json.dumps(seed_payload, sort_keys=True, ensure_ascii=False)}"
-    )
-
-
-def normalize_deduplicator_agentic_result(agentic_result: Any, seed_records: list) -> dict[str, Any]:
-    parsed = agentic_result.parsed if isinstance(getattr(agentic_result, "parsed", None), dict) else {}
-    response_payload = parsed
-    response_text = parsed.get("response")
-    if not {"summary", "merged", "archived", "absorbed_observations"} <= set(response_payload) and isinstance(response_text, str):
-        nested = _extract_embedded_json_object(response_text)
-        if isinstance(nested, dict):
-            response_payload = nested
-    return {
-        "summary": _coerce_text_summary(getattr(agentic_result, "summary", None)) or _coerce_text_summary(response_payload.get("summary")),
-        "merged": _coerce_non_negative_int(response_payload.get("merged")),
-        "archived": _coerce_non_negative_int(response_payload.get("archived")),
-        "absorbed_observations": _coerce_non_negative_int(response_payload.get("absorbed_observations")),
-        "execution_mode": "agentic_mcp",
-        "seed_memory_ids": [record.id for record in seed_records],
-    } | build_tool_usage_summary(parsed, read_only_tool_names=_DEDUPLICATOR_READ_ONLY_TOOL_NAMES)
 
 
 def review_seed_records(ctx: ApplicationContext, payload: dict[str, Any]) -> list[Any]:
@@ -562,19 +498,6 @@ def _select_deduplicator_seed_records(candidates: list) -> list:
     return seed_records[:DEDUPLICATOR_MAX_SEED_RECORDS]
 
 
-def _deduplicator_seed_payload_item(record) -> dict[str, Any]:
-    summary_source = record.summary or record.content
-    return {
-        "id": record.id,
-        "type": record.type,
-        "status": record.status,
-        "content_size_chars": len(record.content.strip()),
-        "title": _truncate_text(record.title, CURATOR_MAX_TITLE_CHARS),
-        "summary": _truncate_text(summary_source, CURATOR_MAX_SUMMARY_CHARS),
-        "tags": list(record.tags[:CURATOR_MAX_TAGS]),
-    }
-
-
 def _extend_unique_seed_records(seed_records: list[Any], candidates: list[Any], limit: int) -> None:
     seen_ids = {record.id for record in seed_records}
     for record in candidates:
@@ -584,33 +507,6 @@ def _extend_unique_seed_records(seed_records: list[Any], candidates: list[Any], 
         seen_ids.add(record.id)
         if len(seed_records) >= limit:
             return
-
-
-def _truncate_text(value: str | None, limit: int) -> str:
-    text = "" if value is None else " ".join(value.strip().split())
-    if len(text) <= limit:
-        return text
-    return text[: max(limit - 1, 0)].rstrip() + "…"
-
-
-def _coerce_non_negative_int(value: object) -> int:
-    return coerce_non_negative_int(value)
-
-
-def _coerce_text_summary(value: object) -> str | None:
-    return coerce_text_summary(value)
-
-
-def _extract_embedded_json_object(text: str) -> dict[str, Any] | None:
-    return extract_embedded_json_object(text)
-
-
-def _extract_agentic_tool_names(value: object) -> list[str]:
-    return extract_agentic_tool_names(value)
-
-
-def _count_mutating_agentic_tool_calls(value: object) -> int:
-    return count_mutating_agentic_tool_calls(value, read_only_tool_names=_DEDUPLICATOR_READ_ONLY_TOOL_NAMES)
 
 
 def _ordered_packet_memory_ids(payload: dict[str, Any]) -> list[str]:
