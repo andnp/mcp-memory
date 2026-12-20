@@ -22,9 +22,7 @@ from mcp_memory.core.providers.interfaces import (
     ProviderRateLimitExceeded,
     ProviderTokenUsage,
 )
-from mcp_memory.storage.sqlite_task_queue import (
-    SQLiteTaskQueue,
-)
+from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 from tests.sdk.providers import FakeCopilotClient, FakeCopilotClientFactory, FakeCopilotSession, FakeCopilotSessionEvent
 from tests.small.recording_provider_usage import RecordingProviderUsage
 from tests.small.recording_task_execution_attempts import RecordingTaskExecutionAttempts
@@ -603,7 +601,7 @@ async def test_instrumented_provider_persists_upstream_backoff_and_later_reports
 
 @pytest.mark.asyncio
 async def test_instrumented_provider_records_subprocess_and_conversation(
-    db_manager,
+    postgres_manager,
 ) -> None:
     class _SubprocessBackedProvider:
         def __init__(self, observer=None) -> None:
@@ -634,7 +632,7 @@ async def test_instrumented_provider_records_subprocess_and_conversation(
             )
             return {"actions": []}
 
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(postgres_manager)
     task = queue.enqueue("sample-task", workspace_id="workspace-a", available_at=0.0, task_id="sample-task-1")
     assert queue.claim_next(now=1.0) is not None
 
@@ -747,7 +745,7 @@ async def test_instrumented_provider_persists_running_conversation_before_finish
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_heartbeat_refreshes_task_and_running_conversation(db_manager) -> None:
+async def test_instrumented_provider_heartbeat_refreshes_task_and_running_conversation(postgres_manager) -> None:
     started = asyncio.Event()
     release = asyncio.Event()
     started_at = 3_000_000_000.0
@@ -801,7 +799,7 @@ async def test_instrumented_provider_heartbeat_refreshes_task_and_running_conver
             )
             return {"ok": True}
 
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(postgres_manager)
     task = queue.enqueue("memory-curator", available_at=0.0, task_id="heartbeat-task")
     assert queue.claim_next(now=1.0) is not None
 
@@ -850,7 +848,7 @@ async def test_instrumented_provider_heartbeat_refreshes_task_and_running_conver
 
 @pytest.mark.asyncio
 async def test_instrumented_provider_records_attempt_telemetry_after_recovery_terminalization(
-    db_manager,
+    postgres_manager,
 ) -> None:
     started = asyncio.Event()
     release = asyncio.Event()
@@ -901,7 +899,7 @@ async def test_instrumented_provider_records_attempt_telemetry_after_recovery_te
             )
             return {"ok": True}
 
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(postgres_manager)
     task = queue.enqueue("memory-curator", available_at=0.0, task_id="observer-race-task")
     assert queue.claim_next(now=1.0) is not None
 
