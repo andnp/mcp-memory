@@ -30,7 +30,7 @@ def test_stash_uses_git_root_for_workspace_id(monkeypatch, tmp_path: Path) -> No
     result = runner.invoke(main, ["memory", "stash", "remember", "the", "git", "root"])
 
     assert result.exit_code == 0
-    assert "Thought stashed successfully (ID:" in result.output
+    assert "Thought stashed successfully." in result.output
 
     runtime = create_runtime(cwd=nested)
     try:
@@ -66,7 +66,7 @@ def test_stash_reads_multiline_content_from_stdin(monkeypatch, tmp_path: Path) -
     )
 
     assert result.exit_code == 0
-    assert "Thought stashed successfully (ID:" in result.output
+    assert "Thought stashed successfully." in result.output
 
     runtime = create_runtime(workspace_root_override=str(workspace), cwd=workspace)
     try:

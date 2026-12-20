@@ -35,7 +35,6 @@ from mcp_memory.cli_memory import build_memory_group
 from mcp_memory.cli_proxy import stdio_proxy_command_family
 from mcp_memory.cli_tui import run_monitor_tui
 from mcp_memory.config import load_config, resolve_memory_path
-from mcp_memory.core.journal_operations import RecordThoughtOperation
 from mcp_memory.core.maintenance_idle import resume_paused_recurring_maintenance
 from mcp_memory.core.task_handlers import TRIGGERABLE_BACKGROUND_TASK_NAMES
 from mcp_memory.daemon import (
@@ -55,7 +54,7 @@ from mcp_memory.management.scope_policy import ScopePolicyKind, resolve_workspac
 from mcp_memory.management.service import ManagementService
 from mcp_memory.management.task_sampling_summary import build_task_sampling_summary
 from mcp_memory.mcp.runtime import create_runtime, resolve_global_daemon_bootstrap_spec
-from mcp_memory.mcp.services import search_memory_records_service
+from mcp_memory.mcp.services import record_thought_service, search_memory_records_service
 from mcp_memory.relational.importer import (
     import_markdown_memory_paths,
     record_markdown_memory_paths_as_thoughts,
@@ -230,10 +229,10 @@ def _with_management_service(
 
 def _stash_thought(workspace_root: str | None, content: str) -> None:
     def _run(runtime) -> None:
-        if runtime.journal is None:
-            raise RuntimeError("journal_not_initialized")
-        payload = RecordThoughtOperation(runtime.journal, runtime.task_queue, runtime.workspace_id).execute(content)
-        click.echo(f"Thought stashed successfully (ID: {payload['entry']['id']})")
+        payload = record_thought_service(runtime, {"content": content})
+        if payload.get("status") == "error":
+            raise RuntimeError(str(payload.get("error")))
+        click.echo("Thought stashed successfully.")
 
     _with_runtime(workspace_root, _run)
 
