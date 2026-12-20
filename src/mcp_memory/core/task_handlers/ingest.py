@@ -1125,7 +1125,7 @@ def should_continue_ingest_run(*, batch_meaningful_actions: int, pending_remaini
 # ingest_preflight_support: preflight state
 # ---------------------------------------------------------------------------
 
-DEFAULT_INGEST_MAX_BATCHES_PER_RUN = 8
+DEFAULT_INGEST_MAX_BATCHES_PER_RUN = 1
 
 
 @dataclass(frozen=True)
