@@ -42,8 +42,7 @@ For shared mode, a small local sidecar cache provides more value than continuing
 
 The storage architecture is no longer merely reserving this direction:
 
-- SQLite is still the default local backend
-- Postgres is the authoritative shared backend
+- Postgres is the authoritative backend
 - the shared-mode local cache is now active
 - writeback now exists, but only in a narrow `record_thought` slice
 
@@ -64,7 +63,6 @@ This ADR documents the shipped shape and keeps the boundary crisp between active
 
 ### 3.2 Out of scope
 
-- default local SQLite mode
 - generalized queued mutations or replay
 - cache-aware maintenance agents by default
 - full offline search parity
