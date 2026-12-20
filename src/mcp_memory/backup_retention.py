@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 
-def prune_old_backups(backup_dir: Path, *, max_snapshots: int, suffix: str = ".sqlite3") -> tuple[Path, ...]:
+def prune_old_backups(backup_dir: Path, *, max_snapshots: int, suffix: str) -> tuple[Path, ...]:
     if max_snapshots < 1:
         raise ValueError("max_snapshots must be >= 1")
     if not backup_dir.exists():

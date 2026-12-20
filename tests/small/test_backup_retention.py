@@ -11,13 +11,13 @@ pytestmark = pytest.mark.small
 def test_prune_old_backups_keeps_latest_files(tmp_path: Path) -> None:
     backup_dir = tmp_path / "backups"
     backup_dir.mkdir()
-    first = backup_dir / "memory-20260320T000000Z.sqlite3"
-    second = backup_dir / "memory-20260320T010000Z.sqlite3"
-    third = backup_dir / "memory-20260320T020000Z.sqlite3"
+    first = backup_dir / "memory-20260320T000000Z.dump"
+    second = backup_dir / "memory-20260320T010000Z.dump"
+    third = backup_dir / "memory-20260320T020000Z.dump"
     for index, path in enumerate((first, second, third), start=1):
         path.write_text(str(index), encoding="utf-8")
 
-    pruned = prune_old_backups(backup_dir, max_snapshots=2)
+    pruned = prune_old_backups(backup_dir, max_snapshots=2, suffix=".dump")
 
     assert pruned == (first,)
     assert not first.exists()
