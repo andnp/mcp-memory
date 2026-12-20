@@ -80,7 +80,7 @@ No one of these answers should be inferred from another.
 
 ### Out of scope
 
-- replacing `System1Journal` with the shared work-item store;
+- replacing `PostgresSystem1Journal` with the shared work-item store;
 - making ingress use curator plan/action schemas unchanged;
 - adding unrestricted merge, archive, delete, or graph maintenance authority;
 - introducing random selection into FIFO journal claims;
@@ -268,7 +268,7 @@ claim batch
 
 Rules:
 
-1. Claiming is atomic and remains owned by `System1Journal`.
+1. Claiming is atomic and remains owned by `PostgresSystem1Journal`.
 2. A failed provider call does not consume claims.
 3. A deterministic fallback may create a raw observation for durability, but
    it must be labeled `execution_mode=deterministic_fallback` and
@@ -471,7 +471,7 @@ or provider-reported summaries alone do not.
 
 | Concern | Primary owner |
 | --- | --- |
-| Journal claim/release/recoverable lifecycle | `System1Journal` and ingress handler |
+| Journal claim/release/recoverable lifecycle | `PostgresSystem1Journal` and ingress handler |
 | Execution epoch and provider-attempt identity | task worker and provider telemetry |
 | Batch/source/action evidence | ingress evidence store |
 | Atomic create/append mutation and receipt | backend-neutral ingress mutation store |
