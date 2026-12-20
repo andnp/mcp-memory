@@ -221,8 +221,6 @@ def postgres_runtime(
 
 @pytest.fixture(autouse=True)
 def default_postgres_runtime(request: pytest.FixtureRequest, isolate_test_environment: None) -> None:
-    if request.node.get_closest_marker("sqlite_runtime") is not None:
-        return
     if not {"medium", "large"} & set(request.node.path.parts):
         return
     request.getfixturevalue("postgres_runtime")
