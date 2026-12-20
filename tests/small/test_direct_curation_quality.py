@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
-from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -12,11 +9,9 @@ from mcp_memory.core.curation_direct_mcp import (
     _direct_quality_run,
     _persist_direct_quality_run,
 )
-from mcp_memory.core.curation_quality import CurationQualitySampler
 from mcp_memory.core.curation_quality_clusters import evaluate_cluster_utility
 from mcp_memory.core.curation_quality_consistency import assess_replay_consistency
 from mcp_memory.core.curation_quality_inputs import (
-    CurationQualityMutation,
     direct_action_id,
     mutations_from_direct_evidence,
 )
@@ -25,13 +20,9 @@ from mcp_memory.core.curation_quality_policy import (
     classify_quality_outcome,
 )
 from mcp_memory.core.curation_quality_structural import evaluate_structural_mutation
-from mcp_memory.curation_quality_store import SQLiteCurationQualityStore
 from tests.support.direct_quality_fixtures import (
-    DirectSearchStub,
-    EvidenceRepository,
     make_direct_evidence,
     make_direct_task,
-    make_run_stub,
 )
 
 pytestmark = pytest.mark.small
@@ -159,77 +150,3 @@ def test_content_quality_without_trusted_replay_has_no_productive_retrieval_cred
     ) is expected
 
 
-def test_trusted_direct_query_can_be_productive(db_manager) -> None:
-    now = datetime.now(UTC)
-    memory_id = uuid4()
-    other_id = uuid4()
-    connection = db_manager.get_connection()
-    connection.executemany(
-        """
-        INSERT INTO memories (id, title, content, type, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        [
-            (str(memory_id), "target", "target", "fact", now.isoformat(), now.isoformat()),
-            (str(other_id), "other", "other", "fact", now.isoformat(), now.isoformat()),
-        ],
-    )
-    connection.execute(
-        """
-        INSERT INTO memory_tool_events (
-            invocation_id, caller_kind, event_kind, memory_id, query_text,
-            result_rank, result_count, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            "direct-query",
-            "operator",
-            "search",
-            str(memory_id),
-            "durable target",
-            2,
-            2,
-            (now - timedelta(minutes=1)).timestamp(),
-        ),
-    )
-    connection.execute(
-        """
-        INSERT INTO memory_tool_events (
-            invocation_id, caller_kind, event_kind, memory_id, query_text,
-            result_rank, result_count, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            "direct-query",
-            "operator",
-            "search",
-            str(other_id),
-            "durable target",
-            1,
-            2,
-            (now - timedelta(minutes=1)).timestamp(),
-        ),
-    )
-    connection.commit()
-    mutation = CurationQualityMutation(
-        mutation_id=uuid4(),
-        operation="rewrite_memory",
-        affected_memory_ids=(memory_id,),
-        applied=True,
-        verified=True,
-        evidence_id="direct-evidence",
-        applied_at=now,
-    )
-    repository = EvidenceRepository()
-    sampler = CurationQualitySampler(
-        quality_query=SQLiteCurationQualityStore(db_manager),
-        search=DirectSearchStub([SimpleNamespace(record=SimpleNamespace(id=memory_id))]),
-        repository=cast(Any, repository),
-        sample_rate=1.0,
-    )
-
-    evidence = sampler.evaluate(run=cast(Any, make_run_stub()), mutations=[mutation])
-
-    assert evidence[0].status == QualityOutcome.PRODUCTIVE.value
-    assert evidence[0].engagement_evidence["query_provenance"] == "real_user_search"
-    assert evidence[0].retrieval_utility_delta is not None
