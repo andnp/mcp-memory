@@ -236,6 +236,7 @@ export function OverviewPage() {
                     <th>Task</th>
                     <th>Provider</th>
                     <th>Calls 24h</th>
+                    <th>Billing units 24h</th>
                     <th className="hidden md:table-cell">Failures / skips</th>
                   </tr>
                 </thead>
@@ -249,6 +250,7 @@ export function OverviewPage() {
                         <div className="mt-1 truncate text-[10px] text-muted" title={providerReasonSummary(usage)}>{providerReasonSummary(usage)}</div>
                       </td>
                       <td>{usage.calls_last_day}</td>
+                      <td>{usage.cost_last_day === null ? 'unpriced' : usage.cost_last_day.toFixed(2)}</td>
                       <td className="hidden md:table-cell">{usage.failures_last_day} / {usage.skips_last_day}</td>
                     </tr>
                   ))}
