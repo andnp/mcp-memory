@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
 
 
@@ -13,7 +15,7 @@ def execute_postgres(manager: PostgresConnectionManager, sql: str, params: tuple
 def executemany_postgres(
     manager: PostgresConnectionManager,
     sql: str,
-    params_seq: list[tuple[object, ...]],
+    params_seq: Sequence[tuple[object, ...]],
 ) -> None:
     with manager.open_connection() as connection:
         with connection.cursor() as cursor:
