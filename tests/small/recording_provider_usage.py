@@ -62,11 +62,25 @@ class RecordedConversation:
     def input_tokens(self) -> int | None:
         return None if self.token_usage is None else self.token_usage.input_tokens
 
+    @property
+    def output_tokens(self) -> int | None:
+        return None if self.token_usage is None else self.token_usage.output_tokens
 
-# Counts exclude skipped calls and include calls at the window start, matching the Postgres store.
+    @property
+    def total_tokens(self) -> int | None:
+        return None if self.token_usage is None else self.token_usage.total_tokens
+
+    @property
+    def duration_seconds(self) -> float:
+        return self.completed_at - self.started_at
+
+
+# Counts exclude skipped calls and include calls at the window start. Conversations are keyed by
+# (request_id, attempt) as in the store, while conversation_writes keeps every write.
 class RecordingProviderUsage:
     def __init__(self) -> None:
         self.calls: list[RecordedCall] = []
+        self.conversation_writes: list[RecordedConversation] = []
         self.conversations: list[RecordedConversation] = []
         self.admission_states: dict[tuple[str, str], ProviderAdmissionStateRecord] = {}
 
@@ -184,32 +198,37 @@ class RecordingProviderUsage:
         started_at: float,
         completed_at: float,
     ) -> None:
-        self.conversations.append(
-            RecordedConversation(
-                request_id=request_id,
-                attempt=attempt,
-                execution_epoch=execution_epoch,
-                attempt_identity=attempt_identity,
-                curation_packet_id=curation_packet_id,
-                task_name=task_name,
-                task_id=task_id,
-                provider_key=provider_key,
-                provider_name=provider_name,
-                model_name=model_name,
-                subprocess_pid=subprocess_pid,
-                prompt_text=prompt_text,
-                response_text=response_text,
-                parsed=parsed,
-                status=status,
-                error_text=error_text,
-                started_at=started_at,
-                completed_at=completed_at,
-                reason_category=reason_category,
-                reason_code=reason_code,
-                retry_delay_seconds=retry_delay_seconds,
-                token_usage=token_usage,
-            )
+        conversation = RecordedConversation(
+            request_id=request_id,
+            attempt=attempt,
+            execution_epoch=execution_epoch,
+            attempt_identity=attempt_identity,
+            curation_packet_id=curation_packet_id,
+            task_name=task_name,
+            task_id=task_id,
+            provider_key=provider_key,
+            provider_name=provider_name,
+            model_name=model_name,
+            subprocess_pid=subprocess_pid,
+            prompt_text=prompt_text,
+            response_text=response_text,
+            parsed=parsed,
+            status=status,
+            error_text=error_text,
+            started_at=started_at,
+            completed_at=completed_at,
+            reason_category=reason_category,
+            reason_code=reason_code,
+            retry_delay_seconds=retry_delay_seconds,
+            token_usage=token_usage,
         )
+        self.conversation_writes.append(conversation)
+        self.conversations = [
+            stored
+            for stored in self.conversations
+            if (stored.request_id, stored.attempt) != (request_id, attempt)
+        ]
+        self.conversations.append(conversation)
 
     def touch_running_conversation(
         self,

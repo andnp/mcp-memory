@@ -20,13 +20,14 @@ from mcp_memory.core.providers.interfaces import (
     ProviderAuthenticationRequired,
     ProviderBudgetExceeded,
     ProviderRateLimitExceeded,
+    ProviderTokenUsage,
 )
-from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.storage.sqlite_task_queue import (
     SQLiteTaskQueue,
 )
-from mcp_memory.task_execution_store import TaskExecutionAttemptRepository
 from tests.sdk.providers import FakeCopilotClient, FakeCopilotClientFactory, FakeCopilotSession, FakeCopilotSessionEvent
+from tests.small.recording_provider_usage import RecordingProviderUsage
+from tests.small.recording_task_execution_attempts import RecordingTaskExecutionAttempts
 
 pytestmark = pytest.mark.medium
 
@@ -121,7 +122,7 @@ async def test_copilot_sdk_provider_captures_usage_events_and_persists_them(monk
         usage_events=[usage_event],
     )
     _patch_copilot_client(monkeypatch, FakeCopilotClient(session=session))
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         CopilotSDKProvider(model="gpt-5.4-mini", max_retries=0),
         usage_repository=repository,
@@ -132,11 +133,16 @@ async def test_copilot_sdk_provider_captures_usage_events_and_persists_them(monk
 
     assert await provider.ask("measure this call") == {"actions": []}
 
-    usage_row = db_manager.get_connection().execute(
-        "SELECT input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens, total_tokens, token_usage_source FROM provider_usage ORDER BY id DESC LIMIT 1"
-    ).fetchone()
     conversation = repository.list_conversations(limit=1)[0]
-    assert tuple(usage_row) == (120, 35, 20, 4, 7, 155, "copilot_sdk_assistant_usage")
+    assert repository.calls[-1].token_usage == ProviderTokenUsage(
+        input_tokens=120,
+        output_tokens=35,
+        cached_input_tokens=20,
+        cache_write_tokens=4,
+        reasoning_tokens=7,
+        total_tokens=155,
+        source="copilot_sdk_assistant_usage",
+    )
     assert conversation.input_tokens == 120
     assert conversation.output_tokens == 35
     assert conversation.total_tokens == 155
@@ -284,7 +290,7 @@ async def test_instrumented_provider_records_task_name_with_usage_context(db_man
         async def ask(self, prompt: str) -> dict[str, object]:
             return {"ok": True, "prompt": prompt}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
         usage_repository=repository,
@@ -294,15 +300,12 @@ async def test_instrumented_provider_records_task_name_with_usage_context(db_man
     ).with_usage_context(task_name="memory-curator")
 
     result = await provider.ask("clean things up")
-    rows = db_manager.get_connection().execute(
-        "SELECT task_name, provider_key, status FROM provider_usage ORDER BY id DESC LIMIT 1"
-    ).fetchall()
 
     assert result["ok"] is True
-    assert len(rows) == 1
-    assert rows[0]["task_name"] == "memory-curator"
-    assert rows[0]["provider_key"] == "gemini-cli"
-    assert rows[0]["status"] == "success"
+    assert len(repository.calls) == 1
+    assert repository.calls[0].task_name == "memory-curator"
+    assert repository.calls[0].provider_key == "gemini-cli"
+    assert repository.calls[0].status == "success"
 
 
 @pytest.mark.asyncio
@@ -323,7 +326,7 @@ async def test_instrumented_provider_prefers_ask_json_when_available(db_manager)
     provider_impl = _Provider()
     provider = InstrumentedAIProvider(
         provider_impl,
-        usage_repository=ProviderUsageRepository(db_manager, workspace_id="workspace-a"),
+        usage_repository=RecordingProviderUsage(),
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
         model_name="gemini-3-flash-preview",
@@ -344,7 +347,7 @@ async def test_instrumented_provider_can_forward_agentic_runs(db_manager) -> Non
 
     provider = InstrumentedAIProvider(
         _Provider(),
-        usage_repository=ProviderUsageRepository(db_manager, workspace_id="workspace-a"),
+        usage_repository=RecordingProviderUsage(),
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
         model_name="gemini-3-flash-preview",
@@ -376,7 +379,7 @@ async def test_instrumented_provider_records_each_persistent_session_turn(db_man
         async def open_agent_session(self, *, allowed_tool_names=None):
             return self.session
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
         usage_repository=repository,
@@ -390,11 +393,7 @@ async def test_instrumented_provider_records_each_persistent_session_turn(db_man
     await session.run_agent("feedback")
     await session.close()
 
-    rows = db_manager.get_connection().execute(
-        "SELECT COUNT(*) AS count FROM provider_usage WHERE task_id = ?",
-        ("session-task",),
-    ).fetchone()
-    assert rows["count"] == 2
+    assert len([call for call in repository.calls if call.task_id == "session-task"]) == 2
 
 
 @pytest.mark.asyncio
@@ -415,7 +414,7 @@ async def test_instrumented_provider_forwards_native_session_tools(db_manager) -
     provider_impl = _Provider()
     provider = InstrumentedAIProvider(
         provider_impl,
-        usage_repository=ProviderUsageRepository(db_manager, workspace_id="workspace-a"),
+        usage_repository=RecordingProviderUsage(),
         provider_key="copilot-sdk",
         provider_name="Copilot SDK",
         model_name="gpt-5.4-mini",
@@ -440,14 +439,14 @@ async def test_instrumented_provider_reports_agentic_capability_from_wrapped_pro
 
     json_provider = InstrumentedAIProvider(
         _JsonOnlyProvider(),
-        usage_repository=ProviderUsageRepository(db_manager, workspace_id="workspace-a"),
+        usage_repository=RecordingProviderUsage(),
         provider_key="copilot-mini",
         provider_name="Copilot CLI",
         model_name="gpt-5-mini",
     )
     agentic_provider = InstrumentedAIProvider(
         _AgenticProvider(),
-        usage_repository=ProviderUsageRepository(db_manager, workspace_id="workspace-a"),
+        usage_repository=RecordingProviderUsage(),
         provider_key="gemini-cli:agentic",
         provider_name="Gemini CLI Agentic",
         model_name="gemini-3-flash-preview",
@@ -463,7 +462,7 @@ async def test_instrumented_provider_enforces_daily_budget_before_call(db_manage
         async def ask(self, prompt: str) -> dict[str, object]:
             return {"ok": True, "prompt": prompt}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     repository.record_call(
         task_name="summarize-memory",
         task_id="task-a",
@@ -499,7 +498,7 @@ async def test_instrumented_provider_enforces_model_burst_limit_before_call(db_m
         async def ask(self, prompt: str) -> dict[str, object]:
             return {"ok": True, "prompt": prompt}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     repository.record_call(
         task_name="sample-task",
         task_id="task-a",
@@ -538,7 +537,7 @@ async def test_instrumented_provider_exposes_structured_admission_decision(db_ma
         async def ask(self, prompt: str) -> dict[str, object]:
             return {"ok": True, "prompt": prompt}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     repository.record_call(
         task_name="sample-task",
         task_id="task-a",
@@ -575,7 +574,7 @@ async def test_instrumented_provider_persists_upstream_backoff_and_later_reports
         async def ask(self, prompt: str) -> dict[str, object]:
             raise ProviderBackoffError("quota will reset after 1m", retry_delay_seconds=60.0)
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
         usage_repository=repository,
@@ -597,12 +596,9 @@ async def test_instrumented_provider_persists_upstream_backoff_and_later_reports
     with pytest.raises(ProviderAdmissionDeferred, match="provider_admission_deferred"):
         await provider.ask("blocked while backoff active")
 
-    rows = db_manager.get_connection().execute(
-        "SELECT status, reason_category, reason_code FROM provider_usage ORDER BY id DESC LIMIT 2"
-    ).fetchall()
-    assert [row["status"] for row in rows] == ["skipped", "error"]
-    assert rows[0]["reason_category"] == "upstream"
-    assert rows[0]["reason_code"] == "provider_quota_exhausted"
+    assert [call.status for call in repository.calls] == ["error", "skipped"]
+    assert repository.calls[1].reason_category == "upstream"
+    assert repository.calls[1].reason_code == "provider_quota_exhausted"
 
 
 @pytest.mark.asyncio
@@ -642,8 +638,8 @@ async def test_instrumented_provider_records_subprocess_and_conversation(
     task = queue.enqueue("sample-task", workspace_id="workspace-a", available_at=0.0, task_id="sample-task-1")
     assert queue.claim_next(now=1.0) is not None
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
-    attempt_repository = TaskExecutionAttemptRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
+    attempt_repository = RecordingTaskExecutionAttempts()
     provider = InstrumentedAIProvider(
         _SubprocessBackedProvider(),
         usage_repository=repository,
@@ -661,28 +657,22 @@ async def test_instrumented_provider_records_subprocess_and_conversation(
 
     result = await provider.ask("link related memories")
 
-    usage_row = db_manager.get_connection().execute(
-        "SELECT task_id, request_id, subprocess_pid, status FROM provider_usage ORDER BY id DESC LIMIT 1"
-    ).fetchone()
-    conversation_row = db_manager.get_connection().execute(
-        "SELECT request_id, task_id, task_name, subprocess_pid, prompt_text, response_text, status FROM ai_conversations ORDER BY id DESC LIMIT 1"
-    ).fetchone()
+    usage_call = repository.calls[-1]
+    conversation = repository.conversations[-1]
     attempt = attempt_repository.get_attempt(task_id=task.id, execution_epoch=1)
     refreshed = queue.get_task(task.id)
 
     assert result == {"actions": []}
-    assert usage_row is not None
-    assert usage_row["task_id"] == task.id
-    assert usage_row["subprocess_pid"] == 7777
-    assert usage_row["status"] == "success"
-    assert conversation_row is not None
-    assert conversation_row["request_id"] == usage_row["request_id"]
-    assert conversation_row["task_id"] == task.id
-    assert conversation_row["task_name"] == "sample-task"
-    assert conversation_row["subprocess_pid"] == 7777
-    assert conversation_row["prompt_text"] == "link related memories"
-    assert conversation_row["response_text"] == '{"actions": []}'
-    assert attempt.request_id == usage_row["request_id"]
+    assert usage_call.task_id == task.id
+    assert usage_call.subprocess_pid == 7777
+    assert usage_call.status == "success"
+    assert conversation.request_id == usage_call.request_id
+    assert conversation.task_id == task.id
+    assert conversation.task_name == "sample-task"
+    assert conversation.subprocess_pid == 7777
+    assert conversation.prompt_text == "link related memories"
+    assert conversation.response_text == '{"actions": []}'
+    assert attempt.request_id == usage_call.request_id
     assert attempt.subprocess_pid == 7777
     assert attempt.status == "success"
     assert refreshed.subprocess_pid is None
@@ -730,7 +720,7 @@ async def test_instrumented_provider_persists_running_conversation_before_finish
             )
             return {"ok": True}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
         usage_repository=repository,
@@ -815,8 +805,8 @@ async def test_instrumented_provider_heartbeat_refreshes_task_and_running_conver
     task = queue.enqueue("memory-curator", available_at=0.0, task_id="heartbeat-task")
     assert queue.claim_next(now=1.0) is not None
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
-    attempt_repository = TaskExecutionAttemptRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
+    attempt_repository = RecordingTaskExecutionAttempts()
     provider = InstrumentedAIProvider(
         _Provider(),
         usage_repository=repository,
@@ -915,8 +905,8 @@ async def test_instrumented_provider_records_attempt_telemetry_after_recovery_te
     task = queue.enqueue("memory-curator", available_at=0.0, task_id="observer-race-task")
     assert queue.claim_next(now=1.0) is not None
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
-    attempt_repository = TaskExecutionAttemptRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
+    attempt_repository = RecordingTaskExecutionAttempts()
     provider = InstrumentedAIProvider(
         _Provider(),
         usage_repository=repository,
@@ -993,8 +983,8 @@ async def test_instrumented_provider_reopens_attempt_for_later_provider_call_in_
             )
             return {"call": call_number}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
-    attempt_repository = TaskExecutionAttemptRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
+    attempt_repository = RecordingTaskExecutionAttempts()
     provider = InstrumentedAIProvider(
         _Provider(),
         usage_repository=repository,
@@ -1012,16 +1002,12 @@ async def test_instrumented_provider_reopens_attempt_for_later_provider_call_in_
     first_result = await provider.ask("first provider call")
     second_result = await provider.ask("second provider call")
 
-    latest_usage = db_manager.get_connection().execute(
-        "SELECT request_id FROM provider_usage WHERE task_id = ? ORDER BY id DESC LIMIT 1",
-        ("task-multi-call",),
-    ).fetchone()
+    latest_usage = repository.calls[-1]
     attempt = attempt_repository.get_attempt(task_id="task-multi-call", execution_epoch=3)
 
     assert first_result == {"call": 1}
     assert second_result == {"call": 2}
-    assert latest_usage is not None
-    assert attempt.request_id == latest_usage["request_id"]
+    assert attempt.request_id == latest_usage.request_id
     assert attempt.subprocess_pid == 2222
     assert attempt.status == "success"
     assert attempt.started_at == pytest.approx(20.0)
@@ -1052,7 +1038,7 @@ async def test_instrumented_provider_finalizes_running_conversation_on_success_w
             )
             return {"ok": True}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
         usage_repository=repository,
@@ -1097,7 +1083,7 @@ async def test_instrumented_agentic_provider_finalizes_running_conversation_on_s
                 parsed={"summary": "done"},
             )
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _AgenticProvider(),
         usage_repository=repository,
@@ -1137,7 +1123,7 @@ async def test_instrumented_provider_finalizes_running_conversation_on_error(db_
             )
             raise RuntimeError("Provider subprocess 4242 exited unexpectedly")
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
         usage_repository=repository,
@@ -1149,12 +1135,7 @@ async def test_instrumented_provider_finalizes_running_conversation_on_error(db_
     with pytest.raises(RuntimeError, match="exited unexpectedly"):
         await provider.ask("recover from this")
 
-    conversations = repository.get_conversation(
-        db_manager.get_connection().execute(
-            "SELECT request_id FROM ai_conversations WHERE task_id = ? ORDER BY id DESC LIMIT 1",
-            ("task-error",),
-        ).fetchone()["request_id"]
-    )
+    conversations = repository.get_conversation(repository.conversations[-1].request_id)
 
     assert len(conversations) == 1
     assert conversations[0].status == "error"
@@ -1199,7 +1180,7 @@ async def test_instrumented_provider_records_auth_required_reason_for_browser_au
                 "Copilot SDK Agentic", error_text="Interactive authentication required"
             )
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _AuthRequiredProvider(),
         usage_repository=repository,
@@ -1211,16 +1192,13 @@ async def test_instrumented_provider_records_auth_required_reason_for_browser_au
     with pytest.raises(ProviderAuthenticationRequired):
         await provider.ask("taxonomy pass")
 
-    usage_row = db_manager.get_connection().execute(
-        "SELECT status, reason_category, reason_code, error_text FROM provider_usage ORDER BY id DESC LIMIT 1"
-    ).fetchone()
+    usage_call = repository.calls[-1]
     conversation = repository.list_conversations(task_name="sample-task", limit=1)[0]
 
-    assert usage_row is not None
-    assert usage_row["status"] == "auth_required"
-    assert usage_row["reason_category"] == "auth"
-    assert usage_row["reason_code"] == "interactive_auth_required"
-    assert usage_row["error_text"] == "Interactive authentication required"
+    assert usage_call.status == "auth_required"
+    assert usage_call.reason_category == "auth"
+    assert usage_call.reason_code == "interactive_auth_required"
+    assert usage_call.error_text == "Interactive authentication required"
     assert conversation.status == "auth_required"
     assert conversation.reason_category == "auth"
     assert conversation.reason_code == "interactive_auth_required"
@@ -1252,7 +1230,7 @@ async def test_instrumented_provider_finalizes_running_conversation_on_cancellat
             await asyncio.sleep(60.0)
             return {"ok": True}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
         usage_repository=repository,
@@ -1272,43 +1250,3 @@ async def test_instrumented_provider_finalizes_running_conversation_on_cancellat
     assert conversation.task_id == "task-cancel"
     assert conversation.status == "cancelled"
     assert conversation.error_text == "Command cancelled"
-
-
-@pytest.mark.asyncio
-async def test_provider_usage_queries_are_global_by_default(db_manager) -> None:
-    repository_a = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
-    repository_b = ProviderUsageRepository(db_manager, workspace_id="workspace-b")
-
-    repository_a.record_call(
-        task_name="memory-curator",
-        task_id="task-a",
-        request_id="req-a",
-        subprocess_pid=None,
-        provider_key="gemini-cli",
-        provider_name="Gemini CLI",
-        model_name="gemini-3-flash-preview",
-        status="success",
-        duration_seconds=0.1,
-        created_at=10.0,
-        error_text=None,
-    )
-    repository_b.record_call(
-        task_name="sample-task",
-        task_id="task-b",
-        request_id="req-b",
-        subprocess_pid=None,
-        provider_key="gemini-cli",
-        provider_name="Gemini CLI",
-        model_name="gemini-3-flash-preview",
-        status="success",
-        duration_seconds=0.2,
-        created_at=11.0,
-        error_text=None,
-    )
-
-    summary = repository_a.summarize_usage(now=12.0)
-
-    assert {(item.task_name, item.calls_last_day) for item in summary} == {
-        ("sample-task", 1),
-        ("memory-curator", 1),
-    }

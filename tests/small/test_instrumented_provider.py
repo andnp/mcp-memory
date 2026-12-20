@@ -194,13 +194,13 @@ async def test_instrumented_provider_propagates_retry_attempt_identities() -> No
 
     await provider.ask("retry this")
 
-    request_ids = {conversation.request_id for conversation in usage.conversations}
+    request_ids = {conversation.request_id for conversation in usage.conversation_writes}
     assert len(request_ids) == 1
     request_id = request_ids.pop()
-    assert [conversation.attempt for conversation in usage.conversations] == [1, 1, 2, 2]
+    assert [conversation.attempt for conversation in usage.conversation_writes] == [1, 1, 2, 2]
     assert {
         conversation.attempt_identity
-        for conversation in usage.conversations
+        for conversation in usage.conversation_writes
     } == {
         f"retry-attempt-task:11:{request_id}:1",
         f"retry-attempt-task:11:{request_id}:2",
