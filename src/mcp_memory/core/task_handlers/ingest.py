@@ -1386,7 +1386,7 @@ def build_ingest_agent_prompt(
         f"{workspace_fallback_line}"
         "Do not delete or release journal claims yourself; the handler finalizes claimed entries after your run based on actual memory mutations.\n"
         "Do not end after the first successful mutation if more claimed work remains and additional safe tidy maintenance is still obvious.\n"
-        "Do not create memories that only log task completion, queue progress, tool usage, repo state snapshots, temporary runtime-health snapshots, one-off validation summaries, or other routine status traces; durable memory should capture findings, decisions, incidents, or reusable observations instead.\n"
+        "Skip entries with no durable takeaway: task completion, queue progress, tool usage, repo state snapshots, runtime-health snapshots, and one-off validation summaries create nothing and are marked ignored.\n"
         "Preserve concrete symbols, file paths, thresholds, IDs, error strings, config keys, and commit refs when they appear in the source entries or supporting memories.\n"
         "When uncertain, prefer narrow concrete observations over broad abstraction.\n"
         "When multiple claimed entries only make sense together, keep them together: it is valid for one cluster of entries to justify a coordinated create+rewrite+link cleanup sequence, or for one entry to stay unchanged because its meaning depends on a sibling entry that you handled elsewhere in the same batch.\n"

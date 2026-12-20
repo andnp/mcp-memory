@@ -272,7 +272,7 @@ def test_build_ingest_agent_prompt_requests_concrete_auditable_entry_outcomes() 
     assert '"cluster_outcomes": [{"entry_ids": [123, 124], "disposition": "created_cluster"|"appended_cluster"|"refactored_cluster"|"linked_cluster"|"ignored_cluster"' in prompt
     assert "Do not make vague claims like 'matched existing canonical memories'" in prompt
     assert "Provide a reason whenever an entry outcome is ignored, no_mutation, or matched_existing." in prompt
-    assert "Do not create memories that only log task completion, queue progress, tool usage, repo state snapshots, temporary runtime-health snapshots, one-off validation summaries" in prompt
+    assert "Skip entries with no durable takeaway: task completion, queue progress" in prompt
     assert "Use workspace_id 'workspace-test' when you need a fallback workspace for created or updated memories." in prompt
 
 
