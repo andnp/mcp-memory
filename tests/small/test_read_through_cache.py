@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 
 import pytest
+
 from mcp_memory.utils.read_through_cache import (
     InFlightCoalescer,
     StaleFallbackLoader,

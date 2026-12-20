@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+
 from mcp_memory.utils.migration_runner import Migration, apply_migrations
 
 pytestmark = pytest.mark.small

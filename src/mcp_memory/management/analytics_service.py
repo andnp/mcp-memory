@@ -15,9 +15,9 @@ from mcp_memory.management.models import (
     QualityCleanupRecommendationPayload,
     SelectorStatsPayload,
 )
-from mcp_memory.utils.sql_portable_runner import PostgresManagementQueryAdapter, SQLiteManagementQueryAdapter
 from mcp_memory.management.scope_policy import ScopePolicyKind, resolve_workspace_id_for_policy
 from mcp_memory.management.selector_stats_reporting import build_selector_stats_payload
+from mcp_memory.utils.sql_portable_runner import PostgresManagementQueryAdapter, SQLiteManagementQueryAdapter
 
 _LOW_CONVERSION_DEFAULT_MIN_SEARCH_COUNT = 3
 _LOW_CONVERSION_DEFAULT_MAX_RATE = 0.25

@@ -45,7 +45,6 @@ from mcp_memory.management.models import (
     QueueSnapshotPayload,
     SearchQualityPayload,
 )
-from mcp_memory.utils.sql_portable_runner import ManagementQueryAdapter
 from mcp_memory.management.reporting_rows import (
     MaintenanceTaskRunRow,
     MemoryToolEventRow,
@@ -68,6 +67,7 @@ from mcp_memory.management.reporting_rows import (
     summarize_token_usage,
 )
 from mcp_memory.management.route_audit import build_task_route_audit
+from mcp_memory.utils.sql_portable_runner import ManagementQueryAdapter
 
 
 @dataclass(frozen=True)

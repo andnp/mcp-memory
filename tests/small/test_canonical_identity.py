@@ -2,6 +2,7 @@ import math
 from uuid import UUID
 
 import pytest
+
 from mcp_memory.utils.canonical_identity import canonicalize, normalize, normalize_text, stable_hash, stable_uuid5
 
 NAMESPACE = UUID("2f5b4bb8-4f1b-5e2f-8f9d-6a7d8e9c0b1a")
