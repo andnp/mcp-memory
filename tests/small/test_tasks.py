@@ -9,12 +9,8 @@ import pytest
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.journal import System1Journal
-from mcp_memory.core.journal_operations import RecordThoughtOperation
 from mcp_memory.core.maintenance_idle import (
-    AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS,
     drain_legacy_cleanup_tasks,
-    resume_paused_recurring_maintenance,
-    should_pause_autonomous_recurring_maintenance,
 )
 from mcp_memory.core.task_handlers import (
     CURATOR_TASK_NAME,
@@ -37,8 +33,6 @@ from tests.small.recording_task_execution_attempts import RecordingTaskExecution
 
 pytestmark = pytest.mark.small
 
-
-REMOVED_CONFLICT_SCREENING_TASK_NAME = "conflict-screening"
 
 
 def test_maintenance_task_workspace_resolution_falls_back_to_task_record_field() -> None:
@@ -108,228 +102,6 @@ def test_database_manager_waits_for_short_write_lock_release(db_manager) -> None
     assert task.id == "delayed-write"
     assert elapsed_seconds >= 0.08
     assert elapsed_seconds < (SQLITE_BUSY_TIMEOUT_MILLISECONDS / 1000.0)
-
-
-@pytest.mark.asyncio
-async def test_runtime_task_worker_pauses_idle_autonomous_recurring_maintenance(db_manager, monkeypatch) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    journal = System1Journal(db_manager)
-    seen: list[str] = []
-
-    monkeypatch.setattr("mcp_memory.core.journal.time.time", lambda: 100.0)
-    journal.record("old maintenance anchor", workspace_id="workspace-a")
-
-    task = queue.enqueue(
-        CURATOR_TASK_NAME,
-        workspace_id=None,
-        data={
-            "workspace_id": None,
-            "trigger": "recurring_follow_up",
-            "interval_seconds": RECURRING_TASK_INTERVAL_SECONDS[CURATOR_TASK_NAME],
-        },
-        available_at=0.0,
-        task_id="idle-curator",
-    )
-    claimed = queue.claim_next(now=100.0 + AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS + 1.0)
-    assert claimed is not None
-
-    monkeypatch.setattr("mcp_memory.core.maintenance_idle.time.time", lambda: 100.0 + AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS + 1.0)
-    worker = RuntimeTaskWorker(
-        ApplicationContext(db_manager=db_manager, task_queue=queue, journal=journal),
-        handlers={CURATOR_TASK_NAME: lambda ctx, task: seen.append(task.id)},
-        poll_interval_seconds=0.01,
-    )
-
-    await worker._process_task(claimed)
-
-    completed = queue.get_task(task.id)
-    run = queue.list_task_runs(task_id=task.id)[0]
-
-    assert completed.status == "completed"
-    assert seen == []
-    assert queue.find_open_task(CURATOR_TASK_NAME, None) is None
-    assert run.result["paused_for_idle"] is True
-    assert run.result["last_thought_at"] == pytest.approx(100.0)
-    assert run.result["idle_seconds"] == pytest.approx(AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS + 1.0)
-
-
-@pytest.mark.asyncio
-async def test_runtime_task_worker_does_not_pause_manual_maintenance_runs_when_idle(db_manager, monkeypatch) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    journal = System1Journal(db_manager)
-    seen: list[str] = []
-
-    monkeypatch.setattr("mcp_memory.core.journal.time.time", lambda: 100.0)
-    journal.record("old maintenance anchor", workspace_id="workspace-a")
-
-    task = queue.enqueue(
-        CURATOR_TASK_NAME,
-        workspace_id=None,
-        data={"workspace_id": None},
-        available_at=0.0,
-        task_id="manual-curator",
-    )
-    claimed = queue.claim_next(now=100.0 + AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS + 1.0)
-    assert claimed is not None
-
-    monkeypatch.setattr("mcp_memory.core.maintenance_idle.time.time", lambda: 100.0 + AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS + 1.0)
-    worker = RuntimeTaskWorker(
-        ApplicationContext(db_manager=db_manager, task_queue=queue, journal=journal),
-        handlers={CURATOR_TASK_NAME: lambda ctx, task: seen.append(task.id)},
-        poll_interval_seconds=0.01,
-    )
-
-    await worker._process_task(claimed)
-
-    completed = queue.get_task(task.id)
-    run = queue.list_task_runs(task_id=task.id)[0]
-
-    assert completed.status == "completed"
-    assert seen == ["manual-curator"]
-    assert run.result == {}
-
-
-def test_record_thought_operation_resumes_paused_recurring_maintenance(db_manager, monkeypatch) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    journal = System1Journal(db_manager)
-    monkeypatch.setattr("mcp_memory.core.maintenance_idle.compute_recurring_jitter_seconds", lambda interval_seconds: 0.0)
-
-    paused = queue.enqueue(
-        CURATOR_TASK_NAME,
-        workspace_id=None,
-        data={
-            "workspace_id": None,
-            "trigger": "recurring_follow_up",
-            "interval_seconds": RECURRING_TASK_INTERVAL_SECONDS[CURATOR_TASK_NAME],
-        },
-        available_at=0.0,
-        task_id="paused-curator",
-    )
-    assert queue.claim_next(now=10.0) is not None
-    queue.complete(
-        paused.id,
-        completed_at=20.0,
-        run_result={
-            "paused_for_idle": True,
-            "idle_seconds": AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS + 5.0,
-            "last_thought_at": 5.0,
-        },
-    )
-
-    monkeypatch.setattr("mcp_memory.core.journal.time.time", lambda: 200.0)
-    payload = RecordThoughtOperation(journal, queue, "workspace-a").execute("fresh thought")
-    resumed = queue.find_open_task(CURATOR_TASK_NAME, None)
-
-    assert resumed is not None
-    assert resumed.status == "pending"
-    assert resumed.available_at == pytest.approx(200.0)
-    assert resumed.data["trigger"] == "recurring_resume"
-    assert payload["resumed_maintenance_tasks"] == [
-        {
-            "id": resumed.id,
-            "status": "pending",
-            "task_name": CURATOR_TASK_NAME,
-            "workspace_id": None,
-        }
-    ]
-
-
-def test_resume_paused_recurring_maintenance_applies_jitter(db_manager, monkeypatch) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-
-    paused = queue.enqueue(
-        CURATOR_TASK_NAME,
-        workspace_id=None,
-        data={
-            "workspace_id": None,
-            "trigger": "recurring_follow_up",
-            "interval_seconds": RECURRING_TASK_INTERVAL_SECONDS[CURATOR_TASK_NAME],
-        },
-        available_at=0.0,
-        task_id="paused-curator-jitter",
-    )
-    assert queue.claim_next(now=10.0) is not None
-    queue.complete(
-        paused.id,
-        completed_at=20.0,
-        run_result={
-            "paused_for_idle": True,
-            "idle_seconds": AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS + 5.0,
-            "last_thought_at": 5.0,
-            "interval_seconds": RECURRING_TASK_INTERVAL_SECONDS[CURATOR_TASK_NAME],
-        },
-    )
-
-    monkeypatch.setattr("mcp_memory.core.maintenance_idle.compute_recurring_jitter_seconds", lambda interval_seconds: 12.0)
-
-    resumed = resume_paused_recurring_maintenance(queue, now=200.0)[0]
-
-    assert resumed.available_at == pytest.approx(212.0)
-    assert resumed.data["trigger"] == "recurring_resume"
-    assert resumed.data["jitter_seconds"] == pytest.approx(12.0)
-
-
-def test_resume_paused_recurring_maintenance_ignores_removed_autonomous_tasks(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-
-    paused = queue.enqueue(
-        REMOVED_CONFLICT_SCREENING_TASK_NAME,
-        workspace_id=None,
-        data={
-            "workspace_id": None,
-            "trigger": "recurring_follow_up",
-            "interval_seconds": 900.0,
-        },
-        available_at=0.0,
-        task_id="paused-conflict-screening",
-    )
-    assert queue.claim_next(now=10.0) is not None
-    queue.complete(
-        paused.id,
-        completed_at=20.0,
-        run_result={
-            "paused_for_idle": True,
-            "idle_seconds": AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS + 5.0,
-            "last_thought_at": 5.0,
-            "interval_seconds": 900.0,
-        },
-    )
-
-    assert resume_paused_recurring_maintenance(queue, now=200.0) == []
-    assert queue.find_open_task(REMOVED_CONFLICT_SCREENING_TASK_NAME, None) is None
-
-
-def test_resume_paused_recurring_maintenance_ignores_legacy_cleanup_rows(db_manager, monkeypatch) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-
-    paused = queue.enqueue(
-        PROJECT_MANAGER_TASK_NAME,
-        workspace_id=None,
-        data={
-            "workspace_id": None,
-            "trigger": "recurring_follow_up",
-            "interval_seconds": RECURRING_TASK_INTERVAL_SECONDS[PROJECT_MANAGER_TASK_NAME],
-        },
-        available_at=0.0,
-        task_id="paused-project-manager",
-    )
-    assert queue.claim_next(now=10.0) is not None
-    queue.complete(
-        paused.id,
-        completed_at=20.0,
-        run_result={
-            "paused_for_idle": True,
-            "idle_seconds": AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS + 5.0,
-            "last_thought_at": 5.0,
-            "interval_seconds": RECURRING_TASK_INTERVAL_SECONDS[PROJECT_MANAGER_TASK_NAME],
-        },
-    )
-
-    monkeypatch.setattr("mcp_memory.core.maintenance_idle.compute_recurring_jitter_seconds", lambda interval_seconds: 12.0)
-
-    assert resume_paused_recurring_maintenance(queue, now=200.0) == []
-    assert queue.get_task(paused.id).status == "completed"
-    assert queue.find_open_task(PROJECT_MANAGER_TASK_NAME, None) is None
 
 
 def test_drain_legacy_cleanup_tasks_migrates_into_memory_curator_campaign(db_manager) -> None:
@@ -418,37 +190,6 @@ def test_drain_legacy_cleanup_tasks_merges_multiple_rows_across_workspaces(db_ma
     assert [run.task_name for run in queue.list_task_runs(task_name=FACT_CHECKER_TASK_NAME)] == [
         FACT_CHECKER_TASK_NAME,
     ]
-
-
-def test_removed_frontier_and_screening_tasks_no_longer_pause_as_autonomous_recurring(db_manager) -> None:
-    journal = System1Journal(db_manager)
-    journal.record("old maintenance anchor", workspace_id="workspace-a")
-
-    task = TaskRecord(
-        id="conflict-screening-recurring",
-        task_name=REMOVED_CONFLICT_SCREENING_TASK_NAME,
-        data={"workspace_id": None, "trigger": "recurring_follow_up", "interval_seconds": 900.0},
-        workspace_id=None,
-        status="running",
-        priority=100,
-        retries_count=0,
-        max_retries=3,
-        created_at=0.0,
-        updated_at=0.0,
-        available_at=0.0,
-        claimed_at=0.0,
-        started_at=0.0,
-        completed_at=None,
-        last_error=None,
-    )
-
-    idle_state = should_pause_autonomous_recurring_maintenance(
-        task,
-        journal,
-        now=100.0 + AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS + 1.0,
-    )
-
-    assert idle_state is None
 
 
 @pytest.mark.asyncio
