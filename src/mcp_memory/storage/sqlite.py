@@ -29,7 +29,6 @@ from mcp_memory.storage.ingress_evidence_store import (
     SQLiteSourceCoverageStore,
 )
 from mcp_memory.storage.ingress_mutation_transaction import SQLiteIngressMutationStore
-from mcp_memory.storage.ingress_quality_store import SQLiteIngressQualityEvidenceStore
 from mcp_memory.storage.sqlite_maintenance_housekeeping import SQLiteMaintenanceHousekeeping
 from mcp_memory.storage.sqlite_task_queue import SQLiteTaskQueue
 from mcp_memory.storage.sqlite_work_item_store import SQLiteWorkItemRepository
@@ -132,7 +131,7 @@ def build_sqlite_runtime_components(
         ingress_batch_evidence=SQLiteIngressBatchEvidenceStore(db_manager),
         ingress_action_receipts=SQLiteIngressActionReceiptStore(db_manager),
         source_coverage=SQLiteSourceCoverageStore(db_manager),
-        ingress_quality_evidence=SQLiteIngressQualityEvidenceStore(db_manager),
+        ingress_quality_evidence=None,
         ingress_mutation_transaction=SQLiteIngressMutationStore(db_manager),
         search_health=relational_search,
         startup_health=relational_search,
