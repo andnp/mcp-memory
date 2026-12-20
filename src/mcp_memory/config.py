@@ -468,6 +468,29 @@ class SearchKernelConfig:
         return None if not features else ";".join(features)
 
 
+@dataclass(frozen=True)
+class ModelPrice:
+    input: float
+    cached_input: float
+    cache_write: float
+    output: float
+
+    def __post_init__(self) -> None:
+        if min(self.input, self.cached_input, self.cache_write, self.output) < 0:
+            raise ValueError("pricing model prices must be >= 0")
+
+
+DEFAULT_MODEL_PRICES: dict[str, ModelPrice] = {
+    "gpt-6-luna": ModelPrice(input=10, cached_input=1, cache_write=12, output=50),
+    "gpt-5.6-luna": ModelPrice(input=20, cached_input=2, cache_write=25, output=120),
+}
+
+
+@dataclass
+class PricingConfig:
+    models: dict[str, ModelPrice] = field(default_factory=lambda: dict(DEFAULT_MODEL_PRICES))
+
+
 @dataclass
 class Config:
     memory: MemoryConfig = field(default_factory=MemoryConfig)
@@ -485,6 +508,7 @@ class Config:
     ingress_replay_policy: IngressReplayPolicy = "legacy"
     ingress_quality_admission: IngressQualityAdmission = "disabled"
     maintenance: MaintenanceConfig = field(default_factory=MaintenanceConfig)
+    pricing: PricingConfig = field(default_factory=PricingConfig)
 
     def __post_init__(self) -> None:
         if self.ingress_evidence_mode not in {"off", "shadow", "enforce"}:
@@ -493,6 +517,13 @@ class Config:
             raise ValueError("ingress_replay_policy must be 'legacy', 'detect', or 'enforce'")
         if self.ingress_quality_admission not in {"disabled", "manual", "canary"}:
             raise ValueError("ingress_quality_admission must be 'disabled', 'manual', or 'canary'")
+
+
+def _load_pricing_config(data: dict[str, Any]) -> PricingConfig:
+    models = dict(DEFAULT_MODEL_PRICES)
+    for model_name, prices in data.get("models", {}).items():
+        models[model_name] = ModelPrice(**prices)
+    return PricingConfig(models=models)
 
 
 def _load_dataclass_from_dict(cls: type[Any], data: dict[str, Any]):
@@ -890,6 +921,7 @@ def load_config(config_path: Path | None = None) -> Config:
         ingress_replay_policy=cast(IngressReplayPolicy, raw.get("ingress_replay_policy", "legacy")),
         ingress_quality_admission=cast(IngressQualityAdmission, raw.get("ingress_quality_admission", "disabled")),
         maintenance=_load_dataclass_from_dict(MaintenanceConfig, raw.get("maintenance", {})),
+        pricing=_load_pricing_config(raw.get("pricing", {})),
     )
 
 
