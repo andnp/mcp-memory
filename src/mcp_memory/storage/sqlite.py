@@ -16,7 +16,6 @@ from mcp_memory.embeddings import SQLiteVectorStore
 from mcp_memory.relational.repository import SQLiteRelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.storage.guarded_health_check import GuardedHealthCheck
-from mcp_memory.storage.sqlite_maintenance_housekeeping import SQLiteMaintenanceHousekeeping
 from mcp_memory.storage.sqlite_task_queue import SQLiteTaskQueue
 from mcp_memory.storage.sqlite_work_item_store import SQLiteWorkItemRepository
 from mcp_memory.storage.types import StorageBackendResources, StorageBootstrapSpec
@@ -51,7 +50,6 @@ def build_sqlite_runtime_components(
     enable_background_repair_queue: bool,
 ) -> StorageBackendResources:
     db_manager = DatabaseManager(spec.memory_path / "indices" / "memory.db")
-    housekeeping = SQLiteMaintenanceHousekeeping(db_manager)
     journal = System1Journal(db_manager)
     repository = SQLiteRelationalMemoryRepository(db_manager)
     vector_store = SQLiteVectorStore(db_manager)
@@ -119,5 +117,5 @@ def build_sqlite_runtime_components(
         startup_health=relational_search,
         read_cache_validation=relational_search,
         memory_id_resolution=relational_search,
-        housekeeping=housekeeping,
+        housekeeping=None,
     )
