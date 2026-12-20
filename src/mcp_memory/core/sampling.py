@@ -14,7 +14,6 @@ TOKEN_PATTERN = re.compile(r"[a-zA-Z0-9_:-]+")
 CURATOR_TASK_NAME = "memory-curator"
 DEDUPLICATOR_TASK_NAME = "deduplicator"
 TAXONOMIST_TASK_NAME = "taxonomist"
-DEFRAGMENTER_TASK_NAME = "defragmenter"
 TAXONOMIST_COLD_TAIL_SECONDS = 30 * 24 * 60 * 60
 CURATOR_COLD_TAIL_SECONDS = 30 * 24 * 60 * 60
 CURATOR_LOW_SUPPORT_THRESHOLD = 1
@@ -185,8 +184,6 @@ class RouletteProvider(Generic[T]):
             return self._choose_deduplicator_strategy(allowed_strategies)
         if self._task_name == TAXONOMIST_TASK_NAME:
             return self._choose_taxonomist_strategy(allowed_strategies)
-        if self._task_name == DEFRAGMENTER_TASK_NAME:
-            return self._choose_defragmenter_strategy(allowed_strategies)
         priority_scores = {
             strategy: round(min(max(self._strategy_prior_scores[strategy], 0.0), 1.0), 4)
             for strategy in allowed_strategies
@@ -301,17 +298,6 @@ class RouletteProvider(Generic[T]):
             scores=scores,
             signals=signals,
             applied_utility_priors=applied_utility_priors,
-        )
-    def _choose_defragmenter_strategy(
-        self,
-        allowed_strategies: tuple[str, ...],
-    ) -> tuple[str, str, str, dict[str, float], dict[str, float]]:
-        scores, signals = self._defragmenter_strategy_scores(allowed_strategies)
-        return self._finalize_deterministic_strategy_choice(
-            allowed_strategies,
-            scores=scores,
-            signals=signals,
-            applied_utility_priors={},
         )
     def _finalize_deterministic_strategy_choice(
         self,
@@ -482,41 +468,6 @@ class RouletteProvider(Generic[T]):
             for strategy in allowed_strategies
         }
         return blended_scores, signals, applied_utility_priors
-    def _defragmenter_strategy_scores(
-        self,
-        allowed_strategies: tuple[str, ...],
-    ) -> tuple[dict[str, float], dict[str, float]]:
-        semantic_cluster_share = self._semantic_cluster_share()
-        low_support_share = self._share(
-            1
-            for item in self._candidates
-            if self._support_counts.get(item.id, 0) <= CURATOR_LOW_SUPPORT_THRESHOLD
-        )
-        never_accessed_share = self._share(1 for item in self._candidates if item.last_accessed_at is None)
-        cold_tail_share = self._share(
-            1
-            for item in self._candidates
-            if self._is_older_than(item.last_accessed_at, CURATOR_COLD_TAIL_SECONDS)
-        )
-
-        signals = {
-            "semantic_cluster_share": semantic_cluster_share,
-            "low_support_share": low_support_share,
-            "never_accessed_share": never_accessed_share,
-            "cold_tail_share": cold_tail_share,
-        }
-
-        scores: dict[str, float] = {}
-        for strategy in allowed_strategies:
-            if strategy == SEMANTIC_STRATEGY:
-                scores[strategy] = 0.80 * semantic_cluster_share + 0.20 * (1.0 - min(low_support_share, 1.0))
-            elif strategy == ORPHAN_LOW_SUPPORT_STRATEGY:
-                scores[strategy] = 0.75 * low_support_share + 0.15 * semantic_cluster_share + 0.10 * never_accessed_share
-            elif strategy == COLD_STORAGE_STRATEGY:
-                scores[strategy] = 0.70 * cold_tail_share + 0.30 * never_accessed_share
-            else:
-                scores[strategy] = 0.0
-        return scores, signals
     def _blend_utility_prior_score(self, live_score: float, prior_score: float | None) -> float:
         if prior_score is None:
             return live_score

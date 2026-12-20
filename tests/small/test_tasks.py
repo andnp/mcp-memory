@@ -833,18 +833,18 @@ def test_sqlite_task_queue_retries_recovery_transition_after_transient_database_
 def test_sqlite_task_queue_summarize_task_runs_aggregates_status_and_compression(db_manager) -> None:
     queue = SQLiteTaskQueue(db_manager)
     task = queue.enqueue(
-        "defragmenter",
+        "sample-task",
         workspace_id="workspace-a",
         available_at=10.0,
-        task_id="defragmenter-1",
+        task_id="sample-task-1",
     )
 
     assert queue.claim_next(now=10.0) is not None
     queue.complete(task.id, completed_at=14.0, run_result={"lines_compressed": 7})
 
-    summary = queue.summarize_task_runs(["defragmenter"], workspace_id="workspace-a")[0]
+    summary = queue.summarize_task_runs(["sample-task"], workspace_id="workspace-a")[0]
 
-    assert summary.task_name == "defragmenter"
+    assert summary.task_name == "sample-task"
     assert summary.total_runs == 1
     assert summary.completed_runs == 1
     assert summary.failed_runs == 0

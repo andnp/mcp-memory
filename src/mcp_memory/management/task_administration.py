@@ -6,7 +6,6 @@ from typing import Any, Callable
 from mcp_memory.core.task_handlers import (
     CURATOR_TASK_NAME,
     DEDUPLICATOR_TASK_NAME,
-    DEFRAGMENTER_TASK_NAME,
     FACT_CHECKER_TASK_NAME,
     PROJECT_MANAGER_TASK_NAME,
     TAXONOMIST_TASK_NAME,
@@ -26,7 +25,6 @@ class TaskAdministrationServiceDependencies:
 
 _CURATOR_CAMPAIGN_ALIAS_TASK_NAMES = frozenset({
     DEDUPLICATOR_TASK_NAME,
-    DEFRAGMENTER_TASK_NAME,
     FACT_CHECKER_TASK_NAME,
     PROJECT_MANAGER_TASK_NAME,
     TAXONOMIST_TASK_NAME,

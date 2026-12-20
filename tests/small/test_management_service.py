@@ -1875,7 +1875,6 @@ def test_management_service_lists_prioritized_quality_cleanup_candidates(db_mana
     [
         "project-manager",
         "fact-checker",
-        "defragmenter",
         "deduplicator",
         "taxonomist",
     ],
@@ -1980,7 +1979,6 @@ def test_management_service_groups_manual_cleanup_aliases_in_run_all(db_manager)
     assert curator_result["redirected_from_task_names"] == [
         "project-manager",
         "fact-checker",
-        "defragmenter",
         "deduplicator",
         "taxonomist",
     ]

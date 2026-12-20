@@ -652,7 +652,6 @@ def _default_provider_routing_data() -> dict[str, Any]:
         "task_classes": {
             "ingest-system1": "cheap_agentic",
             "memory-curator": "premium_agentic",
-            "defragmenter": "cheap_json",
             "taxonomist": "cheap_json",
             "fact-checker": "deterministic",
             "project-manager": "deterministic",
@@ -668,7 +667,7 @@ def _default_provider_routing_data() -> dict[str, Any]:
         "default_json_route": ["copilot-mini"],
         "default_agentic_route": ["copilot-mini"],
         "fallback_to_json_only": False,
-        "low_priority_task_names": ["defragmenter", "taxonomist"],
+        "low_priority_task_names": ["taxonomist"],
     }
 
 

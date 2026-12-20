@@ -10,7 +10,6 @@ from mcp_memory.core.task_handlers.constants import (
     DEFAULT_STALE_PLAN_DAYS,
     DEFAULT_SWEEP_RETENTION_DAYS,
     DEFAULT_TASK_PRIORITY,
-    DEFRAGMENTER_TASK_NAME,
     EMBEDDING_REPAIR_TASK_NAME,
     FACT_CHECKER_TASK_NAME,
     MAINTENANCE_TASK_NAMES,
@@ -33,7 +32,6 @@ from mcp_memory.core.task_handlers.embedding_repair import handle_embedding_repa
 from mcp_memory.core.task_handlers.ingest import handle_ingest_system1_task
 from mcp_memory.core.task_handlers.maintenance import (
     handle_deduplicator_task,
-    handle_defragmenter_task,
     handle_fact_checker_task,
     handle_memory_curator_task,
     handle_project_manager_task,
@@ -54,7 +52,6 @@ __all__ = [
     "DEFAULT_STALE_PLAN_DAYS",
     "DEFAULT_SWEEP_RETENTION_DAYS",
     "DEFAULT_TASK_PRIORITY",
-    "DEFRAGMENTER_TASK_NAME",
     "EMBEDDING_REPAIR_TASK_NAME",
     "FACT_CHECKER_TASK_NAME",
     "MAINTENANCE_TASK_NAMES",
@@ -72,7 +69,6 @@ __all__ = [
     "TAXONOMIST_TASK_NAME",
     "TRIGGERABLE_BACKGROUND_TASK_NAMES",
     "handle_deduplicator_task",
-    "handle_defragmenter_task",
     "handle_embedding_repair_task",
     "handle_fact_checker_task",
     "handle_ingest_system1_task",

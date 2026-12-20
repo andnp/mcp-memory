@@ -749,7 +749,7 @@ def test_stats_command_prints_memory_and_agent_metrics(monkeypatch, tmp_path: Pa
         runtime.repository.record_access(read_memory.id, 1.0, "2026-03-15T10:00:00+00:00", increment_read_count=True)
         runtime.repository.record_access(read_memory.id, 2.0, "2026-03-15T10:05:00+00:00", increment_read_count=True)
         task = runtime.task_queue.enqueue(
-            "defragmenter",
+            "memory-curator",
             task_id="defrag-stats",
             workspace_id=runtime.workspace_id,
             available_at=0.0,
@@ -793,7 +793,7 @@ def test_stats_command_prints_memory_and_agent_metrics(monkeypatch, tmp_path: Pa
     assert "Recent Agent Runs" in result.output
     assert "Total lines compressed" in result.output
     assert "Most read fact" in result.output
-    assert "defragmenter" in result.output
+    assert "memory-curator" in result.output
     assert "gemini-cli" in result.output
     assert "memory-curator" in result.output
     assert "lines_compressed=3" in result.output
@@ -1270,7 +1270,7 @@ def test_stats_command_aggregates_globally_across_workspaces(monkeypatch, tmp_pa
         assert runtime_b.task_queue is not None
         assert runtime_b.workspace_id is not None
         task = runtime_b.task_queue.enqueue(
-            "defragmenter",
+            "memory-curator",
             task_id="global-stats-task",
             workspace_id=runtime_b.workspace_id,
             available_at=0.0,
@@ -1285,7 +1285,7 @@ def test_stats_command_aggregates_globally_across_workspaces(monkeypatch, tmp_pa
 
     assert result.exit_code == 0
     assert "Stats: global" in result.output
-    assert "defragmenter" in result.output
+    assert "memory-curator" in result.output
     assert "lines_compressed=7" in result.output
 
 

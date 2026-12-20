@@ -14,7 +14,6 @@ from mcp_memory.core.agent_runtime import (
     AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS,
     CURATOR_TASK_NAME,
     DEDUPLICATOR_TASK_NAME,
-    DEFRAGMENTER_TASK_NAME,
     FACT_CHECKER_TASK_NAME,
     PROJECT_MANAGER_TASK_NAME,
     SUMMARIZE_MEMORY_TASK_NAME,
@@ -25,7 +24,6 @@ from mcp_memory.core.agent_runtime import (
     bootstrap_background_tasks,
     build_runtime_task_worker,
     handle_deduplicator_task,
-    handle_defragmenter_task,
     handle_fact_checker_task,
     handle_ingest_system1_task,
     handle_project_manager_task,
@@ -1850,7 +1848,6 @@ def test_bootstrap_background_tasks_is_idempotent(db_manager) -> None:
     assert queue.find_open_task(PROJECT_MANAGER_TASK_NAME, None) is None
     assert queue.find_open_task(FACT_CHECKER_TASK_NAME, None) is None
     assert queue.find_open_task(REMOVED_GRAPH_LINK_DISCOVERY_TASK_NAME, None) is None
-    assert queue.find_open_task(DEFRAGMENTER_TASK_NAME, None) is None
     assert queue.find_open_task(DEDUPLICATOR_TASK_NAME, None) is None
     assert queue.find_open_task(TAXONOMIST_TASK_NAME, None) is None
     assert queue.find_open_task(SWEEPER_TASK_NAME, None) is not None
@@ -1924,7 +1921,6 @@ def test_low_yield_maintenance_tasks_use_the_updated_recurring_cadence() -> None
     assert RECURRING_TASK_INTERVAL_SECONDS[TAXONOMIST_TASK_NAME] == 7200.0
     assert PROJECT_MANAGER_TASK_NAME not in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
     assert FACT_CHECKER_TASK_NAME not in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
-    assert DEFRAGMENTER_TASK_NAME not in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
     assert DEDUPLICATOR_TASK_NAME not in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
     assert TAXONOMIST_TASK_NAME not in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
     assert SWEEPER_TASK_NAME in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
@@ -2975,232 +2971,6 @@ async def test_runtime_task_worker_recovers_work_items_owned_by_terminal_tasks_o
         refreshed_item = runtime.work_items.get_item(work_item.id)
         assert refreshed_item.status == "pending"
         assert refreshed_item.lease_owner is None
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_defragmenter_and_taxonomist_update_memory_state(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(parents=True, exist_ok=True)
-    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
-    assert runtime.repository is not None
-
-    try:
-        first = runtime.repository.create_memory(
-            title="Auth journal 1",
-            content="Captured auth rollout note.",
-            workspace_ids=[runtime.workspace_id or "global"],
-            memory_type="observation",
-            tags=["unit_test", "auth"],
-        )
-        second = runtime.repository.create_memory(
-            title="Auth journal 2",
-            content="Captured auth rollout follow-up.",
-            workspace_ids=[runtime.workspace_id or "global"],
-            memory_type="observation",
-            tags=["tests", "auth"],
-        )
-        stable = runtime.repository.create_memory(
-            title="Stable fact",
-            content="Keep this as-is.",
-            workspace_ids=[runtime.workspace_id or "global"],
-            memory_type="fact",
-            tags=["Auth"],
-        )
-        assert first is not None and second is not None and stable is not None
-
-        defrag_result = await handle_defragmenter_task(
-            runtime,
-            TaskRecord(
-                id="defragmenter-task",
-                task_name=DEFRAGMENTER_TASK_NAME,
-                data={"workspace_id": runtime.workspace_id, "strategy": "cold-storage"},
-                workspace_id=runtime.workspace_id,
-                status="running",
-                priority=100,
-                retries_count=0,
-                max_retries=3,
-                created_at=0.0,
-                updated_at=0.0,
-                available_at=0.0,
-                claimed_at=0.0,
-                started_at=0.0,
-                completed_at=None,
-                last_error=None,
-            ),
-        )
-        tax_result = await handle_taxonomist_task(
-            runtime,
-            TaskRecord(
-            id="taxonomist-task",
-            task_name=TAXONOMIST_TASK_NAME,
-                data={"workspace_id": runtime.workspace_id, "strategy": "never-surfaced"},
-                workspace_id=runtime.workspace_id,
-                status="running",
-                priority=100,
-                retries_count=0,
-                max_retries=3,
-                created_at=0.0,
-                updated_at=0.0,
-                available_at=0.0,
-                claimed_at=0.0,
-                started_at=0.0,
-                completed_at=None,
-                last_error=None,
-            ),
-        )
-
-        reflections = runtime.repository.list_memories(
-            workspace_id=runtime.workspace_id,
-            memory_type="reflection",
-            limit=10,
-        )
-        updated_first = runtime.repository.get_memory(first.id)
-        updated_second = runtime.repository.get_memory(second.id)
-        updated_stable = runtime.repository.get_memory(stable.id)
-
-        assert defrag_result["created"] == 1
-        assert defrag_result["archived"] == 2
-        assert defrag_result["strategy_used"] == "cold-storage"
-        assert reflections
-        source_memory_ids = reflections[0].metadata["source_memory_ids"]
-        assert isinstance(source_memory_ids, list)
-        assert set(source_memory_ids) == {first.id, second.id}
-        assert updated_first is not None and updated_first.status == "archived"
-        assert updated_second is not None and updated_second.status == "archived"
-        assert tax_result["updated"] >= 1
-        assert tax_result["strategy_used"] == "never-surfaced"
-        assert updated_stable is not None and updated_stable.tags == ["auth"]
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_defragmenter_skips_provider_for_small_groups(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(parents=True, exist_ok=True)
-    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
-    assert runtime.repository is not None
-
-    try:
-        first = runtime.repository.create_memory(
-            title="Short note one",
-            content="Brief auth note.",
-            workspace_ids=[runtime.workspace_id or "global"],
-            memory_type="observation",
-            tags=["auth"],
-        )
-        second = runtime.repository.create_memory(
-            title="Short note two",
-            content="Another brief auth note.",
-            workspace_ids=[runtime.workspace_id or "global"],
-            memory_type="observation",
-            tags=["auth"],
-        )
-        assert first is not None and second is not None
-
-        provider = FakeAIProvider(responses=[{"title": "Provider title", "content": "Provider content"}])
-        result = await handle_defragmenter_task(
-            runtime,
-            TaskRecord(
-                id="defragmenter-small-task",
-                task_name=DEFRAGMENTER_TASK_NAME,
-                data={"workspace_id": runtime.workspace_id},
-                workspace_id=runtime.workspace_id,
-                status="running",
-                priority=100,
-                retries_count=0,
-                max_retries=3,
-                created_at=0.0,
-                updated_at=0.0,
-                available_at=0.0,
-                claimed_at=0.0,
-                started_at=0.0,
-                completed_at=None,
-                last_error=None,
-            ),
-            provider,
-        )
-
-        reflections = runtime.repository.list_memories(
-            workspace_id=runtime.workspace_id,
-            memory_type="reflection",
-            limit=10,
-        )
-        assert result["created"] == 1
-        assert provider.call_count == 0
-        assert result["strategy_selection_mode"] == "deterministic_scores"
-        assert result["strategy_selection_reason"] is not None
-        assert result["strategy_selection_scores"] is not None
-        assert reflections[0].title in {"Reflection: Short note one", "Reflection: Short note two"}
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_defragmenter_does_not_group_records_from_generic_system_tags_alone(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(parents=True, exist_ok=True)
-    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
-    assert runtime.repository is not None
-
-    try:
-        first = runtime.repository.create_memory(
-            title="CLI cleanup note",
-            content="Add a visible log command group for the CLI.",
-            workspace_ids=[runtime.workspace_id or "global"],
-            memory_type="observation",
-            tags=["auto-ingested", "system1"],
-        )
-        second = runtime.repository.create_memory(
-            title="Task queue note",
-            content="SQLiteTaskQueue claim_next is currently global and not workspace-scoped.",
-            workspace_ids=[runtime.workspace_id or "global"],
-            memory_type="observation",
-            tags=["auto-ingested", "system1"],
-        )
-        assert first is not None and second is not None
-
-        result = await handle_defragmenter_task(
-            runtime,
-            TaskRecord(
-                id="defragmenter-generic-tags-task",
-                task_name=DEFRAGMENTER_TASK_NAME,
-                data={"workspace_id": runtime.workspace_id},
-                workspace_id=runtime.workspace_id,
-                status="running",
-                priority=100,
-                retries_count=0,
-                max_retries=3,
-                created_at=0.0,
-                updated_at=0.0,
-                available_at=0.0,
-                claimed_at=0.0,
-                started_at=0.0,
-                completed_at=None,
-                last_error=None,
-            ),
-        )
-
-        reflections = runtime.repository.list_memories(
-            workspace_id=runtime.workspace_id,
-            memory_type="reflection",
-            limit=10,
-        )
-
-        assert result["created"] == 0
-        assert result["archived"] == 0
-        assert reflections == []
     finally:
         runtime.close()
 

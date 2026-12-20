@@ -37,7 +37,7 @@ async def test_memory_monitor_app_renders_runtime_snapshot(monkeypatch, tmp_path
         runtime.repository.record_access(read_memory.id, 1.0, "2026-03-16T03:00:00+00:00", increment_read_count=True)
 
         task = runtime.task_queue.enqueue(
-            "defragmenter",
+            "memory-curator",
             task_id="monitor-defrag-task",
             workspace_id=runtime.workspace_id,
             available_at=0.0,

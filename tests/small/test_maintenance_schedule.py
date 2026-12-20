@@ -66,7 +66,6 @@ def test_maintenance_family_registry_captures_the_canonical_trio_contract() -> N
     for legacy_cleanup_task_name in (
         "project-manager",
         "fact-checker",
-        "defragmenter",
     ):
         assert legacy_cleanup_task_name not in AUTONOMOUS_RECURRING_MAINTENANCE_TASK_NAMES
         assert legacy_cleanup_task_name not in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS

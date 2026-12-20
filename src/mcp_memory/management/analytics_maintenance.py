@@ -5,7 +5,6 @@ from dataclasses import dataclass, field
 from mcp_memory.core.task_handlers import (
     CURATOR_TASK_NAME,
     DEDUPLICATOR_TASK_NAME,
-    DEFRAGMENTER_TASK_NAME,
     FACT_CHECKER_TASK_NAME,
     PROJECT_MANAGER_TASK_NAME,
     SWEEPER_TASK_NAME,
@@ -52,7 +51,7 @@ _MAINTENANCE_FAMILY_DEFS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "compaction",
         "Compaction & curation",
-        (DEFRAGMENTER_TASK_NAME, DEDUPLICATOR_TASK_NAME, CURATOR_TASK_NAME),
+        (DEDUPLICATOR_TASK_NAME, CURATOR_TASK_NAME),
     ),
     (
         "retention",
