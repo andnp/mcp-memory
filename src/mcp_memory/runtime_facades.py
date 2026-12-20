@@ -2,12 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from mcp_memory.context import MemoryReadCapabilities
 from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.ports.tasks import TaskQueue, TaskRecord, TaskRunRecord, TaskRunSummary
-from mcp_memory.utils.db import DatabaseManager
 
 
 @dataclass(frozen=True)
@@ -28,7 +27,7 @@ class RuntimeInfoFacade:
         task_queue: object | None,
         controller: Any | None = None,
     ) -> RuntimeInfoFacade:
-        db_manager: DatabaseManager | Any | None = cast(DatabaseManager | None, capabilities.db_manager)
+        db_manager = capabilities.db_manager
         return cls(
             workspace_id=capabilities.workspace_id,
             workspace_root=capabilities.workspace_root,
