@@ -11,6 +11,8 @@ from mcp_memory.core.providers.interfaces import (
     ProviderRateLimitExceeded,
 )
 
+COPILOT_BUDGET_EXHAUSTED_RETRY_SECONDS = 3600.0
+
 
 @dataclass(frozen=True)
 class ProviderAdmissionDecision:
@@ -170,6 +172,14 @@ def classify_provider_failure(
         )
 
     error_text = str(exc)
+    budget_text = f"{error_text}\n{raw_text or ''}".lower()
+    if "exceeded its copilot budget" in budget_text:
+        return ProviderOutcomeReason(
+            reason_code="provider_quota_exhausted",
+            reason_category="upstream",
+            retry_delay_seconds=COPILOT_BUDGET_EXHAUSTED_RETRY_SECONDS,
+            error_text=error_text,
+        )
     retry_delay_seconds = getattr(exc, "retry_delay_seconds", None)
     if isinstance(exc, ProviderBackoffError) or isinstance(retry_delay_seconds, (int, float)):
         lowered = error_text.lower()

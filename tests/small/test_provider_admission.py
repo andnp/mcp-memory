@@ -2,7 +2,12 @@ import time
 
 import pytest
 
-from mcp_memory.core.provider_admission import build_provider_admission_exception, evaluate_provider_admission
+from mcp_memory.core.provider_admission import (
+    build_provider_admission_exception,
+    classify_provider_failure,
+    evaluate_provider_admission,
+    should_persist_admission_backoff,
+)
 from mcp_memory.core.providers.interfaces import (
     ProviderAdmissionDeferred,
     ProviderBudgetExceeded,
@@ -125,3 +130,28 @@ def test_provider_admission_blocks_active_upstream_backoff_state(db_manager) -> 
     assert decision.retry_delay_seconds == pytest.approx(60.0)
     exc = build_provider_admission_exception(decision, provider_key="gemini-cli", model_name="gemini-3-flash-preview")
     assert isinstance(exc, ProviderAdmissionDeferred)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Session error: Your organization or enterprise has exceeded its Copilot budget. "
+        "Contact your admin to resume usage. (Request ID: abc)",
+        "Copilot SDK Agentic failed after 1 attempts: Session error: "
+        "Your organization or enterprise has exceeded its Copilot budget.",
+    ],
+)
+def test_copilot_budget_exhaustion_persists_admission_backoff(message: str) -> None:
+    reason = classify_provider_failure(RuntimeError(message))
+
+    assert reason.reason_code == "provider_quota_exhausted"
+    assert reason.reason_category == "upstream"
+    assert reason.retry_delay_seconds == 3600.0
+    assert should_persist_admission_backoff(reason) is True
+
+
+def test_unrelated_runtime_error_is_execution_failure_without_backoff() -> None:
+    reason = classify_provider_failure(RuntimeError("unexpected parser crash"))
+
+    assert reason.reason_code == "provider_execution_error"
+    assert should_persist_admission_backoff(reason) is False
