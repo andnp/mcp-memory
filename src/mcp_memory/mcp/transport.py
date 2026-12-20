@@ -351,12 +351,38 @@ async def dispatch_memory_tool(
     name: str,
     arguments: dict,
 ) -> list[TextContent]:
+    if name == "update_memory_record":
+        return await _dispatch_public_memory_update(ctx, arguments)
     return await _dispatch_tool(
         ctx,
         name,
         arguments,
         service_resolver=tool_services,
         compact_success=True,
+    )
+
+
+async def _dispatch_public_memory_update(ctx: object, arguments: dict) -> list[TextContent]:
+    from mcp_memory.mcp.adapters import parse_update_memory_record_arguments
+    from mcp_memory.mcp.services import resolve_public_memory_ref
+
+    if not isinstance(ctx, ApplicationContext):
+        return _runtime_not_initialized_response("update_memory_record")
+    try:
+        request = parse_update_memory_record_arguments(arguments)
+    except (TypeError, ValueError) as exc:
+        return text_response({"status": "error", "error": "invalid_arguments", "detail": str(exc)})
+    memory_id = resolve_public_memory_ref(ctx, request.pop("memory_ref"))
+    if memory_id is None:
+        return text_response({"status": "error", "error": "memory_not_found"})
+    # Status-only requests retire the record without the write-quality guardrails,
+    # which would otherwise reject archiving a legacy record with a weak title.
+    if set(request) == {"status"}:
+        return await dispatch_internal_memory_tool(ctx, "internal_archive_memory_record", {"memory_id": memory_id})
+    return await dispatch_internal_memory_tool(
+        ctx,
+        "internal_update_memory_record",
+        {"memory_id": memory_id, **request},
     )
 
 
