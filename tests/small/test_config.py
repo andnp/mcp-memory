@@ -17,7 +17,6 @@ from mcp_memory.config import (
     load_config,
     resolve_default_config_path,
     resolve_global_data_dir,
-    resolve_memory_path,
     resolve_state_dir,
 )
 
@@ -330,8 +329,6 @@ def test_default_config_is_created_once(tmp_path: Path) -> None:
     assert loaded.provider_routing.profiles["copilot-mini"].provider == "copilot-sdk"
     assert loaded.provider_routing.profiles["copilot-mini"].model == "gpt-6-luna"
     assert loaded.provider_routing.profiles["copilot-mini"].reasoning_effort == "low"
-    assert loaded.storage.backend == "sqlite"
-    assert loaded.storage.sqlite.path == ""
     assert loaded.storage.postgres.pool_min == 1
     assert loaded.storage.postgres.pool_max == 10
     assert loaded.storage.cache.enabled is False
@@ -422,67 +419,3 @@ def test_search_ranking_config_rejects_invalid_graph_expansion_only_penalty() ->
 def test_search_ranking_config_rejects_invalid_adaptive_result_max() -> None:
     with pytest.raises(ValueError, match="search_ranking.adaptive_result_max"):
         SearchRankingConfig(adaptive_result_max=0)
-
-
-def test_storage_config_rejects_unknown_backend(tmp_path: Path) -> None:
-    config_path = tmp_path / "invalid-storage-config.toml"
-    config_path.write_text(
-        """
-[storage]
-backend = "mystery"
-""",
-        encoding="utf-8",
-    )
-
-    with pytest.raises(ValueError, match="storage.backend"):
-        load_config(config_path)
-
-
-def test_load_config_rejects_postgres_backend_without_dsn(tmp_path: Path) -> None:
-    config_path = tmp_path / "postgres-without-dsn.toml"
-    config_path.write_text(
-        """
-[storage]
-backend = "postgres"
-""",
-        encoding="utf-8",
-    )
-
-    with pytest.raises(ValueError, match="storage.postgres.dsn"):
-        load_config(config_path)
-
-
-def test_load_config_rejects_postgres_backend_with_non_postgres_scheme(tmp_path: Path) -> None:
-    config_path = tmp_path / "postgres-invalid-scheme.toml"
-    config_path.write_text(
-        """
-[storage]
-backend = "postgres"
-
-[storage.postgres]
-dsn = "sqlite:///tmp/memory.db"
-""",
-        encoding="utf-8",
-    )
-
-    with pytest.raises(ValueError, match="postgres:// or postgresql://"):
-        load_config(config_path)
-
-
-def test_resolve_memory_path_uses_storage_sqlite_path(tmp_path: Path) -> None:
-    configured_root = tmp_path / "custom-memories"
-    config_path = tmp_path / "config.toml"
-    config_path.write_text(
-    f"""
-[storage]
-backend = "sqlite"
-
-[storage.sqlite]
-path = "{configured_root}"
-""",
-        encoding="utf-8",
-    )
-
-    loaded = load_config(config_path)
-
-    assert resolve_memory_path(loaded) == configured_root

@@ -75,23 +75,14 @@ def configure_global_daemon_logging(
     handlers: list[logging.Handler] = []
     if console_output:
         handlers.append(RichHandler(rich_tracebacks=True, console=_LOG_CONSOLE))
-    if spec.config.storage.backend == "postgres" and source == "daemon":
-        handlers.append(
-            PostgresStructuredLogHandler(
-                config=spec.config.storage.postgres,
-                logging_config=spec.config.logging,
-                workspace_id=None,
-                source=source,
-            )
+    handlers.append(
+        PostgresStructuredLogHandler(
+            config=spec.config.storage.postgres,
+            logging_config=spec.config.logging,
+            workspace_id=None,
+            source=source,
         )
-    else:
-        handlers.append(
-            SQLiteStructuredLogHandler(
-                db_path=spec.memory_path / "indices" / "memory.db",
-                workspace_id=None,
-                source=source,
-            )
-        )
+    )
     _configure_root_logging(debug, handlers=handlers)
 
 

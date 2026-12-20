@@ -207,7 +207,6 @@ def postgres_runtime(
     config_path = resolve_default_config_path()
     document = tomlkit.parse(config_path.read_text(encoding="utf-8"))
     storage_table = document.setdefault("storage", tomlkit.table())
-    storage_table["backend"] = "postgres"
     postgres_table = storage_table.setdefault("postgres", tomlkit.table())
     postgres_table["dsn"] = postgres_storage_config.dsn
     config_path.write_text(tomlkit.dumps(document), encoding="utf-8")

@@ -27,7 +27,6 @@ from .postgres_repository import PostgresRelationalMemoryRepository
 from .postgres_runtime_log_store import PostgresRuntimeLogRepository, PostgresStructuredLogHandler
 from .postgres_task_execution_store import PostgresTaskExecutionAttemptRepository
 from .session import ConnectionLease, SessionManager
-from .sqlite import build_sqlite_runtime_components
 from .types import PostgresBackendNotImplementedError, StorageBackendResources, StorageBootstrapSpec
 
 __all__ = [
@@ -54,7 +53,6 @@ __all__ = [
     "apply_postgres_migrations",
     "build_postgres_connection_kwargs",
     "build_postgres_runtime_components",
-    "build_sqlite_runtime_components",
     "build_storage_runtime_components",
     "ensure_postgres_schema",
     "inspect_postgres_bootstrap_state",

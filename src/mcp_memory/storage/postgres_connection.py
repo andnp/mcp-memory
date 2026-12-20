@@ -21,7 +21,7 @@ def load_postgres_driver_modules() -> tuple[ModuleType, ModuleType]:
         )
     except ModuleNotFoundError as exc:
         raise PostgresDriverMissingError(
-            "Postgres backend requires psycopg and psycopg_pool; install project dependencies before enabling storage.backend='postgres'"
+            "Postgres backend requires psycopg and psycopg_pool; install project dependencies"
         ) from exc
 
 

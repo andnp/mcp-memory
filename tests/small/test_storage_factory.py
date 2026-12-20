@@ -11,21 +11,12 @@ from mcp_memory.application.ports import MemorySearchPort
 from mcp_memory.config import AIConfig, Config, PostgresStorageConfig, ProviderRoutingConfig, StorageConfig
 from mcp_memory.core.providers.instrumented import InstrumentedAIProvider
 from mcp_memory.mcp.runtime import (
-    GlobalDaemonBootstrapSpec,
     WorkspaceRuntimeSpec,
     _build_provider_registry,
-    create_runtime_from_spec,
 )
 from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.storage.bootstrap import StorageBootstrapState
 from mcp_memory.storage.factory import build_storage_runtime_components
-from mcp_memory.storage.ingress_evidence_store import (
-    SQLiteIngressActionReceiptStore,
-    SQLiteIngressBatchEvidenceStore,
-    SQLiteSourceCoverageStore,
-)
-from mcp_memory.storage.ingress_mutation_transaction import SQLiteIngressMutationStore
-from mcp_memory.storage.ingress_quality_store import SQLiteIngressQualityEvidenceStore
 from mcp_memory.storage.postgres import ensure_postgres_schema, inspect_postgres_bootstrap_state
 from mcp_memory.storage.postgres_ingress_evidence_store import (
     PostgresIngressActionReceiptRepository,
@@ -48,7 +39,6 @@ def test_storage_factory_builds_postgres_repository_resources_with_explicit_unsu
 ) -> None:
     config = Config(
         storage=StorageConfig(
-            backend="postgres",
             postgres=PostgresStorageConfig(dsn="postgresql://memory@example.invalid/mcp_memory"),
         )
     )
@@ -92,7 +82,6 @@ def test_storage_factory_builds_postgres_shared_read_cache_only_for_enabled_read
 ) -> None:
     config = Config(
         storage=StorageConfig(
-            backend="postgres",
             postgres=PostgresStorageConfig(dsn="postgresql://memory@example.invalid/mcp_memory"),
         )
     )
@@ -128,7 +117,6 @@ def test_storage_factory_starts_degraded_when_postgres_unreachable_and_writeback
 ) -> None:
     config = Config(
         storage=StorageConfig(
-            backend="postgres",
             postgres=PostgresStorageConfig(dsn="postgresql://memory@example.invalid/mcp_memory"),
         )
     )
@@ -160,7 +148,6 @@ def test_storage_factory_still_fails_startup_when_postgres_unreachable_without_w
 ) -> None:
     config = Config(
         storage=StorageConfig(
-            backend="postgres",
             postgres=PostgresStorageConfig(dsn="postgresql://memory@example.invalid/mcp_memory"),
         )
     )
@@ -184,58 +171,29 @@ def test_storage_factory_still_fails_startup_when_postgres_unreachable_without_w
         build_storage_runtime_components(spec, embedder=None, enable_background_repair_queue=False)
 
 
-def test_storage_factory_accepts_minimal_storage_bootstrap_spec(
-    tmp_path: Path,
-) -> None:
-    memory_path = tmp_path / "memories"
-    (memory_path / "indices").mkdir(parents=True, exist_ok=True)
-
-    storage = build_storage_runtime_components(
-        StorageBootstrapSpec(
-            memory_path=memory_path,
-            config=Config(),
-            workspace_id=None,
-        ),
-        embedder=None,
-        enable_background_repair_queue=False,
+def test_storage_factory_rejects_default_config_without_postgres_dsn(tmp_path: Path) -> None:
+    """Building the runtime fails fast when no Postgres DSN is configured."""
+    spec = StorageBootstrapSpec(
+        memory_path=tmp_path / "memories",
+        config=Config(),
+        workspace_id=None,
     )
 
-    assert storage.backend == "sqlite"
-    assert storage.db_manager is not None
-    assert storage.provider_usage is not None
-    assert storage.runtime_logs is not None
-    assert storage.task_execution_attempts is not None
-    assert isinstance(storage.ingress_batch_evidence, SQLiteIngressBatchEvidenceStore)
-    assert isinstance(storage.ingress_action_receipts, SQLiteIngressActionReceiptStore)
-    assert isinstance(storage.source_coverage, SQLiteSourceCoverageStore)
-    assert isinstance(storage.ingress_quality_evidence, SQLiteIngressQualityEvidenceStore)
-    assert isinstance(storage.ingress_mutation_transaction, SQLiteIngressMutationStore)
-    storage.db_manager.close()
+    with pytest.raises(ValueError, match="storage.postgres.dsn must be set"):
+        build_storage_runtime_components(spec, embedder=None, enable_background_repair_queue=False)
 
 
-def test_create_runtime_from_spec_supports_global_daemon_context_without_workspace_id(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    memory_path = tmp_path / "memories"
-    (memory_path / "indices").mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("MCP_MEMORY_TEST_MODE", "1")
-
-    runtime = create_runtime_from_spec(
-        GlobalDaemonBootstrapSpec(
-            memory_path=memory_path,
-            config=Config(),
-            lock_path=tmp_path / "daemon.lock",
-        )
+def test_storage_factory_rejects_postgres_dsn_with_non_postgres_scheme(tmp_path: Path) -> None:
+    """A DSN for another database engine is rejected before any connection is attempted."""
+    config = Config(storage=StorageConfig(postgres=PostgresStorageConfig(dsn="sqlite:///tmp/memory.db")))
+    spec = StorageBootstrapSpec(
+        memory_path=tmp_path / "memories",
+        config=config,
+        workspace_id=None,
     )
-    try:
-        assert runtime.workspace_id is None
-        assert runtime.db_manager is not None
-        assert runtime.provider_usage is not None
-        assert runtime.runtime_logs is not None
-        assert runtime.task_execution_attempts is not None
-    finally:
-        runtime.close()
+
+    with pytest.raises(ValueError, match="postgres:// or postgresql://"):
+        build_storage_runtime_components(spec, embedder=None, enable_background_repair_queue=False)
 
 
 def test_inspect_postgres_bootstrap_state_reads_schema_version(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -647,7 +605,6 @@ def test_build_provider_registry_uses_backend_capabilities_for_postgres(tmp_path
                 },
             ),
             storage=StorageConfig(
-                backend="postgres",
                 postgres=PostgresStorageConfig(dsn="postgresql://memory@example.invalid/mcp_memory"),
             )
         ),

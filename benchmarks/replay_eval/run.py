@@ -73,7 +73,7 @@ def snapshot_config(dsn: str) -> Config:
     """Point a copy of the live configuration at the pinned snapshot."""
     config = load_config()
     postgres = replace(config.storage.postgres, dsn=dsn)
-    storage = replace(config.storage, backend="postgres", postgres=postgres)
+    storage = replace(config.storage, postgres=postgres)
     return replace(config, storage=storage)
 
 

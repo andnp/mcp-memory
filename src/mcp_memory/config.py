@@ -9,7 +9,6 @@ from dataclasses import dataclass, field, fields
 from hashlib import sha1
 from pathlib import Path
 from typing import Any, Literal, cast
-from urllib.parse import urlsplit
 
 import tomlkit
 
@@ -17,7 +16,6 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_APP_NAME = "mcp-memory"
 GLOBAL_DAEMON_IDENTITY = "global"
-StorageBackendKind = Literal["sqlite", "postgres"]
 StorageCacheMode = Literal["readonly", "writeback"]
 MemoryGCMode = Literal["report-only", "delete"]
 IngressEvidenceMode = Literal["off", "shadow", "enforce"]
@@ -248,11 +246,6 @@ class DaemonConfig:
 
 
 @dataclass
-class SQLiteStorageConfig:
-    path: str = ""
-
-
-@dataclass
 class PostgresStorageConfig:
     dsn: str = ""
     pool_min: int = 1
@@ -292,21 +285,8 @@ class StorageCacheConfig:
 
 @dataclass
 class StorageConfig:
-    backend: StorageBackendKind = "sqlite"
-    sqlite: SQLiteStorageConfig = field(default_factory=SQLiteStorageConfig)
     postgres: PostgresStorageConfig = field(default_factory=PostgresStorageConfig)
     cache: StorageCacheConfig = field(default_factory=StorageCacheConfig)
-
-    def __post_init__(self) -> None:
-        if self.backend not in {"sqlite", "postgres"}:
-            raise ValueError("storage.backend must be 'sqlite' or 'postgres'")
-        if self.backend == "postgres":
-            normalized_dsn = self.postgres.dsn.strip()
-            if not normalized_dsn:
-                raise ValueError("storage.postgres.dsn must be set when storage.backend is 'postgres'")
-            scheme = urlsplit(normalized_dsn).scheme.lower()
-            if scheme not in {"postgres", "postgresql"}:
-                raise ValueError("storage.postgres.dsn must use the postgres:// or postgresql:// scheme")
 
 
 @dataclass
@@ -616,12 +596,9 @@ def _load_provider_routing_config(data: dict[str, Any]) -> ProviderRoutingConfig
 
 
 def _load_storage_config(data: dict[str, Any]) -> StorageConfig:
-    sqlite_data = data.get("sqlite", {})
     postgres_data = data.get("postgres", {})
     cache_data = data.get("cache", {})
     return StorageConfig(
-        backend=cast(StorageBackendKind, str(data.get("backend", "sqlite"))),
-        sqlite=_load_dataclass_from_dict(SQLiteStorageConfig, sqlite_data if isinstance(sqlite_data, dict) else {}),
         postgres=_load_dataclass_from_dict(PostgresStorageConfig, postgres_data if isinstance(postgres_data, dict) else {}),
         cache=_load_dataclass_from_dict(StorageCacheConfig, cache_data if isinstance(cache_data, dict) else {}),
     )
@@ -773,10 +750,6 @@ def ensure_default_config_exists(config_path: Path | None = None) -> Path:
     resolved_path.parent.mkdir(parents=True, exist_ok=True)
     document = tomlkit.document()
     document["storage"] = {
-        "backend": "sqlite",
-        "sqlite": {
-            "path": "",
-        },
         "postgres": {
             "dsn": "",
             "pool_min": 1,
@@ -945,9 +918,7 @@ def resolve_workspace_id(
 
 
 def resolve_memory_path(config: Config) -> Path:
-    configured_path = config.storage.sqlite.path.strip()
-    if configured_path:
-        return Path(configured_path).expanduser()
+    del config
     return resolve_global_data_dir() / DEFAULT_APP_NAME / "memories"
 
 

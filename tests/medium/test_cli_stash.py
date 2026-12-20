@@ -7,7 +7,7 @@ from mcp_memory.cli import main
 from mcp_memory.config import resolve_workspace_id
 from mcp_memory.mcp.runtime import create_runtime
 
-pytestmark = pytest.mark.small
+pytestmark = pytest.mark.medium
 
 
 def test_stash_uses_git_root_for_workspace_id(monkeypatch, tmp_path: Path) -> None:

@@ -51,6 +51,7 @@ def test_external_search_marks_results_surfaced(monkeypatch, tmp_path: Path) -> 
 
     assert payload["status"] == "ok"
     assert payload["results"], "external search should return the seeded record"
+    runtime.repository.flush()
     assert runtime.repository.get_memory(memory_id).last_surfaced_at is not None
 
 
@@ -63,6 +64,7 @@ def test_async_external_search_marks_results_surfaced(monkeypatch, tmp_path: Pat
 
     assert payload["status"] == "ok"
     assert payload["results"], "async external search should return the seeded record"
+    runtime.repository.flush()
     assert runtime.repository.get_memory(memory_id).last_surfaced_at is not None
 
 
