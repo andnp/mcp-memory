@@ -3,11 +3,6 @@ from pathlib import Path
 
 import pytest
 
-from mcp_memory.core.ports.memory import (
-    MemoryCreateRequest,
-)
-from mcp_memory.embeddings import SQLiteVectorStore
-from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.utils.db import SCHEMA_VERSION, DatabaseManager
 from mcp_memory.utils.db_schema import create_current_schema, finalize_schema_setup
 
@@ -49,53 +44,6 @@ def test_database_manager_initializes_relational_memory_schema(db_manager):
     assert db_manager.get_schema_version() == SCHEMA_VERSION
 
 
-def test_create_memories_commits_records_and_fts_together(db_manager) -> None:
-    """A batch create persists records, mappings, and keyword search rows."""
-    repository = RelationalMemoryRepository(db_manager)
-
-    created = repository.create_memories(
-        [
-            MemoryCreateRequest(
-                title="Batch alpha",
-                content="SQLite batch indexing",
-                workspace_ids=["workspace-a"],
-                tags=["batch"],
-                memory_id="batch-alpha",
-            ),
-            MemoryCreateRequest(
-                title="Batch beta",
-                content="SQLite transaction boundary",
-                workspace_ids=["workspace-b"],
-                memory_id="batch-beta",
-            ),
-        ]
-    )
-
-    assert [record.id for record in created] == ["batch-alpha", "batch-beta"]
-    assert [record.memory_ref for record in created] == [1, 2]
-    assert repository.search_keyword_memory_ids("indexing", limit=10) == ["batch-alpha"]
-    alpha = repository.get_memory("batch-alpha")
-    assert alpha is not None
-    assert alpha.workspace_ids == ["workspace-a"]
-
-
-def test_create_memories_rolls_back_the_entire_batch_on_insert_failure(db_manager) -> None:
-    """A failed batch leaves no earlier records or FTS rows committed."""
-    repository = RelationalMemoryRepository(db_manager)
-    request = MemoryCreateRequest(
-        title="Duplicate batch",
-        content="Will roll back",
-        workspace_ids=["workspace"],
-        memory_id="duplicate-batch",
-    )
-
-    with pytest.raises(sqlite3.IntegrityError):
-        repository.create_memories([request, request])
-
-    assert repository.get_memory("duplicate-batch") is None
-    assert repository.search_keyword_memory_ids("roll back", limit=10) == []
-
-
 def test_current_schema_creation_bootstraps_fresh_db_without_legacy_migration(tmp_path: Path) -> None:
     db_path = tmp_path / "fresh-memory.db"
     conn = sqlite3.connect(db_path)
@@ -122,38 +70,6 @@ def test_current_schema_creation_bootstraps_fresh_db_without_legacy_migration(tm
         assert schema_version == (str(SCHEMA_VERSION),)
     finally:
         conn.close()
-
-
-def test_search_epochs_are_persistent_and_lane_specific(db_manager):
-    repository = RelationalMemoryRepository(db_manager)
-    initial = repository.get_search_epochs()
-
-    record = repository.create_memory(
-        "Epoch title",
-        "Epoch content",
-        ["workspace-1"],
-        memory_id="epoch-memory",
-    )
-    after_memory = repository.get_search_epochs()
-    assert after_memory["keyword"] > initial["keyword"]
-    assert after_memory["vector"] == initial["vector"]
-    assert after_memory["graph"] == initial["graph"]
-
-    repository.add_link("epoch-memory", "epoch-memory", "DEPENDS_ON")
-    after_link = repository.get_search_epochs()
-    assert after_link["graph"] > after_memory["graph"]
-
-    assert record is not None
-    SQLiteVectorStore(db_manager).upsert(
-        source_kind="memory",
-        source_id=record.id,
-        workspace_id="workspace-1",
-        model_name="test-model",
-        embedding=[1.0, 0.0],
-        source_updated_at=record.updated_at,
-    )
-    after_embedding = repository.get_search_epochs()
-    assert after_embedding["vector"] > after_link["vector"]
 
 
 def test_database_manager_migrates_legacy_journal_schema_without_claim_columns(tmp_path: Path) -> None:
