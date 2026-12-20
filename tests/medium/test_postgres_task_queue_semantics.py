@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import threading
+import time
+from typing import Any
+
 import pytest
 
 from mcp_memory.core.task_results import TaskRunResult
+from mcp_memory.storage import postgres_task_queue as postgres_task_queue_module
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
 from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 
@@ -226,3 +231,115 @@ class TestTerminalTransitionsAndReporting:
         assert summary.total_lines_compressed == 7
         assert isinstance(summary.last_result, TaskRunResult)
         assert summary.last_result.summary == "lines_compressed=7"
+
+
+class TestCancellationAndRunningTaskUpdates:
+    def test_postgres_task_queue_can_cancel_pending_task(self, postgres_manager: PostgresConnectionManager) -> None:
+        """Cancelling a pending task terminates it and records who cancelled it and why."""
+        queue = PostgresTaskQueue(postgres_manager)
+        task = queue.enqueue("cancel-me", task_id="cancel-me")
+
+        cancelled = queue.request_cancel(
+            task.id,
+            cancelled_by="cli",
+            reason="operator_cancelled",
+            requested_at=12.0,
+        )
+
+        assert cancelled.status == "cancelled"
+        assert cancelled.cancelled_by == "cli"
+        assert cancelled.cancellation_reason == "operator_cancelled"
+        task_runs = queue.list_task_runs(task_name="cancel-me")
+        assert [task_run.status for task_run in task_runs] == ["cancelled"]
+
+    def test_postgres_task_queue_tracks_running_subprocess_and_finalizes_cancellation(
+        self,
+        postgres_manager: PostgresConnectionManager,
+    ) -> None:
+        """A running task exposes its subprocess and request, and finalizing cancellation clears both."""
+        queue = PostgresTaskQueue(postgres_manager)
+        task = queue.enqueue("cancel-running", task_id="cancel-running", available_at=0.0)
+
+        assert queue.claim_next(now=5.0) is not None
+        tracked = queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-1", updated_at=6.0)
+        requested = queue.request_cancel(task.id, cancelled_by="cli", reason="timeout triage", requested_at=7.0)
+        cancelled = queue.finalize_cancellation(task.id, cancelled_at=8.0)
+
+        assert tracked.subprocess_pid == 9999
+        assert tracked.active_request_id == "req-1"
+        assert requested.cancellation_requested_at == 7.0
+        assert cancelled.status == "cancelled"
+        assert cancelled.subprocess_pid is None
+        assert cancelled.active_request_id is None
+        assert cancelled.last_error == "timeout triage"
+
+    def test_postgres_task_queue_touch_running_task_refreshes_updated_at(
+        self,
+        postgres_manager: PostgresConnectionManager,
+    ) -> None:
+        """Touching a running task moves its heartbeat timestamp without changing its status."""
+        queue = PostgresTaskQueue(postgres_manager)
+        task = queue.enqueue("touch-me", task_id="touch-me", available_at=0.0)
+
+        assert queue.claim_next(now=5.0) is not None
+        touched = queue.touch_running_task(task.id, updated_at=7.5)
+
+        assert touched.status == "running"
+        assert touched.updated_at == pytest.approx(7.5)
+
+    def test_postgres_task_queue_extend_running_task_data_int_list_preserves_concurrent_updates(
+        self,
+        postgres_manager: PostgresConnectionManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Two writers extending the same list field both land, even when one is slowed mid-merge."""
+        queue = PostgresTaskQueue(postgres_manager)
+        task = queue.enqueue("concurrent-data-merge", task_id="concurrent-data-merge")
+        other_queue = PostgresTaskQueue(postgres_manager)
+
+        first_decode_started = threading.Event()
+        release_first_decode = threading.Event()
+        original_decode = postgres_task_queue_module._decode_json_object
+        decode_calls = 0
+        decode_lock = threading.Lock()
+
+        def controlled_decode(value: object) -> dict[str, Any]:
+            nonlocal decode_calls
+            with decode_lock:
+                decode_calls += 1
+                call_number = decode_calls
+            if call_number == 1:
+                first_decode_started.set()
+                assert release_first_decode.wait(timeout=5.0)
+            return original_decode(value)
+
+        monkeypatch.setattr(postgres_task_queue_module, "_decode_json_object", controlled_decode)
+
+        errors: list[BaseException] = []
+
+        def write_values(target_queue: PostgresTaskQueue, values: list[int]) -> None:
+            try:
+                target_queue.extend_running_task_data_int_list(
+                    task.id,
+                    field_name="ingest_handled_entry_ids",
+                    values=values,
+                )
+            except BaseException as exc:  # pragma: no cover - failure path captured in assertion
+                errors.append(exc)
+
+        first_writer = threading.Thread(target=write_values, args=(queue, [101]), name="first-writer")
+        second_writer = threading.Thread(target=write_values, args=(other_queue, [202]), name="second-writer")
+
+        first_writer.start()
+        assert first_decode_started.wait(timeout=5.0)
+
+        second_writer.start()
+        time.sleep(0.05)
+        release_first_decode.set()
+
+        first_writer.join()
+        second_writer.join()
+
+        assert errors == []
+        updated = queue.get_task(task.id)
+        assert updated.data["ingest_handled_entry_ids"] == [101, 202]

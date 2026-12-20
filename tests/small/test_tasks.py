@@ -13,7 +13,6 @@ import pytest
 from mcp_memory.application.ports import MemorySearchPort
 from mcp_memory.config import Config
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core import tasks as tasks_module
 from mcp_memory.core._recovery_actions import RecoveryAction
 from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.journal_operations import RecordThoughtOperation
@@ -132,90 +131,6 @@ def test_maintenance_task_workspace_resolution_prefers_task_data_override() -> N
     assert _resolve_workspace_id(ApplicationContext(), task) == "workspace-b"
 
 
-def test_sqlite_task_queue_can_cancel_pending_task(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("cancel-me", task_id="cancel-me")
-
-    cancelled = queue.request_cancel(
-        task.id,
-        cancelled_by="cli",
-        reason="operator_cancelled",
-        requested_at=12.0,
-    )
-
-    assert cancelled.status == "cancelled"
-    assert cancelled.cancelled_by == "cli"
-    assert cancelled.cancellation_reason == "operator_cancelled"
-    task_runs = queue.list_task_runs(task_name="cancel-me")
-    assert [task_run.status for task_run in task_runs] == ["cancelled"]
-
-
-def test_sqlite_task_queue_tracks_running_subprocess_and_finalizes_cancellation(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("cancel-running", task_id="cancel-running", available_at=0.0)
-
-    assert queue.claim_next(now=5.0) is not None
-    tracked = queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-1", updated_at=6.0)
-    requested = queue.request_cancel(task.id, cancelled_by="cli", reason="timeout triage", requested_at=7.0)
-    cancelled = queue.finalize_cancellation(task.id, cancelled_at=8.0)
-
-    assert tracked.subprocess_pid == 9999
-    assert tracked.active_request_id == "req-1"
-    assert requested.cancellation_requested_at == 7.0
-    assert cancelled.status == "cancelled"
-    assert cancelled.subprocess_pid is None
-    assert cancelled.active_request_id is None
-    assert cancelled.last_error == "timeout triage"
-
-
-def test_sqlite_task_queue_fail_clears_stale_cancellation_state_before_retry(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("retry-after-cancel-race", task_id="retry-after-cancel-race", available_at=0.0)
-
-    claimed = queue.claim_next(now=1.0)
-    assert claimed is not None
-
-    queue.request_cancel(
-        task.id,
-        cancelled_by="cli",
-        reason="operator_cancelled",
-        requested_at=2.0,
-    )
-
-    retried = queue.fail(
-        task.id,
-        "temporary failure",
-        retry_delay_seconds=5.0,
-        failed_at=3.0,
-        execution_epoch=claimed.execution_epoch,
-    )
-
-    assert retried.status == "pending"
-    assert retried.last_error == "temporary failure"
-    assert retried.cancellation_requested_at is None
-    assert retried.cancelled_at is None
-    assert retried.cancellation_reason is None
-    assert retried.cancelled_by is None
-    assert queue.is_cancellation_requested(task.id) is False
-
-    reclaimed = queue.claim_next(now=8.0)
-    assert reclaimed is not None
-    assert reclaimed.id == task.id
-    assert reclaimed.execution_epoch == claimed.execution_epoch + 1
-    assert reclaimed.cancellation_requested_at is None
-
-
-def test_sqlite_task_queue_touch_running_task_refreshes_updated_at(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("touch-me", task_id="touch-me", available_at=0.0)
-
-    assert queue.claim_next(now=5.0) is not None
-    touched = queue.touch_running_task(task.id, updated_at=7.5)
-
-    assert touched.status == "running"
-    assert touched.updated_at == pytest.approx(7.5)
-
-
 def test_database_manager_waits_for_short_write_lock_release(db_manager) -> None:
     queue = SQLiteTaskQueue(db_manager)
     locker = sqlite3.connect(str(db_manager.db_path), check_same_thread=False, timeout=0.01)
@@ -239,62 +154,6 @@ def test_database_manager_waits_for_short_write_lock_release(db_manager) -> None
     assert task.id == "delayed-write"
     assert elapsed_seconds >= 0.08
     assert elapsed_seconds < (SQLITE_BUSY_TIMEOUT_MILLISECONDS / 1000.0)
-
-
-def test_sqlite_task_queue_extend_running_task_data_int_list_preserves_concurrent_updates(
-    db_manager,
-    monkeypatch,
-) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("concurrent-data-merge", task_id="concurrent-data-merge")
-    other_queue = SQLiteTaskQueue(db_manager)
-
-    first_decode_started = threading.Event()
-    release_first_decode = threading.Event()
-    original_decode = tasks_module._decode_json_object
-    decode_calls = 0
-    decode_lock = threading.Lock()
-
-    def controlled_decode(value):
-        nonlocal decode_calls
-        with decode_lock:
-            decode_calls += 1
-            call_number = decode_calls
-        if call_number == 1:
-            first_decode_started.set()
-            assert release_first_decode.wait(timeout=5.0)
-        return original_decode(value)
-
-    monkeypatch.setattr(tasks_module, "_decode_json_object", controlled_decode)
-
-    errors: list[BaseException] = []
-
-    def write_values(target_queue: SQLiteTaskQueue, values: list[int]) -> None:
-        try:
-            target_queue.extend_running_task_data_int_list(
-                task.id,
-                field_name="ingest_handled_entry_ids",
-                values=values,
-            )
-        except BaseException as exc:  # pragma: no cover - failure path captured in assertion
-            errors.append(exc)
-
-    first_writer = threading.Thread(target=write_values, args=(queue, [101]), name="first-writer")
-    second_writer = threading.Thread(target=write_values, args=(other_queue, [202]), name="second-writer")
-
-    first_writer.start()
-    assert first_decode_started.wait(timeout=5.0)
-
-    second_writer.start()
-    time.sleep(0.05)
-    release_first_decode.set()
-
-    first_writer.join()
-    second_writer.join()
-
-    assert errors == []
-    updated = queue.get_task(task.id)
-    assert updated.data["ingest_handled_entry_ids"] == [101, 202]
 
 
 def test_sqlite_task_queue_does_not_recover_dead_subprocess_before_stale_threshold(
