@@ -1,3 +1,9 @@
+"""Real Postgres fixtures shared by medium and large tests.
+
+Registered as a pytest plugin from tests/conftest.py so both tiers can build
+runtimes against a per-test database cloned from a migrated template.
+"""
+
 from __future__ import annotations
 
 import os
@@ -9,8 +15,9 @@ from collections.abc import Generator
 from dataclasses import dataclass
 
 import pytest
+import tomlkit
 
-from mcp_memory.config import PostgresStorageConfig
+from mcp_memory.config import PostgresStorageConfig, resolve_default_config_path
 from mcp_memory.storage.postgres import ensure_postgres_schema
 from mcp_memory.storage.postgres_connection import load_postgres_driver_modules
 
@@ -180,3 +187,15 @@ def postgres_storage_config(
             with connection.cursor() as cursor:
                 _terminate_connections(cursor, postgres_test_db_name)
                 cursor.execute(f'DROP DATABASE IF EXISTS "{postgres_test_db_name}"')
+
+
+@pytest.fixture
+def postgres_runtime(postgres_storage_config: PostgresStorageConfig) -> PostgresStorageConfig:
+    config_path = resolve_default_config_path()
+    document = tomlkit.parse(config_path.read_text(encoding="utf-8"))
+    storage_table = document.setdefault("storage", tomlkit.table())
+    storage_table["backend"] = "postgres"
+    postgres_table = storage_table.setdefault("postgres", tomlkit.table())
+    postgres_table["dsn"] = postgres_storage_config.dsn
+    config_path.write_text(tomlkit.dumps(document), encoding="utf-8")
+    return postgres_storage_config

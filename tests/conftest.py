@@ -14,6 +14,8 @@ from mcp_memory.utils.db import DatabaseManager
 from tests.sdk.mcp import FakeToolRuntime
 from tests.sdk.providers import FakeAIProvider, FakeSubprocessInstaller
 
+pytest_plugins = ["tests.support.postgres_fixtures"]
+
 
 def pytest_configure(config) -> None:
     os.environ["MCP_MEMORY_TEST_MODE"] = "1"
