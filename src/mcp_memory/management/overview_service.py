@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from mcp_memory.application.ports import MemorySearchPort
+from mcp_memory.config import ModelPrice
 from mcp_memory.core.ports import SearchHealthPort
 from mcp_memory.management.models import (
     CacheHealthPayload,
@@ -31,6 +32,7 @@ class OverviewServiceDependencies:
     retrieval_telemetry: Any
     cache_health: Callable[[], CacheHealthPayload]
     embedding_integrity_summary: Callable[[], EmbeddingIntegrityEventSummaryPayload]
+    model_prices: dict[str, ModelPrice]
     search_health: SearchHealthPort | None = None
 
 
@@ -59,6 +61,7 @@ class OverviewService:
             relational_search=dependencies.search_health or dependencies.relational_search,
             search_diagnostics=search_diagnostics_snapshot(dependencies.retrieval_telemetry),
             cache=dependencies.cache_health(),
+            model_prices=dependencies.model_prices,
             embedding_integrity_summary=dependencies.embedding_integrity_summary(),
             recent_limit=recent_limit,
             failed_limit=failed_limit,

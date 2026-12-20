@@ -1332,6 +1332,8 @@ class ProviderUsagePayload(BaseModel):
     total_tokens_last_hour: int = 0
     total_tokens_last_day: int = 0
     token_usage_source: str | None = None
+    cost_last_hour: float | None = None
+    cost_last_day: float | None = None
 
 
 class AIConversationPayload(BaseModel):

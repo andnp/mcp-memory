@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from mcp_memory.config import ModelPrice
 from mcp_memory.core.ports.tasks import TaskReportingPort
 from mcp_memory.core.task_handlers import TRIGGERABLE_BACKGROUND_TASK_NAMES
 from mcp_memory.management.agent_run_reporting import build_agent_runs, build_recent_agent_runs
@@ -31,6 +32,7 @@ from mcp_memory.management.reporting_rows import (
     fetch_task_count_rows,
     summarize_token_usage,
 )
+from mcp_memory.management.usage_cost import estimate_usage_cost
 from mcp_memory.serialization import compact_memory_record_payload, task_payload
 
 
@@ -87,7 +89,11 @@ def build_memory_metrics(
     )
 
 
-def build_provider_usage(provider_usage_repo, workspace_id: str | None) -> list[ProviderUsagePayload]:
+def build_provider_usage(
+    provider_usage_repo,
+    workspace_id: str | None,
+    model_prices: dict[str, ModelPrice],
+) -> list[ProviderUsagePayload]:
     return [
         ProviderUsagePayload(
             task_name=summary.task_name,
@@ -120,6 +126,22 @@ def build_provider_usage(provider_usage_repo, workspace_id: str | None) -> list[
             total_tokens_last_hour=summary.total_tokens_last_hour,
             total_tokens_last_day=summary.total_tokens_last_day,
             token_usage_source=summary.token_usage_source,
+            cost_last_hour=estimate_usage_cost(
+                model_prices,
+                model_name=summary.model_name,
+                input_tokens=summary.input_tokens_last_hour,
+                cached_input_tokens=summary.cached_input_tokens_last_hour,
+                cache_write_tokens=summary.cache_write_tokens_last_hour,
+                output_tokens=summary.output_tokens_last_hour,
+            ),
+            cost_last_day=estimate_usage_cost(
+                model_prices,
+                model_name=summary.model_name,
+                input_tokens=summary.input_tokens_last_day,
+                cached_input_tokens=summary.cached_input_tokens_last_day,
+                cache_write_tokens=summary.cache_write_tokens_last_day,
+                output_tokens=summary.output_tokens_last_day,
+            ),
         )
         for summary in provider_usage_repo.summarize_usage(workspace_id=workspace_id)
     ]
@@ -139,6 +161,7 @@ def build_overview(
     vector_store,
     relational_search,
     cache: CacheHealthPayload,
+    model_prices: dict[str, ModelPrice],
     embedding_integrity_summary: EmbeddingIntegrityEventSummaryPayload | None = None,
     search_diagnostics: dict[str, object] | None = None,
     recent_limit: int = 10,
@@ -190,7 +213,7 @@ def build_overview(
         token_usage_source=token_usage_summary.token_usage_source,
     )
     agent_runs = build_agent_runs(task_queue, None)
-    provider_usage = build_provider_usage(provider_usage_repo, None)
+    provider_usage = build_provider_usage(provider_usage_repo, None, model_prices)
     recent_agent_runs = build_recent_agent_runs(db_manager, None, limit=20)
     recent_logs = [
         RuntimeLogPayload(

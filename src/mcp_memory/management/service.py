@@ -7,6 +7,7 @@ from typing import Any, cast
 
 from mcp_memory.application.memory_embedding_maintenance import MemoryEmbeddingMaintenance
 from mcp_memory.application.ports import MemorySearchPort
+from mcp_memory.config import DEFAULT_MODEL_PRICES
 from mcp_memory.context import ManagementContext, ManagementRuntimeCapabilities
 from mcp_memory.core import MemoryPipeline
 from mcp_memory.core.ports import EmbeddingMaintenancePort, MemoryReadPort
@@ -284,6 +285,9 @@ class ManagementService:
                 relational_search=self._relational_search,
                 retrieval_telemetry=self._retrieval_telemetry,
                 cache_health=self._runtime_health_service._build_cache_health,
+                model_prices=(
+                    DEFAULT_MODEL_PRICES if self._config is None else self._config.pricing.models
+                ),
                 search_health=self._search_health,
                 embedding_integrity_summary=lambda: self._runtime_health_service._embedding_integrity_summary(
                     workspace_id=None
