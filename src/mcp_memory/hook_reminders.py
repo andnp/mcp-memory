@@ -175,20 +175,11 @@ class HookReminderService:
         )
         return 0 if row is None else _coerce_int(row[0])
 
-    def _uses_sqlite(self) -> bool:
-        return hasattr(self._db, "get_connection")
-
     def _format_query(self, query_template: str) -> str:
-        placeholder = "?" if self._uses_sqlite() else "%s"
-        return query_template.format(*([placeholder] * query_template.count("{}")))
+        return query_template.format(*(["%s"] * query_template.count("{}")))
 
     def _with_write_transaction(self, operation) -> None:
         db = cast(Any, self._db)
-        if self._uses_sqlite():
-            conn = db.get_connection()
-            operation(conn)
-            conn.commit()
-            return
         with db.open_connection() as connection:
             with connection.cursor() as cursor:
                 operation(cursor)
@@ -202,11 +193,6 @@ class HookReminderService:
 
     def _fetchone(self, query_template: str, params: tuple[object, ...]) -> tuple[object, ...] | None:
         db = cast(Any, self._db)
-        if self._uses_sqlite():
-            row = db.get_connection().execute(self._format_query(query_template), params).fetchone()
-            if row is None:
-                return None
-            return tuple(row)
         with db.open_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(self._format_query(query_template), params)
