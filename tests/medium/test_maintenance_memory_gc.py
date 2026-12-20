@@ -12,25 +12,27 @@ from mcp_memory.core.task_handlers.maintenance_housekeeping import (
     handle_sweeper_task,
 )
 from mcp_memory.core.tasks import TaskRecord
-from mcp_memory.relational.repository import RelationalMemoryRepository
-from mcp_memory.storage.sqlite_maintenance_housekeeping import SQLiteMaintenanceHousekeeping
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_maintenance_housekeeping import PostgresMaintenanceHousekeeping
+from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
+from tests.support.postgres_queries import execute_postgres, query_postgres
 
-pytestmark = pytest.mark.small
+pytestmark = pytest.mark.medium
 
 
 def _archive_old(
-    repository: RelationalMemoryRepository,
-    connection,
+    repository: PostgresRelationalMemoryRepository,
+    manager: PostgresConnectionManager,
     memory_id: str,
 ) -> None:
     updated = repository.update_memory(memory_id, status="archived")
     assert updated is not None
     old_timestamp = (datetime.now(UTC) - timedelta(days=120)).isoformat()
-    connection.execute(
-        "UPDATE memories SET archived_at = ? WHERE id = ?",
+    execute_postgres(
+        manager,
+        "UPDATE memories SET archived_at = %s WHERE id = %s",
         (old_timestamp, memory_id),
     )
-    connection.commit()
 
 
 def _sweeper_task() -> TaskRecord:
@@ -53,29 +55,32 @@ def _sweeper_task() -> TaskRecord:
     )
 
 
-def test_gc_reports_only_safe_archived_memories(db_manager) -> None:
+def test_gc_reports_only_safe_archived_memories(postgres_manager: PostgresConnectionManager) -> None:
     """Reports protected and linked archives without deleting them."""
-    repository = RelationalMemoryRepository(db_manager)
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     eligible = repository.create_memory("Eligible", "Old archived memory.", ["workspace-a"], memory_id="eligible")
     protected = repository.create_memory("Protected", "Keep this memory.", ["workspace-a"], memory_id="protected")
     linked = repository.create_memory("Linked", "Keep this relationship.", ["workspace-a"], memory_id="linked")
-    superseded = repository.create_memory("Superseded", "Safe lineage candidate.", ["workspace-a"], memory_id="superseded")
-    replacement = repository.create_memory("Replacement", "Newer replacement.", ["workspace-a"], memory_id="replacement")
+    superseded = repository.create_memory(
+        "Superseded", "Safe lineage candidate.", ["workspace-a"], memory_id="superseded"
+    )
+    replacement = repository.create_memory(
+        "Replacement", "Newer replacement.", ["workspace-a"], memory_id="replacement"
+    )
     assert all(record is not None for record in (eligible, protected, linked, superseded, replacement))
 
-    connection = db_manager.get_connection()
     for memory_id in ("eligible", "protected", "linked", "superseded"):
-        _archive_old(repository, connection, memory_id)
-    connection.execute(
-        "INSERT INTO memory_protections (memory_id, mode, reason, created_at) VALUES (?, ?, ?, ?)",
+        _archive_old(repository, postgres_manager, memory_id)
+    execute_postgres(
+        postgres_manager,
+        "INSERT INTO memory_protections (memory_id, mode, reason, created_at) VALUES (%s, %s, %s, %s)",
         ("protected", "pinned_active", "test protection", datetime.now(UTC).isoformat()),
     )
     repository.add_link("linked", "replacement", "AMENDS")
     repository.add_link("replacement", "superseded", "SUPERSEDES")
-    connection.commit()
 
     result = gc_archived_memories(
-        SQLiteMaintenanceHousekeeping(db_manager),
+        PostgresMaintenanceHousekeeping(postgres_manager),
         cutoff=datetime.now(UTC) - timedelta(days=90),
         batch_size=10,
     )
@@ -87,40 +92,43 @@ def test_gc_reports_only_safe_archived_memories(db_manager) -> None:
     assert result["skipped_linked"] == 1
     assert result["deleted"] == 0
     assert result["eligible_memory_examples"] == ["eligible", "superseded"]
-    assert connection.execute("SELECT COUNT(*) FROM memories").fetchone()[0] == 5
+    assert query_postgres(postgres_manager, "SELECT COUNT(*) FROM memories") == [(5,)]
 
 
-def test_gc_delete_cleans_projections_embeddings_links_and_protection(db_manager) -> None:
+def test_gc_delete_cleans_projections_embeddings_links_and_protection(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
     """Deletes an eligible archive and all of its owned projections."""
-    repository = RelationalMemoryRepository(db_manager)
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     candidate = repository.create_memory("Delete me", "Archived content.", ["workspace-a"], memory_id="delete-me")
-    replacement = repository.create_memory("Replacement", "Replacement content.", ["workspace-a"], memory_id="replacement")
+    replacement = repository.create_memory(
+        "Replacement", "Replacement content.", ["workspace-a"], memory_id="replacement"
+    )
     assert candidate is not None
     assert replacement is not None
-    connection = db_manager.get_connection()
-    _archive_old(repository, connection, candidate.id)
+    _archive_old(repository, postgres_manager, candidate.id)
     repository.add_link(replacement.id, candidate.id, "SUPERSEDES")
-    connection.execute(
-        "INSERT INTO embeddings (source_kind, source_id, model_name, embedding_json, updated_at) VALUES (?, ?, ?, ?, ?)",
-        ("memory", candidate.id, "test-model", "[0.1, 0.2]", 1.0),
+    execute_postgres(
+        postgres_manager,
+        "INSERT INTO embeddings (source_kind, source_id, model_name, embedding_json, updated_at)"
+        " VALUES (%s, %s, %s, '[0.1, 0.2]'::jsonb, %s)",
+        ("memory", candidate.id, "test-model", 1.0),
     )
-    connection.execute(
-        "INSERT INTO memory_protections (memory_id, mode, reason, created_at) VALUES (?, ?, ?, ?)",
+    execute_postgres(
+        postgres_manager,
+        "INSERT INTO memory_protections (memory_id, mode, reason, created_at, expires_at)"
+        " VALUES (%s, %s, %s, %s, %s)",
         (
             candidate.id,
             "pinned_active",
             "expired protection",
             (datetime.now(UTC) - timedelta(days=2)).isoformat(),
+            (datetime.now(UTC) - timedelta(days=1)).isoformat(),
         ),
     )
-    connection.execute(
-        "UPDATE memory_protections SET expires_at = ? WHERE memory_id = ?",
-        ((datetime.now(UTC) - timedelta(days=1)).isoformat(), candidate.id),
-    )
-    connection.commit()
 
     result = gc_archived_memories(
-        SQLiteMaintenanceHousekeeping(db_manager),
+        PostgresMaintenanceHousekeeping(postgres_manager),
         cutoff=datetime.now(UTC) - timedelta(days=90),
         batch_size=10,
         mode="delete",
@@ -128,27 +136,36 @@ def test_gc_delete_cleans_projections_embeddings_links_and_protection(db_manager
 
     assert result["deleted"] == 1
     assert result["deleted_memory_examples"] == [candidate.id]
-    assert connection.execute("SELECT 1 FROM memories WHERE id = ?", (candidate.id,)).fetchone() is None
-    assert connection.execute("SELECT 1 FROM memories_fts WHERE memory_id = ?", (candidate.id,)).fetchone() is None
-    assert connection.execute("SELECT 1 FROM embeddings WHERE source_id = ?", (candidate.id,)).fetchone() is None
-    assert connection.execute("SELECT 1 FROM links WHERE source_id = ? OR target_id = ?", (candidate.id, candidate.id)).fetchone() is None
-    assert connection.execute("SELECT 1 FROM memory_protections WHERE memory_id = ?", (candidate.id,)).fetchone() is None
+    assert query_postgres(postgres_manager, "SELECT 1 FROM memories WHERE id = %s", (candidate.id,)) == []
+    assert query_postgres(
+        postgres_manager, "SELECT 1 FROM memory_search_documents WHERE memory_id = %s", (candidate.id,)
+    ) == []
+    assert query_postgres(postgres_manager, "SELECT 1 FROM embeddings WHERE source_id = %s", (candidate.id,)) == []
+    assert query_postgres(
+        postgres_manager,
+        "SELECT 1 FROM links WHERE source_id = %s OR target_id = %s",
+        (candidate.id, candidate.id),
+    ) == []
+    assert query_postgres(
+        postgres_manager, "SELECT 1 FROM memory_protections WHERE memory_id = %s", (candidate.id,)
+    ) == []
 
 
-def test_sweeper_uses_configured_delete_mode(db_manager) -> None:
+def test_sweeper_uses_configured_delete_mode(postgres_manager: PostgresConnectionManager) -> None:
     """Uses the configured memory GC mode through the storage port."""
-    repository = RelationalMemoryRepository(db_manager)
-    candidate = repository.create_memory("Delete via sweeper", "Archived content.", ["workspace-a"])
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    candidate = repository.create_memory(
+        "Delete via sweeper", "Archived content.", ["workspace-a"]
+    )
     assert candidate is not None
-    connection = db_manager.get_connection()
-    _archive_old(repository, connection, candidate.id)
+    _archive_old(repository, postgres_manager, candidate.id)
 
     result = handle_sweeper_task(
         ApplicationContext(
             config=Config(maintenance=MaintenanceConfig(memory_gc_mode="delete")),
-            db_manager=db_manager,
+            db_manager=postgres_manager,
             repository=repository,
-            housekeeping=SQLiteMaintenanceHousekeeping(db_manager),
+            housekeeping=PostgresMaintenanceHousekeeping(postgres_manager),
         ),
         _sweeper_task(),
     )
