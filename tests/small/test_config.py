@@ -32,6 +32,32 @@ def test_ai_config_defaults_to_available_model() -> None:
     assert AIConfig().model == "gpt-5.6-luna"
 
 
+def test_ai_config_reasoning_effort_defaults_to_none() -> None:
+    assert AIConfig().reasoning_effort is None
+
+
+def test_ai_config_rejects_unknown_reasoning_effort() -> None:
+    with pytest.raises(ValueError, match="ai.reasoning_effort"):
+        AIConfig(reasoning_effort="extreme")
+
+
+def test_load_config_reads_profile_reasoning_effort(tmp_path: Path) -> None:
+    config_path = tmp_path / "reasoning-config.toml"
+    config_path.write_text(
+        """
+[provider_routing.profiles.copilot-mini]
+provider = "copilot-sdk"
+model = "gpt-6-luna"
+reasoning_effort = "low"
+""",
+        encoding="utf-8",
+    )
+
+    loaded = load_config(config_path)
+
+    assert loaded.provider_routing.profiles["copilot-mini"].reasoning_effort == "low"
+
+
 def test_memory_config_rejects_invalid_checkpoint_interval() -> None:
     with pytest.raises(ValueError, match="checkpoint_interval_ops"):
         MemoryConfig(checkpoint_interval_ops=0)
