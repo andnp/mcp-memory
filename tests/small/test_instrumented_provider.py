@@ -12,14 +12,14 @@ from mcp_memory.core.providers.interfaces import (
     ProviderBudgetExceeded,
     ProviderObserverEvent,
 )
-from mcp_memory.provider_usage_store import ProviderUsageRepository
-from mcp_memory.task_execution_store import TaskExecutionAttemptRepository
+from tests.small.recording_provider_usage import RecordingProviderUsage
+from tests.small.recording_task_execution_attempts import RecordingTaskExecutionAttempts
 
 pytestmark = pytest.mark.small
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_ignores_unsupported_typed_observer_events(db_manager) -> None:
+async def test_instrumented_provider_ignores_unsupported_typed_observer_events() -> None:
     class _Provider:
         def __init__(self, observer=None) -> None:
             self._observer = observer
@@ -32,10 +32,10 @@ async def test_instrumented_provider_ignores_unsupported_typed_observer_events(d
             self._observer(ProviderObserverEvent(attempt=1, prompt=prompt, subprocess_pid=1234))
             return {"ok": True}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    usage = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
-        usage_repository=repository,
+        usage_repository=usage,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
         model_name="gemini-3-flash-preview",
@@ -46,20 +46,18 @@ async def test_instrumented_provider_ignores_unsupported_typed_observer_events(d
     )
 
     result = await provider.ask("unsupported typed observer event")
-    usage_row = db_manager.get_connection().execute(
-        "SELECT status, subprocess_pid FROM provider_usage WHERE task_id = ? ORDER BY id DESC LIMIT 1",
-        ("unsupported-typed-observer-task",),
-    ).fetchone()
 
     assert result == {"ok": True}
-    assert usage_row is not None
-    assert usage_row["status"] == "success"
-    assert usage_row["subprocess_pid"] is None
-    assert repository.list_conversations(task_name="memory-curator", limit=10) == []
+    assert len(usage.calls) == 1
+    call = usage.calls[0]
+    assert call.task_id == "unsupported-typed-observer-task"
+    assert call.status == "success"
+    assert call.subprocess_pid is None
+    assert usage.list_conversations(task_name="memory-curator", limit=10) == []
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_records_attempts_from_typed_observer_events(db_manager) -> None:
+async def test_instrumented_provider_records_attempts_from_typed_observer_events() -> None:
     class _Provider:
         def __init__(self, observer=None) -> None:
             self._observer = observer
@@ -104,11 +102,11 @@ async def test_instrumented_provider_records_attempts_from_typed_observer_events
             )
             return {"ok": True}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
-    attempt_repository = TaskExecutionAttemptRepository(db_manager, workspace_id="workspace-a")
+    usage = RecordingProviderUsage()
+    attempt_repository = RecordingTaskExecutionAttempts()
     provider = InstrumentedAIProvider(
         _Provider(),
-        usage_repository=repository,
+        usage_repository=usage,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
         model_name="gemini-3-flash-preview",
@@ -122,20 +120,17 @@ async def test_instrumented_provider_records_attempts_from_typed_observer_events
 
     result = await provider.ask("typed observer event")
     attempt = attempt_repository.get_attempt(task_id="typed-observer-task", execution_epoch=7)
-    usage_row = db_manager.get_connection().execute(
-        "SELECT execution_epoch, attempt, attempt_identity, status, subprocess_pid FROM provider_usage WHERE task_id = ? ORDER BY id DESC LIMIT 1",
-        ("typed-observer-task",),
-    ).fetchone()
-    conversation = repository.list_conversations(task_name="memory-curator", limit=1)[0]
+    call = usage.calls[-1]
+    conversation = usage.list_conversations(task_name="memory-curator", limit=1)[0]
 
     assert result == {"ok": True}
-    assert usage_row is not None
-    assert usage_row["execution_epoch"] == 7
-    assert usage_row["attempt"] == 1
-    assert usage_row["attempt_identity"].startswith("typed-observer-task:7:")
-    assert usage_row["attempt_identity"].endswith(":1")
-    assert usage_row["status"] == "success"
-    assert usage_row["subprocess_pid"] == 8181
+    assert call.execution_epoch == 7
+    assert call.attempt == 1
+    assert call.attempt_identity is not None
+    assert call.attempt_identity.startswith("typed-observer-task:7:")
+    assert call.attempt_identity.endswith(":1")
+    assert call.status == "success"
+    assert call.subprocess_pid == 8181
     assert conversation.task_id == "typed-observer-task"
     assert conversation.subprocess_pid == 8181
     assert conversation.status == "success"
@@ -148,7 +143,7 @@ async def test_instrumented_provider_records_attempts_from_typed_observer_events
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_propagates_retry_attempt_identities(db_manager, monkeypatch) -> None:
+async def test_instrumented_provider_propagates_retry_attempt_identities() -> None:
     """Each observed provider retry keeps the run epoch and deterministic identity."""
     class _Provider:
         def __init__(self, observer=None) -> None:
@@ -183,16 +178,10 @@ async def test_instrumented_provider_propagates_retry_attempt_identities(db_mana
                 )
             return {"ok": True}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
-    conversations: list[dict[str, object]] = []
-
-    def record_conversation(**kwargs: object) -> None:
-        conversations.append(kwargs)
-
-    monkeypatch.setattr(repository, "record_conversation", record_conversation)
+    usage = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
-        usage_repository=repository,
+        usage_repository=usage,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
         model_name="gemini-3-flash-preview",
@@ -205,13 +194,13 @@ async def test_instrumented_provider_propagates_retry_attempt_identities(db_mana
 
     await provider.ask("retry this")
 
-    request_ids = {str(event["request_id"]) for event in conversations}
+    request_ids = {conversation.request_id for conversation in usage.conversations}
     assert len(request_ids) == 1
     request_id = request_ids.pop()
-    assert [event["attempt"] for event in conversations] == [1, 1, 2, 2]
+    assert [conversation.attempt for conversation in usage.conversations] == [1, 1, 2, 2]
     assert {
-        event["attempt_identity"]
-        for event in conversations
+        conversation.attempt_identity
+        for conversation in usage.conversations
     } == {
         f"retry-attempt-task:11:{request_id}:1",
         f"retry-attempt-task:11:{request_id}:2",
@@ -219,16 +208,16 @@ async def test_instrumented_provider_propagates_retry_attempt_identities(db_mana
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_admission_skip_has_no_call_identity(db_manager) -> None:
+async def test_instrumented_provider_admission_skip_has_no_call_identity() -> None:
     """Admission skips retain the run epoch without claiming a provider call."""
     class _Provider:
         async def ask(self, prompt: str) -> dict[str, object]:
             raise AssertionError("admission should prevent provider execution")
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    usage = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
-        usage_repository=repository,
+        usage_repository=usage,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
         model_name="gemini-3-flash-preview",
@@ -243,16 +232,17 @@ async def test_instrumented_provider_admission_skip_has_no_call_identity(db_mana
     with pytest.raises(ProviderBudgetExceeded):
         await provider.ask("do not call")
 
-    row = db_manager.get_connection().execute(
-        "SELECT execution_epoch, request_id, attempt, attempt_identity, status "
-        "FROM provider_usage WHERE task_id = ?",
-        ("admission-skip-task",),
-    ).fetchone()
-    assert tuple(row) == (13, None, None, None, "skipped")
+    call = usage.calls[0]
+    assert call.task_id == "admission-skip-task"
+    assert call.execution_epoch == 13
+    assert call.request_id is None
+    assert call.attempt is None
+    assert call.attempt_identity is None
+    assert call.status == "skipped"
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_exposes_authoritative_json_call_telemetry(db_manager) -> None:
+async def test_instrumented_provider_exposes_authoritative_json_call_telemetry() -> None:
     class _Provider:
         def __init__(self, observer=None) -> None:
             self._observer = observer
@@ -282,7 +272,7 @@ async def test_instrumented_provider_exposes_authoritative_json_call_telemetry(d
 
     provider = InstrumentedAIProvider(
         _Provider(),
-        usage_repository=ProviderUsageRepository(db_manager, workspace_id="workspace-a"),
+        usage_repository=RecordingProviderUsage(),
         provider_key="copilot-strong",
         provider_name="Copilot SDK",
         model_name="gpt-5.4-mini",
@@ -298,12 +288,12 @@ async def test_instrumented_provider_exposes_authoritative_json_call_telemetry(d
     assert result.provider_call is True
 
 
-def test_instrumented_provider_admission_skip_keeps_epoch_without_request_id(db_manager) -> None:
+def test_instrumented_provider_admission_skip_keeps_epoch_without_request_id() -> None:
     """Policy admission skips remain task-attributed while lacking call identity."""
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    usage = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         object(),
-        usage_repository=repository,
+        usage_repository=usage,
         provider_key="copilot-strong",
         provider_name="Copilot SDK",
         model_name="gpt-5.4-mini",
@@ -324,25 +314,26 @@ def test_instrumented_provider_admission_skip_keeps_epoch_without_request_id(db_
         now=20.0,
     )
 
-    row = db_manager.get_connection().execute(
-        "SELECT task_id, execution_epoch, request_id, attempt, attempt_identity, status "
-        "FROM provider_usage WHERE task_id = ?",
-        ("skipped-curator-task",),
-    ).fetchone()
-    assert tuple(row) == ("skipped-curator-task", 3, None, None, None, "skipped")
+    call = usage.calls[0]
+    assert call.task_id == "skipped-curator-task"
+    assert call.execution_epoch == 3
+    assert call.request_id is None
+    assert call.attempt is None
+    assert call.attempt_identity is None
+    assert call.status == "skipped"
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_usage_identity_changes_with_restart_epoch(db_manager) -> None:
+async def test_instrumented_provider_usage_identity_changes_with_restart_epoch() -> None:
     """Provider usage identities distinguish retry calls from restarted epochs."""
     class _Provider:
         async def ask(self, prompt: str) -> dict[str, object]:
             return {"prompt": prompt}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    usage = RecordingProviderUsage()
     base = InstrumentedAIProvider(
         _Provider(),
-        usage_repository=repository,
+        usage_repository=usage,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
         model_name="gemini-3-flash-preview",
@@ -360,18 +351,16 @@ async def test_instrumented_provider_usage_identity_changes_with_restart_epoch(d
         workspace_id="workspace-a",
     ).ask("restarted epoch")
 
-    rows = db_manager.get_connection().execute(
-        "SELECT execution_epoch, attempt_identity FROM provider_usage "
-        "WHERE task_id = ? ORDER BY execution_epoch",
-        ("restartable-curator-task",),
-    ).fetchall()
-    assert [row["execution_epoch"] for row in rows] == [4, 5]
-    assert rows[0]["attempt_identity"].startswith("restartable-curator-task:4:")
-    assert rows[1]["attempt_identity"].startswith("restartable-curator-task:5:")
+    first, restarted = usage.calls
+    assert [first.execution_epoch, restarted.execution_epoch] == [4, 5]
+    assert first.attempt_identity is not None
+    assert first.attempt_identity.startswith("restartable-curator-task:4:")
+    assert restarted.attempt_identity is not None
+    assert restarted.attempt_identity.startswith("restartable-curator-task:5:")
 
 
 @pytest.mark.asyncio
-async def test_instrumented_agentic_session_correlates_observer_and_usage_request(db_manager) -> None:
+async def test_instrumented_agentic_session_correlates_observer_and_usage_request() -> None:
     """Persistent agent turns share request identity across observer and usage rows."""
     class _Session:
         def __init__(self, observer) -> None:
@@ -395,10 +384,10 @@ async def test_instrumented_agentic_session_correlates_observer_and_usage_reques
             del allowed_tool_names, tools
             return _Session(self._observer)
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    usage = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
-        usage_repository=repository,
+        usage_repository=usage,
         provider_key="copilot-sdk",
         provider_name="Copilot SDK",
         model_name="gpt-5.4-mini",
@@ -413,17 +402,16 @@ async def test_instrumented_agentic_session_correlates_observer_and_usage_reques
     await session.run_agent("inspect")
     await session.close()
 
-    usage = db_manager.get_connection().execute(
-        "SELECT request_id, attempt_identity FROM provider_usage WHERE task_id = ?",
-        ("agentic-session-task",),
-    ).fetchone()
-    conversation = repository.get_conversation(usage["request_id"])[0]
-    assert usage["attempt_identity"].startswith("agentic-session-task:8:")
+    call = usage.calls[0]
+    assert call.request_id is not None
+    conversation = usage.get_conversation(call.request_id)[0]
+    assert call.attempt_identity is not None
+    assert call.attempt_identity.startswith("agentic-session-task:8:")
     assert conversation.task_id == "agentic-session-task"
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_propagates_packet_id_through_agentic_wrappers(db_manager) -> None:
+async def test_instrumented_provider_propagates_packet_id_through_agentic_wrappers() -> None:
     """Keep curator packet attribution through provider wrapper factories and storage rows."""
     class _Session:
         def __init__(self, observer) -> None:
@@ -473,10 +461,10 @@ async def test_instrumented_provider_propagates_packet_id_through_agentic_wrappe
             del allowed_tool_names, tools
             return _Session(self._observer)
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    usage = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
-        usage_repository=repository,
+        usage_repository=usage,
         provider_key="copilot-sdk",
         provider_name="Copilot SDK",
         model_name="gpt-5.4-mini",
@@ -495,21 +483,12 @@ async def test_instrumented_provider_propagates_packet_id_through_agentic_wrappe
     await session.run_agent("inspect packet")
     await session.close()
 
-    usage = db_manager.get_connection().execute(
-        "SELECT request_id, curation_packet_id FROM provider_usage WHERE task_id = ?",
-        ("packet-attributed-task",),
-    ).fetchone()
-    conversation = db_manager.get_connection().execute(
-        "SELECT curation_packet_id FROM ai_conversations WHERE task_id = ?",
-        ("packet-attributed-task",),
-    ).fetchone()
-
-    assert usage["curation_packet_id"] == "packet-123"
-    assert conversation["curation_packet_id"] == "packet-123"
+    assert usage.calls[0].curation_packet_id == "packet-123"
+    assert usage.conversations[0].curation_packet_id == "packet-123"
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_leaves_packet_id_null_for_ordinary_calls(db_manager) -> None:
+async def test_instrumented_provider_leaves_packet_id_null_for_ordinary_calls() -> None:
     """Keep ordinary provider usage and conversation rows unattributed to curator packets."""
     class _Provider:
         def __init__(self, observer=None) -> None:
@@ -543,10 +522,10 @@ async def test_instrumented_provider_leaves_packet_id_null_for_ordinary_calls(db
             )
             return {"ok": True}
 
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    usage = RecordingProviderUsage()
     provider = InstrumentedAIProvider(
         _Provider(),
-        usage_repository=repository,
+        usage_repository=usage,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
         model_name="gemini-3-flash-preview",
@@ -558,14 +537,5 @@ async def test_instrumented_provider_leaves_packet_id_null_for_ordinary_calls(db
 
     await provider.ask("ordinary request")
 
-    usage = db_manager.get_connection().execute(
-        "SELECT curation_packet_id FROM provider_usage WHERE task_id = ?",
-        ("ordinary-provider-task",),
-    ).fetchone()
-    conversation = db_manager.get_connection().execute(
-        "SELECT curation_packet_id FROM ai_conversations WHERE task_id = ?",
-        ("ordinary-provider-task",),
-    ).fetchone()
-
-    assert usage["curation_packet_id"] is None
-    assert conversation["curation_packet_id"] is None
+    assert usage.calls[0].curation_packet_id is None
+    assert usage.conversations[0].curation_packet_id is None

@@ -26,12 +26,20 @@ class RecordedCall:
     reason_code: str | None = None
     retry_delay_seconds: float | None = None
     token_usage: ProviderTokenUsage | None = None
+    execution_epoch: int | None = None
+    attempt: int | None = None
+    attempt_identity: str | None = None
+    curation_packet_id: str | None = None
+    subprocess_pid: int | None = None
 
 
 @dataclass
 class RecordedConversation:
     request_id: str
     attempt: int
+    execution_epoch: int | None
+    attempt_identity: str | None
+    curation_packet_id: str | None
     task_name: str | None
     task_id: str | None
     provider_key: str
@@ -142,6 +150,11 @@ class RecordingProviderUsage:
                 reason_code=reason_code,
                 retry_delay_seconds=retry_delay_seconds,
                 token_usage=token_usage,
+                execution_epoch=execution_epoch,
+                attempt=attempt,
+                attempt_identity=attempt_identity,
+                curation_packet_id=curation_packet_id,
+                subprocess_pid=subprocess_pid,
             )
         )
 
@@ -175,6 +188,9 @@ class RecordingProviderUsage:
             RecordedConversation(
                 request_id=request_id,
                 attempt=attempt,
+                execution_epoch=execution_epoch,
+                attempt_identity=attempt_identity,
+                curation_packet_id=curation_packet_id,
                 task_name=task_name,
                 task_id=task_id,
                 provider_key=provider_key,
@@ -266,6 +282,9 @@ class RecordingProviderUsage:
 
     def clear_admission_state(self, *, provider_key: str, model_name: str) -> None:
         self.admission_states.pop((provider_key, model_name), None)
+
+    def get_conversation(self, request_id: str) -> list[RecordedConversation]:
+        return [conversation for conversation in self.conversations if conversation.request_id == request_id]
 
     def list_conversations(
         self,
