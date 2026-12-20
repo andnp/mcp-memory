@@ -11,7 +11,6 @@ from mcp_memory.application.memory_embedding_maintenance import (
 )
 from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.ports.embedding_maintenance import EmbeddingDatabaseHealthError
-from mcp_memory.curation_action_store import SQLiteCurationActionStore
 from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.embedding_repair_store import SQLiteEmbeddingRepairQueue
 from mcp_memory.embeddings import SQLiteVectorStore
@@ -110,7 +109,7 @@ def build_sqlite_runtime_components(
         vector_store=vector_store,
         mutation_history=None,
         curation=SQLiteCurationStore(db_manager),
-        curation_action_store=SQLiteCurationActionStore(db_manager),
+        curation_action_store=None,
         direct_mutation_evidence=None,
         ingress_batch_evidence=None,
         ingress_action_receipts=None,
