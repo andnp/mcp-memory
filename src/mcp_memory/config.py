@@ -82,7 +82,7 @@ class MemoryConfig:
 @dataclass
 class AIConfig:
     provider: str = "none"
-    model: str = "gpt-5.6-luna"
+    model: str = "gpt-6-luna"
     reasoning_effort: str | None = None
     timeout_seconds: float = 900.0
     max_retries: int = 0
@@ -597,13 +597,13 @@ def _default_provider_routing_data() -> dict[str, Any]:
         "profiles": {
             "copilot-strong": {
                 "provider": "copilot-sdk",
-                "model": "gpt-5.6-luna",
+                "model": "gpt-6-luna",
                 "timeout_seconds": 900,
                 "max_retries": 0,
             },
             "copilot-mini": {
                 "provider": "copilot-sdk",
-                "model": "gpt-5.6-luna",
+                "model": "gpt-6-luna",
                 "timeout_seconds": 900,
                 "max_retries": 0,
             },

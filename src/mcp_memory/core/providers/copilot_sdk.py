@@ -191,7 +191,7 @@ class CopilotSDKProvider:
     def __init__(
         self,
         *,
-        model: str = "gpt-5.6-luna",
+        model: str = "gpt-6-luna",
         reasoning_effort: str | None = None,
         timeout_seconds: float = 60.0,
         max_retries: int = 1,
@@ -395,7 +395,7 @@ class CopilotSDKAgenticProvider(CopilotSDKProvider):
     def __init__(
         self,
         *,
-        model: str = "gpt-5.6-luna",
+        model: str = "gpt-6-luna",
         reasoning_effort: str | None = None,
         timeout_seconds: float = 60.0,
         max_retries: int = 1,

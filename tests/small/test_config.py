@@ -29,7 +29,7 @@ def test_ai_config_rejects_unknown_provider() -> None:
 
 
 def test_ai_config_defaults_to_available_model() -> None:
-    assert AIConfig().model == "gpt-5.6-luna"
+    assert AIConfig().model == "gpt-6-luna"
 
 
 def test_ai_config_reasoning_effort_defaults_to_none() -> None:
@@ -265,9 +265,9 @@ def test_default_config_is_created_once(tmp_path: Path) -> None:
     assert loaded.provider_routing.model_burst_call_limit == 2
     assert loaded.provider_routing.model_burst_window_seconds == 300.0
     assert loaded.provider_routing.profiles["copilot-strong"].provider == "copilot-sdk"
-    assert loaded.provider_routing.profiles["copilot-strong"].model == "gpt-5.6-luna"
+    assert loaded.provider_routing.profiles["copilot-strong"].model == "gpt-6-luna"
     assert loaded.provider_routing.profiles["copilot-mini"].provider == "copilot-sdk"
-    assert loaded.provider_routing.profiles["copilot-mini"].model == "gpt-5.6-luna"
+    assert loaded.provider_routing.profiles["copilot-mini"].model == "gpt-6-luna"
     assert loaded.storage.backend == "sqlite"
     assert loaded.storage.sqlite.path == ""
     assert loaded.storage.postgres.pool_min == 1
