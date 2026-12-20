@@ -52,8 +52,7 @@ Semantic search does not require `pgvector`.
 
 ## 8. Existing SQLite data
 
-`mcp-memory admin migrate-sqlite-to-postgres` is a one-time, one-way import from an existing SQLite store. Run it with `--dry-run` first.
-It is the only supported path for SQLite data and is expected to be removed together with the SQLite stores.
+There is no import path from SQLite. The one-time migration command was removed together with the SQLite backend.
 There is no dual-write or active-active replication between the two stores.
 
 ## 9. Deferred work
