@@ -915,8 +915,7 @@ def resolve_workspace_id(
     return f"{slug}-{digest}"
 
 
-def resolve_memory_path(config: Config) -> Path:
-    del config
+def resolve_memory_path() -> Path:
     return resolve_global_data_dir() / DEFAULT_APP_NAME / "memories"
 
 

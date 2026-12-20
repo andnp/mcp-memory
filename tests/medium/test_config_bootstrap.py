@@ -233,9 +233,8 @@ def test_resolve_workspace_id_is_stable_outside_git(tmp_path: Path) -> None:
 def test_resolve_memory_path_uses_shared_global_dir(tmp_path: Path, monkeypatch) -> None:
     data_home = tmp_path / "data"
     monkeypatch.setenv("XDG_DATA_HOME", str(data_home))
-    config = load_config(tmp_path / "config.toml")
 
-    resolved = resolve_memory_path(config)
+    resolved = resolve_memory_path()
 
     assert resolved == data_home / "mcp-memory" / "memories"
 

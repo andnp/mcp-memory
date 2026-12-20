@@ -200,7 +200,7 @@ def resolve_global_daemon_bootstrap_spec(
 ) -> GlobalDaemonBootstrapSpec:
     ensure_default_config_exists()
     config = load_config()
-    memory_path = resolve_memory_path(config)
+    memory_path = resolve_memory_path()
     ensure_memory_dirs(memory_path)
     return GlobalDaemonBootstrapSpec(
         config=config,
@@ -217,7 +217,7 @@ def _resolve_runtime_bootstrap_fields(
     config = load_config()
     runtime_cwd = cwd if cwd is not None else Path.cwd()
     workspace_root = resolve_workspace_root(runtime_cwd, workspace_root_override)
-    memory_path = resolve_memory_path(config)
+    memory_path = resolve_memory_path()
     ensure_memory_dirs(memory_path)
     return (
         config,
