@@ -465,6 +465,7 @@ class SearchKernelConfig:
         if self.rerank_policy == "cross_encoder":
             features.append(
                 f"rerank:{self.rerank_policy}:{self.rerank_budget}:{self.rerank_model}"
+                f":blend{self.rerank_blend_weight}"
             )
         elif self.rerank_policy != "disabled":
             features.append(f"rerank:{self.rerank_policy}:{self.rerank_budget}")

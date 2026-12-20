@@ -13,7 +13,7 @@ from searchkernel.adapters.rerank.cross_encoder import (
     CrossEncoderReranker,
     sentence_transformers_cross_encoder,
 )
-from searchkernel.domain import RecordHit, Vector
+from searchkernel.domain import Record, RecordHit, Vector
 from searchkernel.ports import AsyncEmbeddingProvider, EmbeddingBatchProvider, Reranker
 from searchkernel.runtime import QueryEmbeddingCache
 from searchkernel.search.record_pipeline import (
@@ -465,6 +465,56 @@ def build_memory_record_pipeline(
     )
 
 
+class BlendingReranker:
+    """Blend cross-encoder relevance with ranking-engine scores within a rerank window.
+
+    Replacing scores with raw cross-encoder output would discard the engine's
+    access, recency, and workspace adjustments; mapping the blend back into the
+    engine's score band keeps the global sort on one scale.
+    """
+
+    def __init__(self, inner: CrossEncoderReranker, *, blend_weight: float) -> None:
+        self._inner = inner
+        self._blend_weight = blend_weight
+        self.model_name = inner.model_name
+
+    def rerank(self, query: str, documents: list[str]) -> list[float]:
+        return self._inner.rerank(query, documents)
+
+    def rerank_records(self, query: str, records: list[Record]) -> list[float]:
+        relevance = self._inner.rerank(query, [_record_text(record) for record in records])
+        signal_context = _signal_context()
+        if signal_context is None or len(records) < 2:
+            return relevance
+        engine: list[float] = []
+        for record in records:
+            engine_score = signal_context.engine_scores.get(record.source_id)
+            if engine_score is None:
+                return relevance
+            engine.append(engine_score)
+        return _blend(relevance, engine, self._blend_weight)
+
+
+def _record_text(record: Record) -> str:
+    return f"{record.title}\n{record.indexed_text or record.body}".strip()
+
+
+def _blend(relevance: list[float], engine: list[float], blend_weight: float) -> list[float]:
+    low, high = min(engine), max(engine)
+    span = high - low if high > low else 1e-9
+    return [
+        low + (blend_weight * rel + (1.0 - blend_weight) * eng) * span
+        for rel, eng in zip(_unit_scale(relevance), _unit_scale(engine), strict=True)
+    ]
+
+
+def _unit_scale(values: list[float]) -> list[float]:
+    low, high = min(values), max(values)
+    if high == low:
+        return [0.5] * len(values)
+    return [(value - low) / (high - low) for value in values]
+
+
 def _build_reranker(
     searchkernel_config: SearchKernelConfig, diagnostics: list[str]
 ) -> Reranker | None:
@@ -482,7 +532,10 @@ def _build_reranker(
     except Exception as error:
         diagnostics.append(f"reranker unavailable ({type(error).__name__}); skipping rerank")
         return None
-    return CrossEncoderReranker(score, model_name=model_name)
+    return BlendingReranker(
+        CrossEncoderReranker(score, model_name=model_name),
+        blend_weight=searchkernel_config.rerank_blend_weight,
+    )
 
 
 def _routing_fingerprint(config: SearchKernelConfig) -> str:

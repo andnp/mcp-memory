@@ -31,6 +31,7 @@ from mcp_memory.integrations.memory_retrieval import build_search_execution_diag
 from mcp_memory.integrations.searchkernel_adapters import MemoryVectorBackend
 from mcp_memory.integrations.searchkernel_record_pipeline import (
     MEMORY_SEMANTIC_ABSTENTION_DIAGNOSTIC_PREFIX,
+    BlendingReranker,
     build_memory_record_pipeline,
 )
 
@@ -655,7 +656,7 @@ def test_pipeline_keeps_fusion_and_expansion_disabled_by_default() -> None:
     assert kernel_config.synonym_expansion_enabled is False
     assert kernel_config.rerank_budget == 10
     assert pipeline._pipeline._routing_fingerprint == (
-        "record-search-v1:rerank:cross_encoder:10:BAAI/bge-reranker-v2-m3"
+        "record-search-v1:rerank:cross_encoder:10:BAAI/bge-reranker-v2-m3:blend0.5"
     )
     assert kernel_config.artifact_confidence_threshold == (
         RecordSearchConfig().artifact_confidence_threshold
@@ -782,7 +783,7 @@ def test_pipeline_builds_cross_encoder_reranker_when_configured(
     )
 
     reranker = pipeline._pipeline._reranker
-    assert isinstance(reranker, CrossEncoderReranker)
+    assert isinstance(reranker, BlendingReranker)
     assert reranker.model_name == "test/cross-encoder-model"
     assert captured["model_name"] == "test/cross-encoder-model"
     assert not any(
@@ -811,6 +812,92 @@ def test_pipeline_fails_open_when_reranker_load_fails(
 
     assert pipeline._pipeline._reranker is None
     assert any("reranker unavailable" in reason for reason in pipeline.diagnostics.reasons)
+
+
+def _engine_record(source_id: str) -> Record:
+    timestamp = datetime(2026, 1, 1, tzinfo=UTC)
+    return Record(
+        source_kind="memory",
+        source_id=source_id,
+        title=source_id,
+        body=f"{source_id} body",
+        created_at=timestamp,
+        updated_at=timestamp,
+    )
+
+
+def _blending_reranker(
+    relevance: list[float], *, blend_weight: float
+) -> BlendingReranker:
+    return BlendingReranker(
+        CrossEncoderReranker(lambda _query, _documents: relevance, model_name="test/model"),
+        blend_weight=blend_weight,
+    )
+
+
+def _signal_context_with_engine_scores(
+    engine_scores: dict[str, float],
+) -> record_pipeline._MemorySearchSignalContext:
+    context = record_pipeline._MemorySearchSignalContext(
+        query="daemon transport",
+        query_tokens=("daemon", "transport"),
+        semantic_only_abstain_threshold=0.8,
+    )
+    context.engine_scores.update(engine_scores)
+    return context
+
+
+def test_blend_lets_engine_scores_order_records_with_equal_relevance() -> None:
+    """Engine boosts decide the order when the cross-encoder cannot separate records."""
+    reranker = _blending_reranker([0.5, 0.5], blend_weight=0.5)
+    context = _signal_context_with_engine_scores({"older": 0.2, "boosted": 0.9})
+
+    with _installed_signal_context(context):
+        scores = reranker.rerank_records(
+            "daemon transport", [_engine_record("older"), _engine_record("boosted")]
+        )
+
+    assert scores[1] > scores[0]
+
+
+def test_blend_weight_of_one_orders_records_by_relevance_alone() -> None:
+    """A weight of one ignores engine scores entirely."""
+    reranker = _blending_reranker([0.9, 0.1], blend_weight=1.0)
+    context = _signal_context_with_engine_scores({"relevant": 0.1, "boosted": 0.9})
+
+    with _installed_signal_context(context):
+        scores = reranker.rerank_records(
+            "daemon transport", [_engine_record("relevant"), _engine_record("boosted")]
+        )
+
+    assert scores[0] > scores[1]
+
+
+def test_blended_scores_stay_within_the_engine_score_band() -> None:
+    """Blended scores sit on the engine's scale so the global sort stays consistent."""
+    reranker = _blending_reranker([0.1, 0.7, 0.4], blend_weight=0.3)
+    context = _signal_context_with_engine_scores({"a": 2.0, "b": 3.0, "c": 5.0})
+
+    with _installed_signal_context(context):
+        scores = reranker.rerank_records(
+            "daemon transport",
+            [_engine_record("a"), _engine_record("b"), _engine_record("c")],
+        )
+
+    assert all(2.0 <= score <= 5.0 for score in scores)
+
+
+def test_blend_returns_relevance_scores_when_an_engine_score_is_missing() -> None:
+    """Fail open to plain cross-encoder scores when the window cannot be blended."""
+    reranker = _blending_reranker([0.3, 0.8], blend_weight=0.5)
+    context = _signal_context_with_engine_scores({"known": 0.9})
+
+    with _installed_signal_context(context):
+        scores = reranker.rerank_records(
+            "daemon transport", [_engine_record("known"), _engine_record("unknown")]
+        )
+
+    assert scores == [0.3, 0.8]
 
 
 @pytest.mark.asyncio

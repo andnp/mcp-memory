@@ -160,7 +160,7 @@ def test_searchkernel_defaults_to_lenient_failure_mode() -> None:
     assert config.rerank_model == "BAAI/bge-reranker-v2-m3"
     assert config.rerank_blend_weight == 0.5
     assert config.active_feature_fingerprint() == (
-        "rerank:cross_encoder:10:BAAI/bge-reranker-v2-m3"
+        "rerank:cross_encoder:10:BAAI/bge-reranker-v2-m3:blend0.5"
     )
 
 
@@ -226,7 +226,7 @@ rerank_model = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     assert loaded.searchkernel.rerank_budget == 4
     assert loaded.searchkernel.rerank_model == "cross-encoder/ms-marco-MiniLM-L-6-v2"
     assert loaded.searchkernel.active_feature_fingerprint() == (
-        "rerank:cross_encoder:4:cross-encoder/ms-marco-MiniLM-L-6-v2"
+        "rerank:cross_encoder:4:cross-encoder/ms-marco-MiniLM-L-6-v2:blend0.5"
     )
 
 
