@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import pytest
 
 from mcp_memory.config import PostgresStorageConfig
+from mcp_memory.storage.postgres import ensure_postgres_schema
 from mcp_memory.storage.postgres_connection import load_postgres_driver_modules
 
 POSTGRES_IMAGE = os.getenv("MCP_MEMORY_TEST_POSTGRES_IMAGE", "postgres")
@@ -126,9 +127,40 @@ def postgres_test_db_name(request: pytest.FixtureRequest) -> str:
     return f"test_{_sanitize_node_id(request.node.nodeid)}_{unique_id}_{timestamp}"
 
 
+def _terminate_connections(cursor, database_name: str) -> None:
+    cursor.execute(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = %s AND pid <> pg_backend_pid()",
+        (database_name,),
+    )
+
+
+@pytest.fixture(scope="session")
+def postgres_template_db(postgres_container: PostgresContainerInfo) -> Generator[str]:
+    psycopg, _ = load_postgres_driver_modules()
+    template_name = f"test_template_{uuid.uuid4().hex[:12]}"
+    template_dsn = f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{postgres_container.host}:{postgres_container.port}/{template_name}"
+    admin_dsn = postgres_container.admin_dsn
+
+    with psycopg.connect(admin_dsn, autocommit=True) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(f'CREATE DATABASE "{template_name}"')
+
+    _wait_for_database_connection(template_dsn)
+    ensure_postgres_schema(PostgresStorageConfig(dsn=template_dsn))
+
+    try:
+        yield template_name
+    finally:
+        with psycopg.connect(admin_dsn, autocommit=True) as connection:
+            with connection.cursor() as cursor:
+                _terminate_connections(cursor, template_name)
+                cursor.execute(f'DROP DATABASE IF EXISTS "{template_name}"')
+
+
 @pytest.fixture
 def postgres_storage_config(
     postgres_container: PostgresContainerInfo,
+    postgres_template_db: str,
     postgres_test_db_name: str,
 ) -> Generator[PostgresStorageConfig]:
     psycopg, _ = load_postgres_driver_modules()
@@ -137,7 +169,7 @@ def postgres_storage_config(
 
     with psycopg.connect(admin_dsn, autocommit=True) as connection:
         with connection.cursor() as cursor:
-            cursor.execute(f'CREATE DATABASE "{postgres_test_db_name}"')
+            cursor.execute(f'CREATE DATABASE "{postgres_test_db_name}" TEMPLATE "{postgres_template_db}"')
 
     _wait_for_database_connection(test_dsn)
 
@@ -146,8 +178,5 @@ def postgres_storage_config(
     finally:
         with psycopg.connect(admin_dsn, autocommit=True) as connection:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = %s AND pid <> pg_backend_pid()",
-                    (postgres_test_db_name,),
-                )
+                _terminate_connections(cursor, postgres_test_db_name)
                 cursor.execute(f'DROP DATABASE IF EXISTS "{postgres_test_db_name}"')
