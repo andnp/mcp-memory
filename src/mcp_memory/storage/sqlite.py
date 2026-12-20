@@ -17,7 +17,6 @@ from mcp_memory.embedding_integrity_event_store import EmbeddingIntegrityEventRe
 from mcp_memory.embedding_repair_store import SQLiteEmbeddingRepairQueue
 from mcp_memory.embeddings import SQLiteVectorStore
 from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
-from mcp_memory.provider_policy_event_store import ProviderPolicyEventRepository
 from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.relational.repository import SQLiteRelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
@@ -120,7 +119,7 @@ def build_sqlite_runtime_components(
         task_queue=task_queue,
         provider_usage=provider_usage,
         runtime_logs=runtime_logs,
-        provider_policy_events=ProviderPolicyEventRepository(db_manager, workspace_id=spec.workspace_id),
+        provider_policy_events=None,
         embedding_integrity_events=EmbeddingIntegrityEventRepository(db_manager, workspace_id=None),
         task_execution_attempts=task_execution_attempts,
         work_items=work_items,

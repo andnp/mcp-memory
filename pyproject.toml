@@ -156,7 +156,6 @@ ignore = [
 "src/mcp_memory/mcp/transport.py" = ["E501"]
 "src/mcp_memory/mutation_history_store.py" = ["E501"]
 "src/mcp_memory/operational_store_rows.py" = ["E501"]
-"src/mcp_memory/provider_policy_event_store.py" = ["E501"]
 "src/mcp_memory/provider_usage_store.py" = ["E501"]
 "src/mcp_memory/relational/repository.py" = ["E501"]
 "src/mcp_memory/retrieval_telemetry_store.py" = ["E501"]
