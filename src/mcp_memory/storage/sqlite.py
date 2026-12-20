@@ -9,7 +9,6 @@ from searchkernel.runtime import QueryEmbeddingCache
 from mcp_memory.application.memory_embedding_maintenance import (
     MemoryEmbeddingMaintenance,
 )
-from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.ports.embedding_maintenance import EmbeddingDatabaseHealthError
 from mcp_memory.embeddings import SQLiteVectorStore
 from mcp_memory.relational.repository import SQLiteRelationalMemoryRepository
@@ -47,7 +46,6 @@ def build_sqlite_runtime_components(
     enable_background_repair_queue: bool,
 ) -> StorageBackendResources:
     db_manager = DatabaseManager(spec.memory_path / "indices" / "memory.db")
-    journal = System1Journal(db_manager)
     repository = SQLiteRelationalMemoryRepository(db_manager)
     vector_store = SQLiteVectorStore(db_manager)
     provider_usage = None
@@ -86,7 +84,7 @@ def build_sqlite_runtime_components(
     return StorageBackendResources(
         backend="sqlite",
         db_manager=db_manager,
-        journal=journal,
+        journal=None,
         repository=repository,
         relational_search=relational_search,
         embedding_maintenance=embedding_maintenance,
