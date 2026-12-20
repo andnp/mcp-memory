@@ -751,6 +751,7 @@ def _read_memory_record(
             memory_id=telemetry_memory_id,
             duration_ms=(perf_counter() - started_at) * 1000.0,
         )
+        ctx.relational_search.record_read_access(memory_id)
         return cached_payload
     try:
         if _counts_as_external_use(caller_kind):

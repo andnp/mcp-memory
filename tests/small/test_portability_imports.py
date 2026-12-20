@@ -38,6 +38,9 @@ class _MemorySearchAdapter:
     def read_memory(self, memory_id: str) -> object:
         return memory_id
 
+    def record_read_access(self, memory_id: str) -> object:
+        return memory_id
+
     def peek_memory(self, memory_id: str) -> object:
         return memory_id
 

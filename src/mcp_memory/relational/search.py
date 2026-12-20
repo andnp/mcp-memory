@@ -325,6 +325,12 @@ class RelationalMemorySearchService(
             )
         return results, diagnostics
 
+    def record_read_access(self, memory_id: str) -> MemoryRecord | None:
+        record = self._repository.get_memory(memory_id)
+        if record is None:
+            return None
+        return self._count_read(record)
+
     def _count_read(self, record: MemoryRecord) -> MemoryRecord | None:
         decayed_score = _decayed_access_score(
             record.access_score,

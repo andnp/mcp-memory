@@ -39,6 +39,9 @@ class _MemorySearchPort:
     def read_memory(self, memory_id: str) -> object:
         raise NotImplementedError
 
+    def record_read_access(self, memory_id: str) -> object:
+        raise NotImplementedError
+
     def peek_memory(self, memory_id: str) -> object:
         raise NotImplementedError
 
