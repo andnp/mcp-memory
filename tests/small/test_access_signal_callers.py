@@ -8,6 +8,7 @@ from mcp_memory.mcp.internal_services import (
 )
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.mcp.services import read_memory_record_service, search_memory_records_service
+from mcp_memory.storage.shared_read_cache import SharedReadCache
 
 
 def _runtime_with_memory(monkeypatch, tmp_path: Path, phrase: str):
@@ -94,3 +95,14 @@ def test_internal_read_payload_matches_external_relationships(monkeypatch, tmp_p
     assert internal.keys() == external.keys()
     for key in internal.keys() - {"record"}:
         assert internal[key] == external[key], key
+
+
+def test_cached_external_read_still_records_access(monkeypatch, tmp_path: Path) -> None:
+    runtime, memory_id = _runtime_with_memory(monkeypatch, tmp_path, "cachedread")
+    runtime.read_cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
+
+    first = read_memory_record_service(runtime, {"memory_id": memory_id})
+    second = read_memory_record_service(runtime, {"memory_id": memory_id})
+
+    assert first["status"] == second["status"] == "ok"
+    assert _access_signals(runtime, memory_id)[0] == 2
