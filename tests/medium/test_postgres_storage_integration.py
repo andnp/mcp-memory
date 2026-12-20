@@ -54,6 +54,7 @@ from tests.small.work_item_repository_contract import (
     assert_heartbeat_extends_leases_and_allows_expired_reclaim,
     assert_release_defer_and_complete_items,
 )
+from tests.support.postgres_queries import query_postgres
 
 pytestmark = pytest.mark.medium
 
@@ -1925,3 +1926,55 @@ def test_postgres_provider_usage_summary_defaults_to_all_workspaces(postgres_sto
             ("sample-task", 1),
             ("memory-curator", 1),
         }
+
+
+def test_postgres_provider_usage_leaves_unattributed_rows_null(postgres_storage_config) -> None:
+    """Calls and conversations recorded without task, packet, or identity keep those columns empty."""
+    ensure_postgres_schema(postgres_storage_config)
+
+    with PostgresConnectionManager(postgres_storage_config) as manager:
+        repository = PostgresProviderUsageRepository(manager, workspace_id="workspace-a")
+        repository.record_call(
+            task_name=None,
+            task_id=None,
+            request_id=None,
+            subprocess_pid=None,
+            provider_key="gemini-cli",
+            provider_name="Gemini CLI",
+            model_name="gemini-3-flash-preview",
+            status="success",
+            duration_seconds=0.1,
+            created_at=10.0,
+            error_text=None,
+        )
+        repository.record_conversation(
+            request_id="req-unattributed",
+            attempt=1,
+            task_name=None,
+            task_id=None,
+            provider_key="gemini-cli",
+            provider_name="Gemini CLI",
+            model_name="gemini-3-flash-preview",
+            subprocess_pid=None,
+            prompt_text="hello",
+            response_text="world",
+            parsed=None,
+            status="success",
+            error_text=None,
+            started_at=10.0,
+            completed_at=11.0,
+        )
+        call_rows = query_postgres(
+            manager,
+            "SELECT task_id, execution_epoch, request_id, attempt_identity, curation_packet_id "
+            "FROM provider_usage WHERE provider_key = %s",
+            ("gemini-cli",),
+        )
+        conversation_rows = query_postgres(
+            manager,
+            "SELECT task_id, curation_packet_id FROM ai_conversations WHERE request_id = %s",
+            ("req-unattributed",),
+        )
+
+        assert call_rows == [(None, None, None, None, None)]
+        assert conversation_rows == [(None, None)]
