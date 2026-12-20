@@ -18,6 +18,8 @@ import pytest
 import tomlkit
 
 from mcp_memory.config import PostgresStorageConfig, resolve_default_config_path
+from mcp_memory.embeddings import HashingEmbedder
+from mcp_memory.mcp import runtime as runtime_module
 from mcp_memory.storage.postgres import ensure_postgres_schema
 from mcp_memory.storage.postgres_connection import load_postgres_driver_modules
 
@@ -190,7 +192,17 @@ def postgres_storage_config(
 
 
 @pytest.fixture
-def postgres_runtime(postgres_storage_config: PostgresStorageConfig) -> PostgresStorageConfig:
+def postgres_runtime(
+    postgres_storage_config: PostgresStorageConfig,
+    monkeypatch: pytest.MonkeyPatch,
+) -> PostgresStorageConfig:
+    # Postgres refuses fallback/hash embeddings, and the offline test machine has no
+    # sentence-transformers model, so runtimes get a deterministic non-fallback embedder.
+    monkeypatch.setattr(
+        runtime_module,
+        "build_embedder",
+        lambda config: HashingEmbedder(model_name="postgres-test-hashing"),
+    )
     config_path = resolve_default_config_path()
     document = tomlkit.parse(config_path.read_text(encoding="utf-8"))
     storage_table = document.setdefault("storage", tomlkit.table())
