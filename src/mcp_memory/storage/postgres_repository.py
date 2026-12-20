@@ -190,20 +190,24 @@ class PostgresRelationalMemoryRepository:
                         memories.metadata,
                         memories.memory_ref,
                         memories.archived_at,
-                        COALESCE(workspace_agg.workspace_ids, ARRAY[]::text[]) AS workspace_ids,
-                        COALESCE(tag_agg.tags, ARRAY[]::text[]) AS tags
+                        COALESCE(
+                            (
+                                SELECT array_agg(DISTINCT memory_workspaces.workspace_id ORDER BY memory_workspaces.workspace_id)
+                                FROM memory_workspaces
+                                WHERE memory_workspaces.memory_id = memories.id
+                            ),
+                            ARRAY[]::text[]
+                        ) AS workspace_ids,
+                        COALESCE(
+                            (
+                                SELECT array_agg(DISTINCT tags.name ORDER BY tags.name)
+                                FROM memory_tags
+                                JOIN tags ON tags.id = memory_tags.tag_id
+                                WHERE memory_tags.memory_id = memories.id
+                            ),
+                            ARRAY[]::text[]
+                        ) AS tags
                     FROM memories
-                    LEFT JOIN (
-                        SELECT memory_id, array_agg(DISTINCT workspace_id ORDER BY workspace_id) AS workspace_ids
-                        FROM memory_workspaces
-                        GROUP BY memory_id
-                    ) workspace_agg ON workspace_agg.memory_id = memories.id
-                    LEFT JOIN (
-                        SELECT memory_tags.memory_id, array_agg(DISTINCT tags.name ORDER BY tags.name) AS tags
-                        FROM memory_tags
-                        JOIN tags ON tags.id = memory_tags.tag_id
-                        GROUP BY memory_tags.memory_id
-                    ) tag_agg ON tag_agg.memory_id = memories.id
                     WHERE
                     """
                     + " AND ".join(clauses),
