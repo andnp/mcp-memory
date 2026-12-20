@@ -38,9 +38,6 @@ def test_build_recent_agent_runs_uses_explicit_query_adapter() -> None:
         def adapt_query(self, query: str) -> str:
             return query
 
-        def uses_sqlite_connection_api(self) -> bool:
-            return False
-
         def fetchall(self, db_manager: object, query: str, params=None) -> list[dict[str, object]]:
             seen.update(db_manager=db_manager, query=query, params=params)
             return []

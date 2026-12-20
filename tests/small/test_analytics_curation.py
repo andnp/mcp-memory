@@ -14,9 +14,6 @@ def test_curation_metrics_pass_explicit_query_adapter_to_runner() -> None:
         def adapt_query(self, query: str) -> str:
             return query
 
-        def uses_sqlite_connection_api(self) -> bool:
-            return False
-
         def fetchall(self, db_manager, query, params=None):
             seen.append(db_manager)
             return []

@@ -8,31 +8,6 @@ from typing import Any
 from mcp_memory.utils.sql_portable_runner import ManagementQueryRunner
 
 
-def test_management_query_runner_uses_sqlite_api_without_query_rewrite() -> None:
-    seen: dict[str, object] = {}
-
-    class FakeExecuteResult:
-        def fetchall(self):
-            return [{"count": 3}]
-
-    class FakeConnection:
-        def execute(self, query, params):
-            seen["query"] = query
-            seen["params"] = params
-            return FakeExecuteResult()
-
-    class FakeDbManager:
-        def get_connection(self):
-            return FakeConnection()
-
-    runner = ManagementQueryRunner(FakeDbManager())
-    rows = runner.fetchall("SELECT CHAR(10) FROM tasks WHERE workspace_id = ?", ["workspace-a"])
-
-    assert rows == [{"count": 3}]
-    assert seen["query"] == "SELECT CHAR(10) FROM tasks WHERE workspace_id = ?"
-    assert seen["params"] == ["workspace-a"]
-
-
 def test_management_query_runner_adapts_query_for_postgres_cursor_api() -> None:
     seen: dict[str, object] = {}
 
@@ -78,9 +53,6 @@ def test_management_query_runner_accepts_explicit_query_adapter() -> None:
         def adapt_query(self, query: str) -> str:
             return f"adapted: {query}"
 
-        def uses_sqlite_connection_api(self) -> bool:
-            return False
-
         def fetchall(
             self,
             db_manager: Any,
@@ -103,23 +75,3 @@ def test_management_query_runner_accepts_explicit_query_adapter() -> None:
         "query": "SELECT 1",
         "params": ["value"],
     }
-
-
-def test_management_query_runner_uses_explicit_adapter_without_probing_backend() -> None:
-    class ExplicitAdapter:
-        def adapt_query(self, query: str) -> str:
-            return query
-
-        def uses_sqlite_connection_api(self) -> bool:
-            return False
-
-        def fetchall(self, db_manager, query, params=None):
-            raise AssertionError("the adapter should be used by the caller")
-
-    class DbManager:
-        def get_connection(self):
-            raise AssertionError("connection shape should not be probed")
-
-    runner = ManagementQueryRunner(DbManager(), adapter=ExplicitAdapter())
-
-    assert runner.uses_sqlite_connection_api() is False
