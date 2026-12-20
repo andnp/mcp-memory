@@ -88,6 +88,21 @@ async def test_copilot_sdk_provider_passes_reasoning_effort_to_session(monkeypat
 
 
 @pytest.mark.asyncio
+async def test_copilot_sdk_provider_disables_builtin_tools_and_custom_instructions(monkeypatch) -> None:
+    session = FakeCopilotSession(
+        events=deque([FakeCopilotSessionEvent(data=AssistantMessageData(content='{"actions": []}', message_id="m1"))])
+    )
+    factory = _patch_copilot_client(monkeypatch, FakeCopilotClient(session=session))
+
+    provider = CopilotSDKProvider(model="gpt-6-luna", max_retries=0, cwd="/tmp/workspace")
+    await provider.ask("summarize these memories")
+
+    session_kwargs = factory.client.create_session_calls[0]
+    assert session_kwargs["skip_custom_instructions"] is True
+    assert session_kwargs["available_tools"] is not None
+
+
+@pytest.mark.asyncio
 async def test_copilot_sdk_provider_captures_usage_events_and_persists_them(monkeypatch, db_manager) -> None:
     usage_event = FakeCopilotSessionEvent(
         data=AssistantUsageData(

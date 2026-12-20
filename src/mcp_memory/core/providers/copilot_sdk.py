@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 _imported_modules = None
 CopilotClient = None
 PermissionHandler = None
+ToolSet = None
 AssistantMessageData = None
 AssistantUsageData = None
 SessionErrorData = None
@@ -40,7 +41,7 @@ SessionErrorData = None
 
 def _import_copilot_modules():
     """Lazily import copilot modules to allow daemon startup without the package."""
-    global _imported_modules, CopilotClient, PermissionHandler, AssistantMessageData, AssistantUsageData, SessionErrorData
+    global _imported_modules, CopilotClient, PermissionHandler, ToolSet, AssistantMessageData, AssistantUsageData, SessionErrorData
 
     # Return cached versions if already imported
     if _imported_modules is not None:
@@ -48,6 +49,7 @@ def _import_copilot_modules():
 
     try:
         from copilot import CopilotClient as _CopilotClient
+        from copilot import ToolSet as _ToolSet
         from copilot.session import PermissionHandler as _PermissionHandler
         from copilot.session_events import AssistantMessageData as _AssistantMessageData
         from copilot.session_events import AssistantUsageData as _AssistantUsageData
@@ -63,6 +65,7 @@ def _import_copilot_modules():
         )
         CopilotClient = _CopilotClient
         PermissionHandler = _PermissionHandler
+        ToolSet = _ToolSet
         AssistantMessageData = _AssistantMessageData
         AssistantUsageData = _AssistantUsageData
         SessionErrorData = _SessionErrorData
@@ -319,6 +322,8 @@ class CopilotSDKProvider:
                 reasoning_effort=self._reasoning_effort,
                 on_permission_request=_PermissionHandler.approve_all,
                 mcp_servers=self._mcp_servers(),
+                available_tools=globals()["ToolSet"]().add_mcp("*").add_custom("*"),
+                skip_custom_instructions=True,
             )
             usage = _CopilotTokenUsageAccumulator()
             unsubscribe = _subscribe_to_token_usage(session, usage)
@@ -549,6 +554,8 @@ class CopilotSDKAgenticProvider(CopilotSDKProvider):
                 mcp_servers=self._mcp_servers()
                 if allowed_tool_names is None
                 else self.with_allowed_tool_names(allowed_tool_names)._mcp_servers(),
+                available_tools=globals()["ToolSet"]().add_mcp("*").add_custom("*"),
+                skip_custom_instructions=True,
             )
         except BaseException:
             await client.__aexit__(None, None, None)
