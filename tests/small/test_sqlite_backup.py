@@ -4,12 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from mcp_memory.sqlite_backup import (
-    create_and_prune_sqlite_backup,
+from mcp_memory.backup_retention import (
     detect_shared_storage_risks,
     has_recent_backup,
     log_shared_storage_risks,
     prune_old_backups,
+)
+from mcp_memory.sqlite_backup import (
+    create_and_prune_sqlite_backup,
 )
 
 pytestmark = pytest.mark.small

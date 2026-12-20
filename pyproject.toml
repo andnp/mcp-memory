@@ -93,6 +93,7 @@ ignore = [
 "benchmarks/search_quality/runner.py" = ["E501"]
 "src/mcp_memory/application/memory_embedding_maintenance.py" = ["E501"]
 "src/mcp_memory/application/ports.py" = ["E501"]
+"src/mcp_memory/backup_retention.py" = ["E501"]
 "src/mcp_memory/cli_admin_commands.py" = ["E501"]
 "src/mcp_memory/cli_daemon_commands.py" = ["E501"]
 "src/mcp_memory/cli_memory.py" = ["E501"]

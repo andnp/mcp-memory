@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
-from mcp_memory.sqlite_backup import prune_old_backups
+from mcp_memory.backup_retention import prune_old_backups
 
 BACKUP_SUFFIX = ".dump"
 

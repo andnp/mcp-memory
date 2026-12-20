@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path
 
+from mcp_memory.backup_retention import has_recent_backup, log_shared_storage_risks
 from mcp_memory.config import resolve_backup_dir
 from mcp_memory.core.journal_operations import flush_record_thought_writeback_outbox
 from mcp_memory.daemon_ports import (
@@ -18,7 +19,7 @@ from mcp_memory.daemon_ports import (
 from mcp_memory.management.frontend_build import ensure_dashboard_frontend_built
 from mcp_memory.mcp.runtime import DaemonCapabilityBundle
 from mcp_memory.postgres_backup import create_and_prune_postgres_backup
-from mcp_memory.sqlite_backup import create_and_prune_sqlite_backup, has_recent_backup, log_shared_storage_risks
+from mcp_memory.sqlite_backup import create_and_prune_sqlite_backup
 
 logger = logging.getLogger(__name__)
 RECORD_THOUGHT_WRITEBACK_FLUSH_INTERVAL_SECONDS = 5.0
