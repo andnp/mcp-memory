@@ -10,8 +10,10 @@ import pytest
 from mcp_memory.config import PostgresStorageConfig
 from mcp_memory.core.curation_quality import CurationQualityEvidence
 from mcp_memory.curation_quality_store import PostgresCurationQualityStore
+from mcp_memory.curation_records import CurationRun, CurationRunOutcome, CurationRunState
 from mcp_memory.management.analytics_curation import build_curation_metrics
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_curation_store import PostgresCurationStore
 from tests.support.postgres_queries import execute_postgres
 
 pytestmark = pytest.mark.medium
@@ -323,3 +325,47 @@ def test_curation_metrics_report_plan_yield_failures_retries_and_categories(pg: 
         "content_tag": 2,
         "structural_link": 1,
     }
+
+
+def test_quality_metrics_project_sampled_evidence(pg: PostgresConnectionManager) -> None:
+    now = datetime.now(UTC)
+    run = CurationRun(
+        run_id=uuid4(),
+        frontier_key="frontier",
+        context_fingerprint="context",
+        state=CurationRunState.TERMINAL,
+        outcome=CurationRunOutcome.APPLIED,
+        created_at=now,
+    )
+    PostgresCurationStore(pg).create_run(run)
+    affected_ids = [uuid4()]
+    quality_store = PostgresCurationQualityStore(pg)
+    quality_store.put_quality_evidence(
+        CurationQualityEvidence(
+            run_id=run.run_id,
+            action_id=uuid4(),
+            operation="rewrite_memory",
+            affected_memory_ids=affected_ids,
+            policy_version=run.policy_version,
+            status="no_query",
+            created_at=now,
+        )
+    )
+    quality_store.put_quality_evidence(
+        CurationQualityEvidence(
+            run_id=run.run_id,
+            action_id=uuid4(),
+            operation="create_link",
+            affected_memory_ids=affected_ids,
+            policy_version=run.policy_version,
+            status="structural_only",
+            created_at=now,
+        )
+    )
+
+    metrics = build_curation_metrics(pg, window_hours=24, now=now.timestamp())
+
+    assert metrics.verified_yield == 0.0
+    assert metrics.retrieval_quality.sampled_action_count == 2
+    assert metrics.retrieval_quality.no_query_action_count == 1
+    assert metrics.retrieval_quality.structural_only_action_count == 1

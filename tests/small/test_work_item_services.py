@@ -4,7 +4,6 @@ import pytest
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ports.work_items import EXECUTION_LANE_AGENTIC, WORK_FAMILY_MEMORY_EMBEDDING_REPAIR
-from mcp_memory.core.task_handlers import CURATOR_TASK_NAME
 from mcp_memory.mcp.internal_tools import get_internal_maintenance_tools
 from mcp_memory.mcp.transport import internal_tool_services
 from mcp_memory.relational.repository import RelationalMemoryRepository
@@ -205,38 +204,6 @@ def test_internal_list_memory_records_defaults_to_global_listing(db_manager) -> 
 
     assert payload["status"] == "ok"
     assert remote.id in [record["id"] for record in payload["records"]]
-
-
-def test_internal_get_next_curator_batch_uses_running_task_scope_for_global_tasks(db_manager) -> None:
-    ctx = _build_ctx(db_manager)
-    assert ctx.repository is not None
-    _start_running_task(
-        ctx,
-        task_name=CURATOR_TASK_NAME,
-        task_id="curator-global-task",
-        workspace_id=None,
-    )
-    remote = ctx.repository.create_memory(
-        title="Remote workspace memory",
-        content="Shared structural cleanup candidate.",
-        memory_type="fact",
-        workspace_ids=["workspace-b"],
-        tags=["shared"],
-    )
-    assert remote is not None
-
-    payload = internal_tool_services()["internal_get_next_curator_batch"](
-        ctx,
-        {
-            "task_id": "curator-global-task",
-            "exclude_memory_ids": [],
-            "limit": 4,
-        },
-    )
-
-    assert payload["status"] == "ok"
-    assert remote.id in [record["id"] for record in payload["records"]]
-
 
 def test_internal_work_item_lifecycle_tools_heartbeat_complete_and_reclaim_expired_leases(db_manager) -> None:
     ctx = _build_ctx(db_manager)

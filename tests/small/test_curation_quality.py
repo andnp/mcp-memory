@@ -36,7 +36,6 @@ from mcp_memory.curation_records import (
     CurationRunState,
 )
 from mcp_memory.curation_store import SQLiteCurationStore
-from mcp_memory.management.analytics_curation import build_curation_metrics
 
 pytestmark = pytest.mark.small
 
@@ -1562,42 +1561,3 @@ def test_quality_sampler_skips_non_applied_receipts(db_manager) -> None:
 
     assert evidence == ()
     assert search.calls in (None, [])
-
-
-def test_quality_metrics_project_sampled_evidence(db_manager) -> None:
-    now = datetime.now(UTC)
-    run = _run(created_at=now)
-    SQLiteCurationStore(db_manager).create_run(run)
-    event_id = uuid4()
-    receipt = _receipt(run.run_id, event_id=event_id, applied_at=now)
-    from mcp_memory.core.curation_quality import CurationQualityEvidence
-
-    SQLiteCurationQualityStore(db_manager).put_quality_evidence(
-        CurationQualityEvidence(
-            run_id=run.run_id,
-            action_id=receipt.action_id,
-            operation=receipt.operation,
-            affected_memory_ids=receipt.affected_ids,
-            policy_version=run.policy_version,
-            status="no_query",
-            created_at=now,
-        )
-    )
-    SQLiteCurationQualityStore(db_manager).put_quality_evidence(
-        CurationQualityEvidence(
-            run_id=run.run_id,
-            action_id=uuid4(),
-            operation="create_link",
-            affected_memory_ids=receipt.affected_ids,
-            policy_version=run.policy_version,
-            status="structural_only",
-            created_at=now,
-        )
-    )
-
-    metrics = build_curation_metrics(db_manager, window_hours=24, now=now.timestamp())
-
-    assert metrics.verified_yield == 0.0
-    assert metrics.retrieval_quality.sampled_action_count == 2
-    assert metrics.retrieval_quality.no_query_action_count == 1
-    assert metrics.retrieval_quality.structural_only_action_count == 1
