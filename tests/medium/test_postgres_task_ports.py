@@ -6,12 +6,11 @@ from mcp_memory.core.ports.tasks import (
     TaskReportingPort,
     TaskSubmissionPort,
 )
-from mcp_memory.storage.sqlite_task_queue import (
-    SQLiteTaskQueue,
-)
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 
 
-def test_sqlite_task_queue_satisfies_each_task_consumer_port(db_manager) -> None:
+def test_postgres_task_queue_satisfies_each_task_consumer_port(postgres_manager: PostgresConnectionManager) -> None:
     """
     The concrete queue remains compatible with every consumer capability.
 
@@ -19,7 +18,7 @@ def test_sqlite_task_queue_satisfies_each_task_consumer_port(db_manager) -> None
     consumer category without requiring the aggregate protocol at the call
     site.
     """
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(postgres_manager)
 
     assert isinstance(queue, TaskSubmissionPort)
     assert isinstance(queue, TaskLifecyclePort)
