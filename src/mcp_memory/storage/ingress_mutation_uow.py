@@ -1,13 +1,8 @@
 """Shared dialect-independent unit-of-work pieces for ingress mutations.
 
-``SQLiteIngressMutationStore`` and ``PostgresIngressMutationStore`` apply one
-create/append ingress mutation atomically on their respective backends.  The
-two backends share the same identity normalization, coverage computation,
-receipt/history shape, and record-preparation rules; only the SQL bodies that
-touch the backend connection differ (placeholder style, casts, and the
-lexical projection table). This module holds every piece that does not touch
-a connection or cursor, so the two backend modules only carry the SQL that is
-genuinely dialect-specific.
+``PostgresIngressMutationStore`` applies one create/append ingress mutation
+atomically. This module holds every piece that does not touch a connection or
+cursor, so the backend module only carries the SQL it needs.
 """
 
 from __future__ import annotations
