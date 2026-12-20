@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-import sqlite3
 from typing import Any
 
 from mcp_memory.context import ApplicationContext
@@ -64,14 +63,11 @@ def _enqueue_summary_task(ctx: ApplicationContext, memory_id: str, workspace_ids
         return
     from mcp_memory.core.task_submission import enqueue_summary_refresh_task
 
-    try:
-        enqueue_summary_refresh_task(
-            ctx,
-            memory_id=memory_id,
-            workspace_ids=workspace_ids,
-        )
-    except sqlite3.IntegrityError:
-        return
+    enqueue_summary_refresh_task(
+        ctx,
+        memory_id=memory_id,
+        workspace_ids=workspace_ids,
+    )
 
 
 def _memory_write_quality_error(
