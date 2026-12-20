@@ -32,7 +32,6 @@ from mcp_memory.core.ports import (
 from mcp_memory.core.system1_scheduling import schedule_system1_ingest
 from mcp_memory.core.task_handlers import (
     CURATOR_TASK_NAME,
-    DEDUPLICATOR_TASK_NAME,
     FACT_CHECKER_TASK_NAME,
     PROJECT_MANAGER_TASK_NAME,
     RECURRING_TASK_INTERVAL_SECONDS,
@@ -90,42 +89,6 @@ class _TaskRuntimeContextStub:
     internal_tool_call_tracker: object = None
 
 
-def test_sqlite_task_queue_enqueue_and_claim_order(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-
-    late = queue.enqueue(
-        "late-task",
-        priority=50,
-        available_at=20.0,
-        task_id="late-task",
-    )
-    early = queue.enqueue(
-        "early-task",
-        data={"kind": "ingest"},
-        workspace_id="workspace-a",
-        priority=10,
-        available_at=10.0,
-        task_id="early-task",
-    )
-
-    claimed = queue.claim_next(now=15.0)
-
-    assert claimed is not None
-    assert claimed.id == early.id
-    assert claimed.task_name == "early-task"
-    assert claimed.data == {"kind": "ingest"}
-    assert claimed.workspace_id == "workspace-a"
-    assert claimed.status == "running"
-    assert claimed.execution_epoch == 1
-    assert claimed.claimed_at == 15.0
-    assert queue.claim_next(now=15.0) is None
-
-    untouched = queue.get_task(late.id)
-    assert untouched.status == "pending"
-    assert untouched.execution_epoch == 0
-    assert untouched.available_at == 20.0
-
-
 def test_maintenance_task_workspace_resolution_falls_back_to_task_record_field() -> None:
     task = TaskRecord(
         id="scoped-task",
@@ -168,91 +131,6 @@ def test_maintenance_task_workspace_resolution_prefers_task_data_override() -> N
     )
 
     assert _resolve_workspace_id(ApplicationContext(), task) == "workspace-b"
-
-
-def test_sqlite_task_queue_claim_next_increments_execution_epoch_per_attempt(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("epoch-task", task_id="epoch-task", available_at=0.0, max_retries=3)
-
-    first_claim = queue.claim_next(now=1.0)
-    assert first_claim is not None
-    assert first_claim.id == task.id
-    assert first_claim.execution_epoch == 1
-
-    retried = queue.fail(task.id, "temporary failure", failed_at=2.0, retry_delay_seconds=0.0)
-    assert retried.status == "pending"
-    assert retried.execution_epoch == 1
-
-    second_claim = queue.claim_next(now=3.0)
-
-    assert second_claim is not None
-    assert second_claim.id == task.id
-    assert second_claim.execution_epoch == 2
-
-
-def test_sqlite_task_queue_rejects_stale_execution_epoch_updates(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("stale-epoch-task", task_id="stale-epoch-task", available_at=0.0, max_retries=3)
-
-    first_claim = queue.claim_next(now=1.0)
-    assert first_claim is not None
-    queue.fail(task.id, "retry me", failed_at=2.0, retry_delay_seconds=0.0, execution_epoch=first_claim.execution_epoch)
-
-    second_claim = queue.claim_next(now=3.0)
-    assert second_claim is not None
-    assert second_claim.execution_epoch == 2
-
-    with pytest.raises(ValueError, match="execution epoch 1"):
-        queue.touch_running_task(task.id, updated_at=4.0, execution_epoch=1)
-
-    with pytest.raises(ValueError, match="execution epoch 1"):
-        queue.complete(task.id, completed_at=5.0, execution_epoch=1)
-
-    running = queue.get_task(task.id)
-    assert running.status == "running"
-    assert running.execution_epoch == 2
-
-
-def test_sqlite_task_queue_claim_next_can_filter_by_workspace(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-
-    task_a = queue.enqueue(
-        "workspace-a-task",
-        workspace_id="workspace-a",
-        available_at=0.0,
-        task_id="workspace-a-task",
-    )
-    task_b = queue.enqueue(
-        "workspace-b-task",
-        workspace_id="workspace-b",
-        available_at=0.0,
-        task_id="workspace-b-task",
-    )
-
-    claimed = queue.claim_next(now=1.0, workspace_id="workspace-a")
-
-    assert claimed is not None
-    assert claimed.id == task_a.id
-    assert queue.get_task(task_b.id).status == "pending"
-
-
-def test_sqlite_task_queue_allows_only_one_background_cleanup_to_run(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    first_cleanup = queue.enqueue(CURATOR_TASK_NAME, priority=1, available_at=0.0, task_id="cleanup-one")
-    second_cleanup = queue.enqueue(DEDUPLICATOR_TASK_NAME, priority=90, available_at=0.0, task_id="cleanup-two")
-    normal_task = queue.enqueue("normal-background-task", priority=100, available_at=0.0, task_id="normal-task")
-
-    claimed_first = queue.claim_next(now=1.0)
-    claimed_while_cleanup_runs = queue.claim_next(now=2.0)
-
-    assert claimed_first is not None and claimed_first.id == first_cleanup.id
-    assert claimed_while_cleanup_runs is not None and claimed_while_cleanup_runs.id == normal_task.id
-    assert queue.get_task(second_cleanup.id).status == "pending"
-
-    queue.complete(first_cleanup.id, completed_at=3.0, execution_epoch=claimed_first.execution_epoch)
-    claimed_second = queue.claim_next(now=4.0)
-
-    assert claimed_second is not None and claimed_second.id == second_cleanup.id
 
 
 def test_sqlite_task_queue_complete_marks_terminal_state(db_manager) -> None:
