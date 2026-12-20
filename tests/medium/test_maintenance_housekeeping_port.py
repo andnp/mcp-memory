@@ -5,15 +5,16 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from mcp_memory.core.ports.maintenance import MaintenanceHousekeepingTransaction
-from mcp_memory.relational.repository import RelationalMemoryRepository
-from mcp_memory.storage.sqlite_maintenance_housekeeping import SQLiteMaintenanceHousekeeping
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_maintenance_housekeeping import PostgresMaintenanceHousekeeping
+from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
 
-pytestmark = pytest.mark.small
+pytestmark = pytest.mark.medium
 
 
-def test_sqlite_housekeeping_commits_provider_neutral_transaction(db_manager) -> None:
-    """Commits policy-driven stale-plan updates through the SQLite adapter."""
-    repository = RelationalMemoryRepository(db_manager)
+def test_sqlite_housekeeping_commits_provider_neutral_transaction(postgres_manager: PostgresConnectionManager) -> None:
+    """Commits policy-driven stale-plan updates through the Postgres adapter."""
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     plan = repository.create_memory(
         "Old plan",
         "Plan content.",
@@ -22,7 +23,7 @@ def test_sqlite_housekeeping_commits_provider_neutral_transaction(db_manager) ->
         updated_at=(datetime.now(UTC) - timedelta(days=30)).isoformat(),
     )
     assert plan is not None
-    housekeeping = SQLiteMaintenanceHousekeeping(db_manager)
+    housekeeping = PostgresMaintenanceHousekeeping(postgres_manager)
 
     updated = housekeeping.execute(
         lambda transaction: transaction.mark_stale_plans(
@@ -37,9 +38,9 @@ def test_sqlite_housekeeping_commits_provider_neutral_transaction(db_manager) ->
     assert current.status == "stale"
 
 
-def test_sqlite_housekeeping_rolls_back_failed_transaction(db_manager) -> None:
+def test_sqlite_housekeeping_rolls_back_failed_transaction(postgres_manager: PostgresConnectionManager) -> None:
     """Rolls back writes when a housekeeping transaction raises."""
-    repository = RelationalMemoryRepository(db_manager)
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     plan = repository.create_memory(
         "Old plan",
         "Plan content.",
@@ -48,7 +49,7 @@ def test_sqlite_housekeeping_rolls_back_failed_transaction(db_manager) -> None:
         updated_at=(datetime.now(UTC) - timedelta(days=30)).isoformat(),
     )
     assert plan is not None
-    housekeeping = SQLiteMaintenanceHousekeeping(db_manager)
+    housekeeping = PostgresMaintenanceHousekeeping(postgres_manager)
 
     def fail_after_update(transaction: MaintenanceHousekeepingTransaction) -> None:
         transaction.mark_stale_plans(
