@@ -753,7 +753,10 @@ def _read_memory_record(
         )
         return cached_payload
     try:
-        result = ctx.relational_search.read_memory(memory_id)
+        if _counts_as_external_use(caller_kind):
+            result = ctx.relational_search.read_memory(memory_id)
+        else:
+            result = ctx.relational_search.peek_memory(memory_id)
     except Exception as error:
         if _shared_read_cache_enabled(ctx, caller_kind=caller_kind):
             cached_payload = _load_cached_read_fallback(ctx, memory_id, error=error)

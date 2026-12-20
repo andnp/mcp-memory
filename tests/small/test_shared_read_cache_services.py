@@ -453,6 +453,8 @@ class ConfigurableReadService:
         self._read_result = read_result
         self._token_responses = list(token_responses or [])
         self.read_calls = 0
+        self.peek_calls = 0
+        self.record_access_calls = 0
         self.validation_calls = 0
 
     def get_read_cache_validation_tokens(self, memory_ids: list[str]) -> dict[str, str]:
@@ -471,6 +473,18 @@ class ConfigurableReadService:
         if isinstance(self._read_result, Exception):
             raise self._read_result
         return self._read_result
+
+    def peek_memory(self, memory_id: str):
+        assert memory_id == "memory-1"
+        self.peek_calls += 1
+        if isinstance(self._read_result, Exception):
+            raise self._read_result
+        return self._read_result
+
+    def record_read_access(self, memory_id: str):
+        assert memory_id == "memory-1"
+        self.record_access_calls += 1
+        return None
 
 
 def _build_context(
@@ -1281,7 +1295,8 @@ def test_read_memory_record_service_internal_calls_bypass_validated_cache_hit_pa
     assert response["status"] == "ok"
     assert response["record"]["content"] == "Cached content"
     assert read_service.validation_calls == 0
-    assert read_service.read_calls == 1
+    assert read_service.read_calls == 0
+    assert read_service.peek_calls == 1
 
 
 def test_read_memory_record_service_internal_calls_return_full_content(tmp_path: Path) -> None:
