@@ -8,7 +8,6 @@ from mcp_memory.core.task_handlers import (
     FACT_CHECKER_TASK_NAME,
     PROJECT_MANAGER_TASK_NAME,
     SWEEPER_TASK_NAME,
-    TAXONOMIST_TASK_NAME,
 )
 from mcp_memory.management.analytics_common import _bucket_starts
 from mcp_memory.management.models import (
@@ -41,7 +40,7 @@ _MAINTENANCE_FAMILY_DEFS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "organization",
         "Organization & taxonomy",
-        (PROJECT_MANAGER_TASK_NAME, TAXONOMIST_TASK_NAME),
+        (PROJECT_MANAGER_TASK_NAME,),
     ),
     (
         "verification",

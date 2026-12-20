@@ -4,7 +4,7 @@ import pytest
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ports.work_items import EXECUTION_LANE_AGENTIC, WORK_FAMILY_MEMORY_TAGGING
-from mcp_memory.core.task_handlers import CURATOR_TASK_NAME, TAXONOMIST_TASK_NAME
+from mcp_memory.core.task_handlers import CURATOR_TASK_NAME
 from mcp_memory.core.tasks import SQLiteTaskQueue
 from mcp_memory.mcp.internal_tools import get_internal_maintenance_tools
 from mcp_memory.mcp.transport import internal_tool_services
@@ -90,7 +90,7 @@ def test_internal_get_work_batch_claims_family_specific_work_items(db_manager) -
     payload = internal_tool_services()["internal_get_work_batch"](
         ctx,
         {
-            "task_id": "taxonomist-work-batch",
+            "task_id": "sample-task-work-batch",
             "family_key": WORK_FAMILY_MEMORY_TAGGING,
             "execution_lane": EXECUTION_LANE_AGENTIC,
             "workspace_id": "workspace-a",
@@ -105,7 +105,7 @@ def test_internal_get_work_batch_claims_family_specific_work_items(db_manager) -
         {"memory_id": "memory-two"},
     ]
     running_items = ctx.work_items.list_items(status="running", family_key=WORK_FAMILY_MEMORY_TAGGING)
-    assert [record.lease_owner for record in running_items] == ["taxonomist-work-batch", "taxonomist-work-batch"]
+    assert [record.lease_owner for record in running_items] == ["sample-task-work-batch", "sample-task-work-batch"]
 
 
 def test_internal_get_work_batch_tool_is_exposed_for_maintenance_agents() -> None:
@@ -122,8 +122,8 @@ def test_internal_get_work_batch_uses_running_task_scope_for_global_tasks(db_man
     assert ctx.work_items is not None
     _start_running_task(
         ctx,
-        task_name=TAXONOMIST_TASK_NAME,
-        task_id="taxonomist-global-task",
+        task_name="sample-task",
+        task_id="sample-task-global-task",
         workspace_id=None,
     )
     global_item, created_global = ctx.work_items.enqueue_unique(
@@ -145,7 +145,7 @@ def test_internal_get_work_batch_uses_running_task_scope_for_global_tasks(db_man
     payload = internal_tool_services()["internal_get_work_batch"](
         ctx,
         {
-            "task_id": "taxonomist-global-task",
+            "task_id": "sample-task-global-task",
             "family_key": WORK_FAMILY_MEMORY_TAGGING,
             "execution_lane": EXECUTION_LANE_AGENTIC,
             "limit": 2,
@@ -172,7 +172,7 @@ def test_internal_get_work_batch_treats_global_workspace_argument_as_global_scop
     payload = internal_tool_services()["internal_get_work_batch"](
         ctx,
         {
-            "task_id": "taxonomist-global-argument",
+            "task_id": "sample-task-global-argument",
             "family_key": WORK_FAMILY_MEMORY_TAGGING,
             "execution_lane": EXECUTION_LANE_AGENTIC,
             "workspace_id": "global",
@@ -251,7 +251,7 @@ def test_internal_work_item_lifecycle_tools_heartbeat_complete_and_reclaim_expir
     first_claim = internal_tool_services()["internal_get_work_batch"](
         ctx,
         {
-            "task_id": "taxonomist-first",
+            "task_id": "sample-task-first",
             "family_key": WORK_FAMILY_MEMORY_TAGGING,
             "execution_lane": EXECUTION_LANE_AGENTIC,
             "workspace_id": "workspace-a",
@@ -266,7 +266,7 @@ def test_internal_work_item_lifecycle_tools_heartbeat_complete_and_reclaim_expir
     heartbeat_payload = internal_tool_services()["internal_heartbeat_work_item"](
         ctx,
         {
-            "task_id": "taxonomist-first",
+            "task_id": "sample-task-first",
             "work_item_id": created.id,
             "lease_ttl_seconds": 20,
         },
@@ -277,13 +277,13 @@ def test_internal_work_item_lifecycle_tools_heartbeat_complete_and_reclaim_expir
     reclaimed = ctx.work_items.claim_batch(
         family_key=WORK_FAMILY_MEMORY_TAGGING,
         execution_lane=EXECUTION_LANE_AGENTIC,
-        lease_owner="taxonomist-second",
+        lease_owner="sample-task-second",
         limit=1,
         workspace_id="workspace-a",
         now=heartbeat_payload["record"]["lease_expires_at"] + 1,
     )
     assert [record.id for record in reclaimed] == [created.id]
-    assert reclaimed[0].lease_owner == "taxonomist-second"
+    assert reclaimed[0].lease_owner == "sample-task-second"
     assert reclaimed[0].attempt_count == 2
 
     complete_payload = internal_tool_services()["internal_complete_work_item"](
@@ -319,7 +319,7 @@ def test_internal_work_item_lifecycle_tools_defer_and_release(db_manager) -> Non
     claimed = internal_tool_services()["internal_get_work_batch"](
         ctx,
         {
-            "task_id": "taxonomist-batch",
+            "task_id": "sample-task-batch",
             "family_key": WORK_FAMILY_MEMORY_TAGGING,
             "execution_lane": EXECUTION_LANE_AGENTIC,
             "workspace_id": "workspace-a",

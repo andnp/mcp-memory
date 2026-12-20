@@ -10,7 +10,6 @@ from mcp_memory.core.task_handlers.constants import (
     SUMMARIZE_MEMORY_TASK_NAME,
     SWEEPER_TASK_NAME,
     SYSTEM1_INGEST_TASK_NAME,
-    TAXONOMIST_TASK_NAME,
 )
 
 TASK_CLASS_PREMIUM_AGENTIC = "premium_agentic"
@@ -35,7 +34,6 @@ DEFAULT_TASK_CLASS_BY_NAME = {
         task_name: MAINTENANCE_FAMILY_REGISTRY[task_name].default_task_class
         for task_name in (
             DEDUPLICATOR_TASK_NAME,
-            TAXONOMIST_TASK_NAME,
         )
     },
 }
@@ -47,13 +45,6 @@ DEFAULT_AGENTIC_TASK_NAMES = frozenset(
         if task_class in {TASK_CLASS_CHEAP_AGENTIC, TASK_CLASS_PREMIUM_AGENTIC}
     }
 )
-
-DEFAULT_LOW_PRIORITY_TASK_NAMES = frozenset(
-    {
-        TAXONOMIST_TASK_NAME,
-    }
-)
-
 
 def task_class_for_task(config: Config | None, task_name: str) -> str:
     if task_name in RUNTIME_PROVIDERLESS_TASK_NAMES:

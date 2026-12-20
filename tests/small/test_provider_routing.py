@@ -130,55 +130,11 @@ def test_provider_for_task_falls_back_to_legacy_default_when_routed_profile_is_u
     assert selected is None
 
 
-def test_provider_for_taxonomist_uses_next_json_route_before_legacy_default() -> None:
-    ctx = ApplicationContext(
-        config=Config(
-            provider_routing=ProviderRoutingConfig(
-                task_routes={"taxonomist": ["copilot-mini", "gemini-cheap"]},
-                profiles={
-                    "copilot-mini": AIConfig(provider="copilot-sdk", model="gpt-5-mini"),
-                    "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
-                },
-            ),
-        ),
-        ai_provider_registry={
-            "copilot-mini": {"json": _FakeProvider("copilot-mini", available=False)},
-            "gemini-cheap": {"json": _FakeProvider("gemini-cheap", available=True)},
-        },
-    )
-    task = TaskRecord(
-        id="taxonomist-task",
-        task_name="taxonomist",
-        data={},
-        workspace_id="workspace-a",
-        status="pending",
-        priority=100,
-        retries_count=0,
-        max_retries=3,
-        created_at=0.0,
-        updated_at=0.0,
-        available_at=0.0,
-        claimed_at=None,
-        started_at=None,
-        completed_at=None,
-        last_error=None,
-    )
-
-    selected = _provider_for_task(ctx, None, None, "taxonomist", task)
-
-    assert selected == {
-        "provider": "gemini-cheap",
-        "task_name": "taxonomist",
-        "task_id": "taxonomist-task",
-        "workspace_id": "workspace-a",
-    }
-
-
 def test_provider_for_task_uses_next_route_when_first_model_is_burst_limited() -> None:
     ctx = ApplicationContext(
         config=Config(
             provider_routing=ProviderRoutingConfig(
-                task_routes={"taxonomist": ["copilot-mini", "gemini-cheap"]},
+                task_routes={"sample-task": ["copilot-mini", "gemini-cheap"]},
                 profiles={
                     "copilot-mini": AIConfig(provider="copilot-sdk", model="gpt-5-mini"),
                     "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
@@ -193,8 +149,8 @@ def test_provider_for_task_uses_next_route_when_first_model_is_burst_limited() -
         },
     )
     task = TaskRecord(
-        id="taxonomist-task",
-        task_name="taxonomist",
+        id="sample-task-task",
+        task_name="sample-task",
         data={},
         workspace_id="workspace-a",
         status="pending",
@@ -210,12 +166,12 @@ def test_provider_for_task_uses_next_route_when_first_model_is_burst_limited() -
         last_error=None,
     )
 
-    selected = _provider_for_task(ctx, None, None, "taxonomist", task)
+    selected = _provider_for_task(ctx, None, None, "sample-task", task)
 
     assert selected == {
         "provider": "gemini-cheap",
-        "task_name": "taxonomist",
-        "task_id": "taxonomist-task",
+        "task_name": "sample-task",
+        "task_id": "sample-task-task",
         "workspace_id": "workspace-a",
     }
 
@@ -347,47 +303,6 @@ def test_provider_for_task_returns_none_when_all_routed_providers_are_over_budge
 
     assert selected is None
     assert any("exhausted all configured routes" in message for message in caplog.messages)
-
-
-def test_provider_for_taxonomist_prefers_default_non_agentic_routes() -> None:
-    ctx = ApplicationContext(
-        config=Config(
-            provider_routing=ProviderRoutingConfig(
-                profiles={
-                    "copilot-mini": AIConfig(provider="copilot-sdk", model="gpt-5-mini"),
-                },
-            ),
-        ),
-        ai_provider_registry={
-            "copilot-mini": {"json": _FakeProvider("copilot-mini", available=True)},
-        },
-    )
-    task = TaskRecord(
-        id="taxonomist-task",
-        task_name="taxonomist",
-        data={},
-        workspace_id="workspace-a",
-        status="pending",
-        priority=100,
-        retries_count=0,
-        max_retries=3,
-        created_at=0.0,
-        updated_at=0.0,
-        available_at=0.0,
-        claimed_at=None,
-        started_at=None,
-        completed_at=None,
-        last_error=None,
-    )
-
-    selected = _provider_for_task(ctx, None, None, "taxonomist", task)
-
-    assert selected == {
-        "provider": "copilot-mini",
-        "task_name": "taxonomist",
-        "task_id": "taxonomist-task",
-        "workspace_id": "workspace-a",
-    }
 
 
 def test_provider_for_task_records_first_class_route_events_when_routes_exhausted() -> None:
@@ -565,7 +480,7 @@ def test_provider_for_deterministic_task_never_selects_provider() -> None:
 def test_select_provider_for_inputs_matches_context_wrapper_for_route_selection() -> None:
     config = Config(
         provider_routing=ProviderRoutingConfig(
-            task_routes={"taxonomist": ["gemini-cheap"]},
+            task_routes={"sample-task": ["gemini-cheap"]},
             profiles={
                 "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
             },
@@ -575,8 +490,8 @@ def test_select_provider_for_inputs_matches_context_wrapper_for_route_selection(
         "gemini-cheap": {"json": _FakeProvider("gemini-cheap", available=True)},
     }
     task = TaskRecord(
-        id="taxonomist-task",
-        task_name="taxonomist",
+        id="sample-task-task",
+        task_name="sample-task",
         data={},
         workspace_id="workspace-a",
         status="pending",
@@ -596,15 +511,15 @@ def test_select_provider_for_inputs_matches_context_wrapper_for_route_selection(
         ProviderSelectionInputs(config=config, ai_provider_registry=registry),
         None,
         None,
-        "taxonomist",
+        "sample-task",
         task,
         agentic_task_names=set(),
     )
 
     assert selected == {
         "provider": "gemini-cheap",
-        "task_name": "taxonomist",
-        "task_id": "taxonomist-task",
+        "task_name": "sample-task",
+        "task_id": "sample-task-task",
         "workspace_id": "workspace-a",
     }
 
@@ -612,7 +527,7 @@ def test_select_provider_for_inputs_matches_context_wrapper_for_route_selection(
 def test_select_provider_for_request_matches_task_wrapper_for_route_selection() -> None:
     config = Config(
         provider_routing=ProviderRoutingConfig(
-            task_routes={"taxonomist": ["gemini-cheap"]},
+            task_routes={"sample-task": ["gemini-cheap"]},
             profiles={
                 "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
             },
@@ -622,8 +537,8 @@ def test_select_provider_for_request_matches_task_wrapper_for_route_selection() 
         "gemini-cheap": {"json": _FakeProvider("gemini-cheap", available=True)},
     }
     task = TaskRecord(
-        id="taxonomist-task",
-        task_name="taxonomist",
+        id="sample-task-task",
+        task_name="sample-task",
         data={},
         workspace_id="workspace-a",
         status="pending",
@@ -644,7 +559,7 @@ def test_select_provider_for_request_matches_task_wrapper_for_route_selection() 
         inputs,
         None,
         None,
-        "taxonomist",
+        "sample-task",
         task,
         agentic_task_names=set(),
     )
@@ -652,7 +567,7 @@ def test_select_provider_for_request_matches_task_wrapper_for_route_selection() 
         inputs,
         None,
         None,
-        ProviderSelectionRequest(task_name="taxonomist", task_id="taxonomist-task", workspace_id="workspace-a"),
+        ProviderSelectionRequest(task_name="sample-task", task_id="sample-task-task", workspace_id="workspace-a"),
         agentic_task_names=set(),
     )
 
@@ -696,7 +611,7 @@ def test_build_task_route_audit_selects_provider_without_fabricated_task_record(
         provider_routing=ProviderRoutingConfig(
             task_routes={
                 "deduplicator": ["gemini-cheap"],
-                "taxonomist": ["gemini-cheap"],
+                "ingest-system1": ["gemini-cheap"],
             },
             profiles={
                 "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
@@ -723,21 +638,21 @@ def test_build_task_route_audit_selects_provider_without_fabricated_task_record(
     )
 
     deduplicator_audit = next(item for item in audits if item.task_name == "deduplicator")
-    taxonomist_audit = next(item for item in audits if item.task_name == "taxonomist")
+    ingest_audit = next(item for item in audits if item.task_name == "ingest-system1")
 
     assert deduplicator_audit.resolved_provider_key is None
     assert deduplicator_audit.resolved_model_name is None
     assert deduplicator_audit.resolved_provider_type is None
     assert deduplicator_audit.resolved_supports_agentic is None
-    assert taxonomist_audit.resolved_provider_key == "gemini-cheap"
-    assert taxonomist_audit.resolved_model_name == "gemini-3-flash-preview"
-    assert taxonomist_audit.resolved_provider_type == "_AuditProvider"
-    assert taxonomist_audit.resolved_supports_agentic is True
+    assert ingest_audit.resolved_provider_key == "gemini-cheap"
+    assert ingest_audit.resolved_model_name == "gemini-3-flash-preview"
+    assert ingest_audit.resolved_provider_type == "_AuditProvider"
+    assert ingest_audit.resolved_supports_agentic is True
     assert {
         (call["task_name"], call["task_id"], call["workspace_id"])
         for call in provider.bound_calls
     } == {
-        ("taxonomist", "audit:taxonomist", "workspace-a"),
+        ("ingest-system1", "audit:ingest-system1", "workspace-a"),
     }
 
 
@@ -906,7 +821,7 @@ def test_select_provider_for_request_records_real_route_skip_but_route_audit_doe
         inputs,
         None,
         None,
-        ProviderSelectionRequest(task_name="sample-task", task_id="audit:sample-task", workspace_id="workspace-a"),
+        ProviderSelectionRequest(task_name="sample-task", task_id="audit:ingest-system1", workspace_id="workspace-a"),
         agentic_task_names=set(),
         record_admission_skips=False,
     )

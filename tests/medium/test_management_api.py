@@ -93,7 +93,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
             "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 seed_runtime.workspace_id,
-                "sample-task",
+                "memory-curator",
                 "gemini-cli",
                 "Gemini CLI",
                 "gemini-3-flash-preview",
@@ -152,8 +152,8 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
             available_at=0.0,
         )
         premium_yield_task = seed_runtime.task_queue.enqueue(
-            "taxonomist",
-            task_id="taxonomist-premium-yield-1",
+            "memory-curator",
+            task_id="sample-task-premium-yield-1",
             workspace_id=seed_runtime.workspace_id,
             available_at=0.0,
         )
@@ -301,7 +301,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
                 "req-api-1",
                 1,
                 seed_runtime.workspace_id,
-                "sample-task",
+                "memory-curator",
                 run_agent["task"]["id"],
                 "gemini-cli",
                 "Gemini CLI",
@@ -318,7 +318,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
             ),
         )
         app.state.routes.ctx.db_manager.get_connection().commit()
-        conversations = await _request_json(metadata, "/api/ai-conversations", {"task_name": "sample-task"})
+        conversations = await _request_json(metadata, "/api/ai-conversations", {"task_name": "memory-curator"})
         dashboard = app.state.routes.service.load_dashboard_html()
 
         assert health["status"] == "ready"
@@ -343,7 +343,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert any(item["task_name"] in {"project-manager", "summarize-memory"} for item in overview["queue_diagnostics"])
         assert "agent_runs" in overview
         assert overview["provider_usage"][0]["provider_key"] == "gemini-cli"
-        assert overview["provider_usage"][0]["task_name"] == "sample-task"
+        assert overview["provider_usage"][0]["task_name"] == "memory-curator"
         assert overview["provider_usage"][0]["calls_last_day"] == 1
         assert overview["provider_usage"][0]["skips_last_day"] == 0
         assert overview["provider_usage"][0]["top_failure_reason_last_day"] is None
@@ -454,17 +454,17 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert repair_search["rebuilt"] is True
         fact_checker = next(agent for agent in overview["agent_runs"] if agent["task_name"] == "fact-checker")
         deduplicator = next(agent for agent in overview["agent_runs"] if agent["task_name"] == "deduplicator")
-        taxonomist = next(agent for agent in overview["agent_runs"] if agent["task_name"] == "taxonomist")
+        sample_run = next(agent for agent in overview["agent_runs"] if agent["task_name"] == "memory-curator")
         assert fact_checker["failed_runs"] == 1
         assert deduplicator["last_result_metadata"]["strategy_used"] == "semantic"
         assert deduplicator["last_result_metadata"]["candidate_count"] == 6
         assert deduplicator["last_result_metadata"]["campaign_key"] is None
-        assert taxonomist["last_result_metadata"]["campaign_key"] == "lightweight_review"
-        assert taxonomist["last_result_metadata"]["provider_call_count"] == 1
-        assert taxonomist["last_result_metadata"]["compatible_batch_calls"] == 1
-        assert taxonomist["last_result_metadata"]["work_items_per_provider_call"] == 3.0
-        assert taxonomist["last_result_metadata"]["mutations_per_provider_call"] == 4.0
-        assert taxonomist["last_result_metadata"]["tool_calls_per_provider_call"] == 6.0
+        assert sample_run["last_result_metadata"]["campaign_key"] == "lightweight_review"
+        assert sample_run["last_result_metadata"]["provider_call_count"] == 1
+        assert sample_run["last_result_metadata"]["compatible_batch_calls"] == 1
+        assert sample_run["last_result_metadata"]["work_items_per_provider_call"] == 3.0
+        assert sample_run["last_result_metadata"]["mutations_per_provider_call"] == 4.0
+        assert sample_run["last_result_metadata"]["tool_calls_per_provider_call"] == 6.0
         assert overview["recent_agent_runs"]
         assert any(run["result_metadata"]["strategy_used"] == "semantic" for run in overview["recent_agent_runs"])
         assert any(run["result_metadata"]["campaign_key"] == "lightweight_review" for run in overview["recent_agent_runs"])

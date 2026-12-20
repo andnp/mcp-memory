@@ -303,34 +303,6 @@ def test_invalid_requested_strategy_falls_back_to_bounded_exploration() -> None:
     assert batch.strategy_selection_mode == "bounded_exploration"
 
 
-def test_taxonomist_explicit_requested_strategy_still_wins_when_valid() -> None:
-    candidates = [
-        _FakeRecord(
-            id="never-1",
-            title="Needs tags one",
-            content="alpha",
-            last_accessed_at="2026-03-31T00:00:00+00:00",
-        ),
-        _FakeRecord(
-            id="never-2",
-            title="Needs tags two",
-            content="beta",
-            last_accessed_at="2026-03-31T00:00:00+00:00",
-        ),
-    ]
-
-    batch = RouletteProvider(task_name="taxonomist", task_id="task-requested", candidates=candidates).get_batch(
-        strategy=BOUNDED_NOISE_STRATEGY,
-        allowed_strategies=(COLD_STORAGE_STRATEGY, NEVER_SURFACED_STRATEGY, BOUNDED_NOISE_STRATEGY),
-        limit=1,
-    )
-
-    assert batch.requested_strategy == BOUNDED_NOISE_STRATEGY
-    assert batch.strategy_used == BOUNDED_NOISE_STRATEGY
-    assert batch.strategy_fallback_reason is None
-    assert batch.strategy_selection_mode == "requested_strategy"
-
-
 def test_deduplicator_explicit_requested_strategy_still_wins_when_valid() -> None:
     candidates = [
         _FakeRecord(id="hot", title="Hot", content="hot", updated_at="1970-01-12T13:45:00+00:00"),

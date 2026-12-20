@@ -24,7 +24,6 @@ from mcp_memory.core.task_handlers.constants import (
     SYSTEM1_INGEST_TASK_NAME,
     SYSTEM1_INGEST_THRESHOLD,
     TASK_PRIORITIES,
-    TAXONOMIST_TASK_NAME,
     TRIGGERABLE_BACKGROUND_TASK_NAMES,
     task_priority,
 )
@@ -36,7 +35,6 @@ from mcp_memory.core.task_handlers.maintenance import (
     handle_memory_curator_task,
     handle_project_manager_task,
     handle_sweeper_task,
-    handle_taxonomist_task,
 )
 from mcp_memory.core.task_handlers.summarize import handle_summarize_memory_task
 
@@ -66,7 +64,6 @@ __all__ = [
     "SYSTEM1_INGEST_TASK_NAME",
     "SYSTEM1_INGEST_THRESHOLD",
     "TASK_PRIORITIES",
-    "TAXONOMIST_TASK_NAME",
     "TRIGGERABLE_BACKGROUND_TASK_NAMES",
     "handle_deduplicator_task",
     "handle_embedding_repair_task",
@@ -76,6 +73,5 @@ __all__ = [
     "handle_project_manager_task",
     "handle_summarize_memory_task",
     "handle_sweeper_task",
-    "handle_taxonomist_task",
     "task_priority",
 ]

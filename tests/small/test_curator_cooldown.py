@@ -296,7 +296,7 @@ def test_recent_human_and_cross_family_edits_stabilize_candidates(db_manager) ->
             SimpleNamespace(
                 created_at=now - timedelta(minutes=10),
                 actor_kind=MutationActorKind.MAINTENANCE,
-                family="taxonomist",
+                family="sample-task",
             ),
         ]
     )

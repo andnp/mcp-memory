@@ -829,12 +829,12 @@ def test_selection_strategy_utility_priors_include_deduplicator_strategies_with_
     assert 0.0 < priors["semantic"] <= 1.0
 
 
-def test_selection_strategy_utility_priors_include_taxonomist_strategies_with_enough_runs() -> None:
+def test_selection_strategy_utility_priors_track_never_surfaced_runs() -> None:
     priors = build_selection_strategy_utility_priors(
         [
             AgentRunHistoryPayload(
                 task_id="task-1",
-                task_name="taxonomist",
+                task_name="memory-curator",
                 status="completed",
                 started_at=1.0,
                 completed_at=2.0,
@@ -848,7 +848,7 @@ def test_selection_strategy_utility_priors_include_taxonomist_strategies_with_en
             ),
             AgentRunHistoryPayload(
                 task_id="task-2",
-                task_name="taxonomist",
+                task_name="memory-curator",
                 status="completed",
                 started_at=3.0,
                 completed_at=4.0,
@@ -862,7 +862,7 @@ def test_selection_strategy_utility_priors_include_taxonomist_strategies_with_en
             ),
             AgentRunHistoryPayload(
                 task_id="task-3",
-                task_name="taxonomist",
+                task_name="memory-curator",
                 status="completed",
                 started_at=5.0,
                 completed_at=6.0,
@@ -876,7 +876,7 @@ def test_selection_strategy_utility_priors_include_taxonomist_strategies_with_en
             ),
             AgentRunHistoryPayload(
                 task_id="task-4",
-                task_name="taxonomist",
+                task_name="memory-curator",
                 status="completed",
                 started_at=7.0,
                 completed_at=8.0,
@@ -889,7 +889,7 @@ def test_selection_strategy_utility_priors_include_taxonomist_strategies_with_en
                 ),
             ),
         ],
-        task_name="taxonomist",
+        task_name="memory-curator",
         allowed_strategies=("never-surfaced", "cold-storage", "bounded-noise"),
     )
 

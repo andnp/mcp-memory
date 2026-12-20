@@ -7,7 +7,7 @@ from mcp_memory.core.provider_policy import (
 )
 from mcp_memory.core.task_handlers import SUMMARIZE_MEMORY_TASK_NAME, TRIGGERABLE_BACKGROUND_TASK_NAMES
 from mcp_memory.core.task_handlers.constants import DEDUPLICATOR_TASK_NAME
-from mcp_memory.core.task_policy import DEFAULT_AGENTIC_TASK_NAMES, DEFAULT_LOW_PRIORITY_TASK_NAMES, task_class_for_task
+from mcp_memory.core.task_policy import DEFAULT_AGENTIC_TASK_NAMES, task_class_for_task
 from mcp_memory.management.models import TaskRouteAuditPayload
 
 _RUNTIME_PROVIDERLESS_TASK_NAMES = frozenset(
@@ -80,7 +80,7 @@ def build_task_route_audit(
                 task_name=task_name,
                 task_class=task_class,
                 execution_kind=execution_kind,
-                low_priority=task_name in set((config.provider_routing.low_priority_task_names if config is not None else []) or DEFAULT_LOW_PRIORITY_TASK_NAMES),
+                low_priority=task_name in set(config.provider_routing.low_priority_task_names if config is not None else []),
                 configured_primary_route=configured_routes[0] if configured_routes else None,
                 configured_fallback_routes=configured_routes[1:] if len(configured_routes) > 1 else [],
                 resolved_provider_key=selected_provider_key,

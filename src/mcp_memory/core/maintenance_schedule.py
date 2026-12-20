@@ -15,11 +15,10 @@ class MaintenanceFamilyRegistryEntry:
 PROJECT_MANAGER_TASK_NAME = "project-manager"
 FACT_CHECKER_TASK_NAME = "fact-checker"
 DEDUPLICATOR_TASK_NAME = "deduplicator"
-TAXONOMIST_TASK_NAME = "taxonomist"
 SWEEPER_TASK_NAME = "sweeper"
 CURATOR_TASK_NAME = "memory-curator"
 
-# Trio-only canonical family registry for the post-wrapper maintenance families.
+# Canonical family registry for the post-wrapper maintenance families.
 MAINTENANCE_FAMILY_REGISTRY = {
     DEDUPLICATOR_TASK_NAME: MaintenanceFamilyRegistryEntry(
         canonical_task_name=DEDUPLICATOR_TASK_NAME,
@@ -28,20 +27,12 @@ MAINTENANCE_FAMILY_REGISTRY = {
         default_task_class="deterministic",
         default_priority=70,
     ),
-    TAXONOMIST_TASK_NAME: MaintenanceFamilyRegistryEntry(
-        canonical_task_name=TAXONOMIST_TASK_NAME,
-        recurring_interval_seconds=7200.0,
-        autonomous_recurring=True,
-        default_task_class="cheap_json",
-        default_priority=60,
-    ),
 }
 
 MAINTENANCE_TASK_NAMES = (
     PROJECT_MANAGER_TASK_NAME,
     FACT_CHECKER_TASK_NAME,
     DEDUPLICATOR_TASK_NAME,
-    TAXONOMIST_TASK_NAME,
     SWEEPER_TASK_NAME,
     CURATOR_TASK_NAME,
 )
@@ -61,7 +52,6 @@ RECURRING_TASK_INTERVAL_SECONDS = {
     PROJECT_MANAGER_TASK_NAME: 1800.0,
     FACT_CHECKER_TASK_NAME: 1800.0,
     DEDUPLICATOR_TASK_NAME: MAINTENANCE_FAMILY_REGISTRY[DEDUPLICATOR_TASK_NAME].recurring_interval_seconds,
-    TAXONOMIST_TASK_NAME: MAINTENANCE_FAMILY_REGISTRY[TAXONOMIST_TASK_NAME].recurring_interval_seconds,
     SWEEPER_TASK_NAME: 21600.0,
     CURATOR_TASK_NAME: 1800.0,
 }

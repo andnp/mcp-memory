@@ -1876,7 +1876,6 @@ def test_management_service_lists_prioritized_quality_cleanup_candidates(db_mana
         "project-manager",
         "fact-checker",
         "deduplicator",
-        "taxonomist",
     ],
 )
 def test_management_service_redirects_manual_cleanup_aliases_to_memory_curator(db_manager, task_name: str) -> None:
@@ -1980,7 +1979,6 @@ def test_management_service_groups_manual_cleanup_aliases_in_run_all(db_manager)
         "project-manager",
         "fact-checker",
         "deduplicator",
-        "taxonomist",
     ]
 
 

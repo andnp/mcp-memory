@@ -60,7 +60,6 @@ def test_curation_application_imports_use_ports():
             ROOT / "task_handlers" / "campaigns.py",
             ROOT / "task_handlers" / "deduplicator_handlers.py",
             ROOT / "task_handlers" / "maintenance_work_items.py",
-            ROOT / "task_handlers" / "taxonomist_support.py",
         ]
         + list((ROOT / "ports").glob("*.py"))
     )

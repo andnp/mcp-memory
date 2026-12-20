@@ -32,7 +32,6 @@ from mcp_memory.core.task_handlers import (
     SUMMARIZE_MEMORY_TASK_NAME,
     SWEEPER_TASK_NAME,
     SYSTEM1_INGEST_TASK_NAME,
-    TAXONOMIST_TASK_NAME,
     handle_deduplicator_task,
     handle_embedding_repair_task,
     handle_fact_checker_task,
@@ -41,7 +40,6 @@ from mcp_memory.core.task_handlers import (
     handle_project_manager_task,
     handle_summarize_memory_task,
     handle_sweeper_task,
-    handle_taxonomist_task,
     task_priority,
 )
 from mcp_memory.core.task_policy import DEFAULT_AGENTIC_TASK_NAMES
@@ -76,7 +74,6 @@ def build_runtime_task_worker(
         SUMMARIZE_MEMORY_TASK_NAME,
         EMBEDDING_REPAIR_TASK_NAME,
         DEDUPLICATOR_TASK_NAME,
-        TAXONOMIST_TASK_NAME,
         CURATOR_TASK_NAME,
         PROJECT_MANAGER_TASK_NAME,
         FACT_CHECKER_TASK_NAME,
@@ -141,7 +138,6 @@ def build_default_task_handlers(
         SUMMARIZE_MEMORY_TASK_NAME: lambda ctx, task: handle_summarize_memory_task(ctx, task, scoped(ctx, SUMMARIZE_MEMORY_TASK_NAME, task)),
         EMBEDDING_REPAIR_TASK_NAME: handle_embedding_repair_task,
         DEDUPLICATOR_TASK_NAME: lambda ctx, task: handle_deduplicator_task(ctx, task, None),
-        TAXONOMIST_TASK_NAME: lambda ctx, task: handle_taxonomist_task(ctx, task, scoped(ctx, TAXONOMIST_TASK_NAME, task)),
         CURATOR_TASK_NAME: lambda ctx, task: handle_memory_curator_task(ctx, task, scoped(ctx, CURATOR_TASK_NAME, task)),
         PROJECT_MANAGER_TASK_NAME: handle_project_manager_task,
         FACT_CHECKER_TASK_NAME: handle_fact_checker_task,

@@ -12,7 +12,6 @@ from mcp_memory.core.maintenance_schedule import (
     FACT_CHECKER_TASK_NAME,
     PROJECT_MANAGER_TASK_NAME,
     RECURRING_TASK_INTERVAL_SECONDS,
-    TAXONOMIST_TASK_NAME,
 )
 from mcp_memory.core.ports.tasks import (
     TaskCancellationPort,
@@ -32,7 +31,6 @@ LEGACY_CLEANUP_TASK_NAMES = (
     PROJECT_MANAGER_TASK_NAME,
     FACT_CHECKER_TASK_NAME,
     DEDUPLICATOR_TASK_NAME,
-    TAXONOMIST_TASK_NAME,
 )
 LEGACY_CLEANUP_MIGRATION_TRIGGER = "legacy_cleanup_migration"
 LEGACY_CLEANUP_MIGRATION_REASON = "legacy_cleanup_task_migrated_to_memory_curator"

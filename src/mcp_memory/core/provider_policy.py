@@ -11,7 +11,6 @@ from mcp_memory.config import Config
 from mcp_memory.core.ports.providers import ProviderPolicyEventPort
 from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.core.provider_admission import ProviderAdmissionDecision
-from mcp_memory.core.task_handlers.constants import TAXONOMIST_TASK_NAME
 from mcp_memory.core.task_policy import is_deterministic_task
 
 logger = logging.getLogger(__name__)
@@ -96,7 +95,6 @@ def select_provider_for_request(
 
     candidate_route_keys = _candidate_route_keys_for_task(
         routing=routing,
-        registry=registry,
         task_name=task_name,
         prefer_agentic=prefer_agentic,
     )
@@ -337,7 +335,6 @@ def _has_later_route(
 def _candidate_route_keys_for_task(
     *,
     routing,
-    registry: Mapping[str, Mapping[str, object]],
     task_name: str,
     prefer_agentic: bool,
 ) -> list[str]:
@@ -349,8 +346,6 @@ def _candidate_route_keys_for_task(
         return routing.default_agentic_route
     if not prefer_agentic and routing.default_json_route:
         return routing.default_json_route
-    if not prefer_agentic and task_name == TAXONOMIST_TASK_NAME:
-        return [route_key for route_key in ["copilot-mini"] if route_key in registry]
     return []
 
 

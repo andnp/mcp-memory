@@ -1204,7 +1204,7 @@ async def test_instrumented_provider_records_auth_required_reason_for_browser_au
         provider_key="copilot-mini",
         provider_name="Copilot SDK Agentic",
         model_name="gpt-5-mini",
-    ).with_usage_context(task_name="taxonomist", task_id="task-auth", workspace_id="workspace-a")
+    ).with_usage_context(task_name="sample-task", task_id="task-auth", workspace_id="workspace-a")
 
     with pytest.raises(ProviderAuthenticationRequired):
         await provider.ask("taxonomy pass")
@@ -1212,7 +1212,7 @@ async def test_instrumented_provider_records_auth_required_reason_for_browser_au
     usage_row = db_manager.get_connection().execute(
         "SELECT status, reason_category, reason_code, error_text FROM provider_usage ORDER BY id DESC LIMIT 1"
     ).fetchone()
-    conversation = repository.list_conversations(task_name="taxonomist", limit=1)[0]
+    conversation = repository.list_conversations(task_name="sample-task", limit=1)[0]
 
     assert usage_row is not None
     assert usage_row["status"] == "auth_required"
