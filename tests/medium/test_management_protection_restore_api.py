@@ -19,7 +19,7 @@ from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
 from mcp_memory.relational.repository import RelationalMemoryRepository
 from tests.support.curation_executor import CurationExecutor
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 def _service(db_manager, repository, history, curation) -> ManagementService:
