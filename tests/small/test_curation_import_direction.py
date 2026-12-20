@@ -24,12 +24,6 @@ COMPATIBILITY_ROOTS = {
     ROOT / "ports" / "work_items.py",
 }
 
-# The verifier needs these persistence-owned read-only types until their
-# provider-neutral read port is extracted.
-DEFERRED_IMPORTS = {
-    ("curation_verifier.py", "mcp_memory.relational.repository", "MemoryLink"),
-    ("curation_verifier.py", "mcp_memory.relational.repository", "MemoryReadContext"),
-}
 ALLOWED_COMPATIBILITY_IMPORTS = {
     ("maintenance.py", "mcp_memory.relational.search", "MaintenanceReadRepositoryLike"),
 }
@@ -101,12 +95,8 @@ def _find_violations(path: Path, tree: ast.AST) -> list[str]:
                     violations.append(f"{path.relative_to(ROOT)}: {alias.name}")
         elif isinstance(node, ast.ImportFrom) and node.module and _is_forbidden(node.module):
             for alias in node.names:
-                allowed = (
-                    (path.name, node.module, alias.name) in DEFERRED_IMPORTS
-                    or (
-                        path in COMPATIBILITY_ROOTS
-                        and (path.name, node.module, alias.name) in ALLOWED_COMPATIBILITY_IMPORTS
-                    )
+                allowed = path in COMPATIBILITY_ROOTS and (
+                    (path.name, node.module, alias.name) in ALLOWED_COMPATIBILITY_IMPORTS
                 )
                 if not allowed:
                     violations.append(f"{path.relative_to(ROOT)}: {node.module}.{alias.name}")

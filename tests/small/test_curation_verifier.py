@@ -22,10 +22,11 @@ from mcp_memory.core.curation_models import (
     SplitMemoryAction,
 )
 from mcp_memory.core.curation_verifier import CurationVerifier, _state_token
+from mcp_memory.core.ports.memory import MemoryReadContext
 from mcp_memory.curation_action_store import SQLiteCurationActionStore
 from mcp_memory.curation_records import CurationReceiptState, CurationRun, CurationRunState
 from mcp_memory.curation_store import SQLiteCurationStore
-from mcp_memory.relational.repository import MemoryReadContext, RelationalMemoryRepository
+from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.utils.db import DatabaseManager
 from tests.support.curation_executor import CurationExecutor
 
