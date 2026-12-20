@@ -600,8 +600,7 @@ class PostgresVectorStore:
                 "SELECT source_id, 1 - (embedding_vector <=> CAST(%s AS vector)) AS score "
                 "FROM embeddings WHERE source_kind = %s AND model_name = %s "
                 "AND embedding_vector IS NOT NULL "
-                "AND jsonb_typeof(embedding_json) = 'array' "
-                "AND jsonb_array_length(embedding_json) = %s"
+                "AND vector_dims(embedding_vector) = %s"
             )
             params: list[object] = [query_vector, source_kind, model_name, query_dimension]
             if workspace_id is not None:

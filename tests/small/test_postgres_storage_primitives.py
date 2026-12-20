@@ -577,7 +577,7 @@ class FakePrimitiveCursor:
             limit = _as_int(arguments[next_argument_index])
             self._result = [(row["source_id"], row["embedding_json"]) for row in rows[:limit]]
             return
-        if normalized.startswith("SELECT source_id, 1 - (embedding_vector <=> CAST(%s AS vector)) AS score FROM embeddings WHERE source_kind = %s AND model_name = %s AND embedding_vector IS NOT NULL AND jsonb_typeof(embedding_json) = 'array' AND jsonb_array_length(embedding_json) = %s"):
+        if normalized.startswith("SELECT source_id, 1 - (embedding_vector <=> CAST(%s AS vector)) AS score FROM embeddings WHERE source_kind = %s AND model_name = %s AND embedding_vector IS NOT NULL AND vector_dims(embedding_vector) = %s"):
             query_embedding = [float(value) for value in json.loads(str(arguments[0]))]
             rows = [
                 row for row in self._state.embeddings
