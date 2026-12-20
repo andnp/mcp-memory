@@ -337,6 +337,10 @@ class RuntimeLogSummary:
     by_source: dict[str, int] = field(default_factory=dict)
 
 
+EMBEDDING_INTEGRITY_EVENT_KIND_SCAN_SUMMARY = "integrity_scan_summary"
+EMBEDDING_INTEGRITY_EVENT_KIND_BLOCKED_FALLBACK_WRITE = "blocked_fallback_write"
+
+
 @dataclass(frozen=True)
 class EmbeddingIntegrityEventRecord:
     id: int

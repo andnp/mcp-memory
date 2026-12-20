@@ -4,15 +4,14 @@ import time
 from typing import cast
 
 from mcp_memory.operational_store_rows import (
+    EMBEDDING_INTEGRITY_EVENT_KIND_BLOCKED_FALLBACK_WRITE,
+    EMBEDDING_INTEGRITY_EVENT_KIND_SCAN_SUMMARY,
     EmbeddingIntegrityEventRecord,
     EmbeddingIntegrityEventSummary,
     decode_json_object,
     encode_json_object,
 )
 from mcp_memory.utils.db import DatabaseManager
-
-EMBEDDING_INTEGRITY_EVENT_KIND_SCAN_SUMMARY = "integrity_scan_summary"
-EMBEDDING_INTEGRITY_EVENT_KIND_BLOCKED_FALLBACK_WRITE = "blocked_fallback_write"
 
 _USE_REPOSITORY_WORKSPACE = object()
 

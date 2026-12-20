@@ -8,11 +8,11 @@ from typing import Any
 
 from searchkernel.utils.similarity import cosine_similarity_lists
 
-from mcp_memory.embedding_integrity_event_store import (
+from mcp_memory.embeddings import EmbeddingRecord, is_fallback_embedding_model
+from mcp_memory.operational_store_rows import (
     EMBEDDING_INTEGRITY_EVENT_KIND_BLOCKED_FALLBACK_WRITE,
     EMBEDDING_INTEGRITY_EVENT_KIND_SCAN_SUMMARY,
 )
-from mcp_memory.embeddings import EmbeddingRecord, is_fallback_embedding_model
 from mcp_memory.storage.session import DbConnectionLike, SessionManager
 
 logger = logging.getLogger(__name__)

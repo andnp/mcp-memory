@@ -6,10 +6,10 @@ from typing import cast
 
 import pytest
 
-from mcp_memory.embedding_integrity_event_store import (
+from mcp_memory.embedding_integrity_event_store import EmbeddingIntegrityEventRepository
+from mcp_memory.operational_store_rows import (
     EMBEDDING_INTEGRITY_EVENT_KIND_BLOCKED_FALLBACK_WRITE,
     EMBEDDING_INTEGRITY_EVENT_KIND_SCAN_SUMMARY,
-    EmbeddingIntegrityEventRepository,
 )
 from mcp_memory.storage.postgres_embedding_integrity_event_store import (
     PostgresEmbeddingIntegrityEventRepository,

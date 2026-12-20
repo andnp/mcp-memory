@@ -3,11 +3,9 @@ from __future__ import annotations
 import time
 from typing import cast
 
-from mcp_memory.embedding_integrity_event_store import (
+from mcp_memory.operational_store_rows import (
     EMBEDDING_INTEGRITY_EVENT_KIND_BLOCKED_FALLBACK_WRITE,
     EMBEDDING_INTEGRITY_EVENT_KIND_SCAN_SUMMARY,
-)
-from mcp_memory.operational_store_rows import (
     EmbeddingIntegrityEventRecord,
     EmbeddingIntegrityEventSummary,
     encode_json_object,
