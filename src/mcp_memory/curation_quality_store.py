@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Any
 from uuid import UUID
 
 from mcp_memory.core.curation_quality import (
@@ -14,7 +13,6 @@ from mcp_memory.core.curation_quality import (
     CurationQualityRepository,
 )
 from mcp_memory.storage.session import DbConnectionLike, SessionManager
-from mcp_memory.utils.db import DatabaseManager
 
 _POSTGRES_QUALITY_EVIDENCE_SELECT = """
     SELECT run_id, action_id, operation, affected_memory_ids_json,
@@ -27,206 +25,6 @@ _POSTGRES_QUALITY_EVIDENCE_SELECT = """
            engagement_utility_delta, engagement_evidence_json, evidence_id
     FROM curation_quality_evidence
 """
-
-
-class SQLiteCurationQualityStore(CurationQualityRepository, CurationQualityQueryPort):
-    def __init__(self, db_manager: DatabaseManager) -> None:
-        self._db = db_manager
-
-    def put_quality_evidence(self, evidence: CurationQualityEvidence) -> CurationQualityEvidence:
-        connection = self._db.get_connection()
-        with connection:
-            connection.execute(
-                """
-                INSERT INTO curation_quality_evidence (
-                    run_id, action_id, operation, affected_memory_ids_json,
-                    policy_version, query_id, status, before_ranked_ids_json,
-                    after_ranked_ids_json, retrieval_regression_count,
-                    zero_result_change, payload_size_change, useful_work, created_at,
-                    retrieval_utility_delta, acceptance_met, neutral_reason
-                    , content_quality_score_before, content_quality_score_after,
-                    content_quality_delta, content_quality_improved,
-                    engagement_utility_delta, engagement_evidence_json, evidence_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(run_id, action_id) DO UPDATE SET
-                    operation = excluded.operation,
-                    affected_memory_ids_json = excluded.affected_memory_ids_json,
-                    policy_version = excluded.policy_version,
-                    query_id = excluded.query_id,
-                    status = excluded.status,
-                    before_ranked_ids_json = excluded.before_ranked_ids_json,
-                    after_ranked_ids_json = excluded.after_ranked_ids_json,
-                    retrieval_regression_count = excluded.retrieval_regression_count,
-                    zero_result_change = excluded.zero_result_change,
-                    payload_size_change = excluded.payload_size_change,
-                    useful_work = excluded.useful_work,
-                    created_at = excluded.created_at,
-                    retrieval_utility_delta = excluded.retrieval_utility_delta,
-                    acceptance_met = excluded.acceptance_met,
-                    neutral_reason = excluded.neutral_reason,
-                    content_quality_score_before = excluded.content_quality_score_before,
-                    content_quality_score_after = excluded.content_quality_score_after,
-                    content_quality_delta = excluded.content_quality_delta,
-                    content_quality_improved = excluded.content_quality_improved,
-                    engagement_utility_delta = excluded.engagement_utility_delta,
-                    engagement_evidence_json = excluded.engagement_evidence_json,
-                    evidence_id = excluded.evidence_id
-                """,
-                _values(evidence),
-            )
-        return evidence
-
-    def list_quality_evidence(
-        self,
-        *,
-        run_id: UUID | None = None,
-        limit: int = 100,
-    ) -> Sequence[CurationQualityEvidence]:
-        bounded = max(1, min(limit, 1000))
-        connection = self._db.get_connection()
-        if run_id is None:
-            rows = connection.execute(
-                "SELECT * FROM curation_quality_evidence ORDER BY created_at DESC, action_id DESC LIMIT ?",
-                (bounded,),
-            ).fetchall()
-        else:
-            rows = connection.execute(
-                "SELECT * FROM curation_quality_evidence WHERE run_id = ? ORDER BY created_at DESC, action_id DESC LIMIT ?",
-                (str(run_id), bounded),
-            ).fetchall()
-        return [_from_row(row) for row in rows]
-
-    def search_events_for_memory_ids(
-        self,
-        memory_ids: Sequence[str],
-        *,
-        before_epoch: float,
-    ) -> Sequence[tuple[object, ...]]:
-        placeholders = ", ".join("?" for _ in memory_ids)
-        return self._read_rows(
-            f"""
-            SELECT invocation_id, memory_id, created_at
-            FROM memory_tool_events
-            WHERE event_kind = 'search'
-              AND caller_kind IN ('external', 'operator', 'user')
-              AND memory_id IN ({placeholders})
-              AND created_at < ?
-            ORDER BY created_at DESC, id DESC
-            LIMIT 500
-            """,
-            (*memory_ids, before_epoch),
-        )
-
-    def search_events_for_invocations(
-        self,
-        invocation_ids: Sequence[str],
-        *,
-        before_epoch: float,
-    ) -> Sequence[tuple[object, ...]]:
-        placeholders = ", ".join("?" for _ in invocation_ids)
-        return self._read_rows(
-            f"""
-            SELECT invocation_id, memory_id, created_at
-            FROM memory_tool_events
-            WHERE event_kind = 'search'
-              AND caller_kind IN ('external', 'operator', 'user')
-              AND invocation_id IN ({placeholders})
-              AND created_at < ?
-            ORDER BY created_at ASC, id ASC
-            LIMIT 1000
-            """,
-            (*invocation_ids, before_epoch),
-        )
-
-    def read_events_for_memory_ids(
-        self,
-        memory_ids: Sequence[str],
-        *,
-        after_epoch: float,
-        before_epoch: float,
-    ) -> Sequence[tuple[object, ...]]:
-        placeholders = ", ".join("?" for _ in memory_ids)
-        return self._read_rows(
-            f"""
-            SELECT memory_id, created_at
-            FROM memory_tool_events
-            WHERE event_kind = 'read'
-              AND caller_kind IN ('external', 'operator', 'user')
-              AND memory_id IN ({placeholders})
-              AND created_at >= ?
-              AND created_at <= ?
-            ORDER BY created_at ASC, id ASC
-            LIMIT 1000
-            """,
-            (*memory_ids, after_epoch, before_epoch),
-        )
-
-    def revision_snapshots(self, event_id: str) -> Sequence[tuple[object, ...]]:
-        return self._read_rows(
-            """
-            SELECT before_snapshot, after_snapshot
-            FROM memory_record_revisions
-            WHERE event_id = ?
-            """,
-            (event_id,),
-        )
-
-    def revision_states(self, event_id: str) -> Sequence[tuple[object, ...]]:
-        return self._read_rows(
-            """
-            SELECT memory_id, after_exists, after_snapshot
-            FROM memory_record_revisions
-            WHERE event_id = ?
-            """,
-            (event_id,),
-        )
-
-    def historical_search_events(self, memory_ids: Sequence[str]) -> Sequence[tuple[object, ...]]:
-        placeholders = ", ".join("?" for _ in memory_ids)
-        return self._read_rows(
-            f"""
-            SELECT invocation_id, query_text, memory_id, result_rank, result_count, created_at
-            FROM memory_tool_events
-            WHERE event_kind = 'search'
-              AND caller_kind IN ('external', 'operator', 'user')
-              AND memory_id IN ({placeholders})
-            ORDER BY created_at DESC, id DESC
-            LIMIT 1000
-            """,
-            memory_ids,
-        )
-
-    def search_invocations_for_query(self, query_text: str) -> Sequence[tuple[object, ...]]:
-        return self._read_rows(
-            """
-            SELECT invocation_id, created_at
-            FROM memory_tool_events
-            WHERE event_kind = 'search'
-              AND caller_kind IN ('external', 'operator', 'user')
-              AND query_text = ?
-            ORDER BY created_at DESC, id DESC
-            LIMIT 1000
-            """,
-            (query_text,),
-        )
-
-    def search_events_for_invocation(self, invocation_id: str) -> Sequence[tuple[object, ...]]:
-        return self._read_rows(
-            """
-            SELECT invocation_id, query_text, memory_id, result_rank, result_count
-            FROM memory_tool_events
-            WHERE event_kind = 'search'
-              AND caller_kind IN ('external', 'operator', 'user')
-              AND invocation_id = ?
-            ORDER BY result_rank ASC
-            LIMIT 50
-            """,
-            (invocation_id,),
-        )
-
-    def _read_rows(self, query: str, params: Sequence[object]) -> list[tuple[object, ...]]:
-        connection = self._db.get_connection()
-        return [tuple(row) for row in connection.execute(query, list(params)).fetchall()]
 
 
 class PostgresCurationQualityStore(CurationQualityRepository, CurationQualityQueryPort):
@@ -459,35 +257,6 @@ def _values(evidence: CurationQualityEvidence) -> tuple[object, ...]:
     )
 
 
-def _from_row(row: Any) -> CurationQualityEvidence:
-    return CurationQualityEvidence(
-        run_id=UUID(str(row["run_id"])),
-        action_id=UUID(str(row["action_id"])),
-        evidence_id=_optional_text(_row_value(row, "evidence_id")),
-        operation=str(row["operation"]),
-        affected_memory_ids=[UUID(value) for value in _json_value(row["affected_memory_ids_json"], [])],
-        policy_version=str(row["policy_version"]),
-        query_id=row["query_id"],
-        status=str(row["status"]),
-        before_ranked_memory_ids=[UUID(value) for value in _json_value(row["before_ranked_ids_json"], [])],
-        after_ranked_memory_ids=[UUID(value) for value in _json_value(row["after_ranked_ids_json"], [])],
-        retrieval_regression_count=row["retrieval_regression_count"],
-        zero_result_change=row["zero_result_change"],
-        payload_size_change=row["payload_size_change"],
-        useful_work=None if row["useful_work"] is None else bool(row["useful_work"]),
-        created_at=_datetime(row["created_at"]),
-        retrieval_utility_delta=_optional_float(_row_value(row, "retrieval_utility_delta")),
-        acceptance_met=_optional_bool(_row_value(row, "acceptance_met")),
-        neutral_reason=_optional_text(_row_value(row, "neutral_reason")),
-        content_quality_score_before=_optional_float(_row_value(row, "content_quality_score_before")),
-        content_quality_score_after=_optional_float(_row_value(row, "content_quality_score_after")),
-        content_quality_delta=_optional_float(_row_value(row, "content_quality_delta")),
-        content_quality_improved=_optional_bool(_row_value(row, "content_quality_improved")),
-        engagement_utility_delta=_optional_float(_row_value(row, "engagement_utility_delta")),
-        engagement_evidence=_json_mapping(_row_value(row, "engagement_evidence_json")),
-    )
-
-
 def _from_postgres_row(row: tuple[object, ...]) -> CurationQualityEvidence:
     return CurationQualityEvidence(
         run_id=UUID(str(_row_at(row, 0))),
@@ -552,13 +321,6 @@ def _optional_bool(value: object) -> bool | None:
 
 def _optional_text(value: object) -> str | None:
     return None if value is None else str(value)
-
-
-def _row_value(row: Any, column: str) -> object:
-    keys = row.keys() if hasattr(row, "keys") else ()
-    if column not in keys:
-        return None
-    return row[column]
 
 
 def _row_at(row: tuple[object, ...], index: int) -> object:

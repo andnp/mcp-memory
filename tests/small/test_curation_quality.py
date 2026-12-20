@@ -19,9 +19,7 @@ from mcp_memory.core.curation_quality import (
     _acceptance_met,
     _total_utility_delta,
 )
-from mcp_memory.curation_quality_store import (
-    PostgresCurationQualityStore,
-)
+from mcp_memory.curation_quality_store import PostgresCurationQualityStore, _from_postgres_row
 from mcp_memory.curation_records import (
     CurationCandidateState,
 )
@@ -146,8 +144,6 @@ def test_postgres_quality_store_commits_evidence() -> None:
 
 
 def test_quality_hydration_defaults_missing_acceptance_columns() -> None:
-    from mcp_memory.curation_quality_store import _from_postgres_row, _from_row
-
     run_id, action_id = uuid4(), uuid4()
     row = (
         str(run_id),
@@ -171,48 +167,6 @@ def test_quality_hydration_defaults_missing_acceptance_columns() -> None:
     assert evidence.retrieval_utility_delta is None
     assert evidence.acceptance_met is None
     assert evidence.neutral_reason is None
-
-    connection = sqlite3.connect(":memory:")
-    connection.row_factory = sqlite3.Row
-    connection.execute(
-        """
-        CREATE TABLE curation_quality_evidence (
-            run_id TEXT, action_id TEXT, operation TEXT,
-            affected_memory_ids_json TEXT, policy_version TEXT, query_id TEXT,
-            status TEXT, before_ranked_ids_json TEXT, after_ranked_ids_json TEXT,
-            retrieval_regression_count INTEGER, zero_result_change INTEGER,
-            payload_size_change INTEGER, useful_work INTEGER, created_at TEXT
-        )
-        """
-    )
-    connection.execute(
-        "INSERT INTO curation_quality_evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            str(run_id),
-            str(action_id),
-            "rewrite_memory",
-            "[]",
-            "policy",
-            None,
-            "no_query",
-            "[]",
-            "[]",
-            None,
-            None,
-            None,
-            None,
-            row[13],
-        ),
-    )
-
-    sqlite_evidence = _from_row(
-        connection.execute("SELECT * FROM curation_quality_evidence").fetchone()
-    )
-
-    assert sqlite_evidence.run_id == run_id
-    assert sqlite_evidence.retrieval_utility_delta is None
-    assert sqlite_evidence.acceptance_met is None
-    assert sqlite_evidence.neutral_reason is None
 
 
 def test_quality_sampler_counts_net_positive_utility_as_useful_work() -> None:
