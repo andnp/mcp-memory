@@ -83,6 +83,7 @@ class MemoryConfig:
 class AIConfig:
     provider: str = "none"
     model: str = "gpt-5.6-luna"
+    reasoning_effort: str | None = None
     timeout_seconds: float = 900.0
     max_retries: int = 0
     provider_trust_class: str | None = None
@@ -91,6 +92,17 @@ class AIConfig:
     def __post_init__(self) -> None:
         if self.provider not in {"none", "copilot-sdk"}:
             raise ValueError("ai.provider must be one of 'none' or 'copilot-sdk'")
+        if self.reasoning_effort is not None and self.reasoning_effort not in {
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+        }:
+            raise ValueError(
+                "ai.reasoning_effort must be one of 'none', 'low', 'medium', 'high', 'xhigh', or 'max'"
+            )
         if self.timeout_seconds <= 0:
             raise ValueError("ai.timeout_seconds must be > 0")
         if self.max_retries < 0:
