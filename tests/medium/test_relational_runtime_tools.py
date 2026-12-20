@@ -9,7 +9,7 @@ from mcp_memory.mcp.handlers import call_internal_memory_tool, call_memory_tool
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.relational.search import RelationalMemorySearchService
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 class _RuntimeFusionFakeEmbedder:
