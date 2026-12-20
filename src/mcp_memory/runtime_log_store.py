@@ -10,14 +10,13 @@ from mcp_memory.operational_store_rows import (
     decode_json_object,
     encode_json_object,
 )
+from mcp_memory.runtime_log_filters import (
+    ALL_WORKSPACES,
+    AllWorkspacesSentinel,
+    build_log_filters,
+    workspace_scope_clause,
+)
 from mcp_memory.utils.db import DatabaseManager
-
-
-class _AllWorkspacesSentinel:
-    pass
-
-
-_ALL_WORKSPACES = _AllWorkspacesSentinel()
 
 
 class RuntimeLogRepository:
@@ -68,7 +67,7 @@ class RuntimeLogRepository:
     def list_logs(
         self,
         *,
-        workspace_id: str | None | _AllWorkspacesSentinel = _ALL_WORKSPACES,
+        workspace_id: str | None | AllWorkspacesSentinel = ALL_WORKSPACES,
         level: str | None = None,
         logger_name: str | None = None,
         source: str | None = None,
@@ -79,8 +78,8 @@ class RuntimeLogRepository:
     ):
         if self._db_manager is None:
             return []
-        resolved_workspace_id: str | None = None if workspace_id is _ALL_WORKSPACES else cast(str | None, workspace_id)
-        where_clause, params = _build_log_filters(
+        resolved_workspace_id: str | None = None if workspace_id is ALL_WORKSPACES else cast(str | None, workspace_id)
+        where_clause, params = build_log_filters(
             workspace_id=resolved_workspace_id,
             level=level,
             logger_name=logger_name,
@@ -100,7 +99,7 @@ class RuntimeLogRepository:
     def summarize_logs(
         self,
         *,
-        workspace_id: str | None | _AllWorkspacesSentinel = _ALL_WORKSPACES,
+        workspace_id: str | None | AllWorkspacesSentinel = ALL_WORKSPACES,
         level: str | None = None,
         logger_name: str | None = None,
         source: str | None = None,
@@ -110,8 +109,8 @@ class RuntimeLogRepository:
     ):
         if self._db_manager is None:
             return RuntimeLogSummary(total=0)
-        resolved_workspace_id: str | None = None if workspace_id is _ALL_WORKSPACES else cast(str | None, workspace_id)
-        where_clause, params = _build_log_filters(
+        resolved_workspace_id: str | None = None if workspace_id is ALL_WORKSPACES else cast(str | None, workspace_id)
+        where_clause, params = build_log_filters(
             workspace_id=resolved_workspace_id,
             level=level,
             logger_name=logger_name,
@@ -159,7 +158,7 @@ class RuntimeLogRepository:
     def prune_logs(
         self,
         *,
-        workspace_id: str | None | _AllWorkspacesSentinel = _ALL_WORKSPACES,
+        workspace_id: str | None | AllWorkspacesSentinel = ALL_WORKSPACES,
         max_runtime_logs: int | None = None,
         max_age_days: int | None = None,
         now: float | None = None,
@@ -171,8 +170,8 @@ class RuntimeLogRepository:
         effective_max_age_days = self._config.max_log_age_days if max_age_days is None else max_age_days
         deleted = 0
         conn = self._db_manager.get_connection()
-        resolved_workspace_id: str | None = None if workspace_id is _ALL_WORKSPACES else cast(str | None, workspace_id)
-        workspace_clause, workspace_params = _workspace_scope_clause(resolved_workspace_id)
+        resolved_workspace_id: str | None = None if workspace_id is ALL_WORKSPACES else cast(str | None, workspace_id)
+        workspace_clause, workspace_params = workspace_scope_clause(resolved_workspace_id)
 
         if effective_max_age_days > 0:
             cutoff = (time.time() if now is None else now) - (effective_max_age_days * 86400)
@@ -207,44 +206,3 @@ def _decode_log_data(raw_result: object):
     return decode_json_object(raw_result)
 
 
-def _build_log_filters(
-    *,
-    workspace_id: str | None,
-    level: str | None,
-    logger_name: str | None,
-    source: str | None,
-    query: str | None,
-    after: float | None,
-    before: float | None,
-):
-    clauses: list[str] = []
-    params: list[object] = []
-    if workspace_id is not None:
-        clauses.append("workspace_id = ?")
-        params.append(workspace_id)
-    if level is not None:
-        clauses.append("level = ?")
-        params.append(level)
-    if logger_name is not None:
-        clauses.append("logger_name = ?")
-        params.append(logger_name)
-    if source is not None:
-        clauses.append("source = ?")
-        params.append(source)
-    if query is not None and query.strip():
-        needle = f"%{query.strip()}%"
-        clauses.append("(message LIKE ? OR logger_name LIKE ? OR source LIKE ?)")
-        params.extend([needle, needle, needle])
-    if after is not None:
-        clauses.append("created_at >= ?")
-        params.append(after)
-    if before is not None:
-        clauses.append("created_at <= ?")
-        params.append(before)
-    return ("" if not clauses else " WHERE " + " AND ".join(clauses)), params
-
-
-def _workspace_scope_clause(workspace_id: str | None):
-    if workspace_id is None:
-        return "", []
-    return " WHERE workspace_id = ?", [workspace_id]

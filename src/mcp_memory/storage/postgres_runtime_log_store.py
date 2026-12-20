@@ -8,14 +8,14 @@ from typing import cast
 
 from mcp_memory.config import LoggingConfig, PostgresStorageConfig
 from mcp_memory.operational_store_rows import RuntimeLogRecord, RuntimeLogSummary, encode_json_object
-from mcp_memory.runtime_log_store import _ALL_WORKSPACES, _AllWorkspacesSentinel, _build_log_filters
+from mcp_memory.runtime_log_filters import ALL_WORKSPACES, AllWorkspacesSentinel, build_log_filters
 from mcp_memory.storage.buffered_writer import BufferedWriter
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
 from mcp_memory.storage.session import DbConnectionLike, SessionManager
 
 
-def _normalize_workspace_id(workspace_id: str | None | _AllWorkspacesSentinel) -> str | None:
-    if workspace_id is _ALL_WORKSPACES:
+def _normalize_workspace_id(workspace_id: str | None | AllWorkspacesSentinel) -> str | None:
+    if workspace_id is ALL_WORKSPACES:
         return None
     if workspace_id is None or isinstance(workspace_id, str):
         return workspace_id
@@ -103,7 +103,7 @@ class PostgresRuntimeLogRepository:
     def list_logs(
         self,
         *,
-        workspace_id: str | None | _AllWorkspacesSentinel = _ALL_WORKSPACES,
+        workspace_id: str | None | AllWorkspacesSentinel = ALL_WORKSPACES,
         level: str | None = None,
         logger_name: str | None = None,
         source: str | None = None,
@@ -116,7 +116,7 @@ class PostgresRuntimeLogRepository:
             return []
         self.flush()
         resolved_workspace_id = _normalize_workspace_id(workspace_id)
-        where_clause, params = _build_log_filters(
+        where_clause, params = build_log_filters(
             workspace_id=resolved_workspace_id,
             level=level,
             logger_name=logger_name,
@@ -138,7 +138,7 @@ class PostgresRuntimeLogRepository:
     def summarize_logs(
         self,
         *,
-        workspace_id: str | None | _AllWorkspacesSentinel = _ALL_WORKSPACES,
+        workspace_id: str | None | AllWorkspacesSentinel = ALL_WORKSPACES,
         level: str | None = None,
         logger_name: str | None = None,
         source: str | None = None,
@@ -150,7 +150,7 @@ class PostgresRuntimeLogRepository:
             return RuntimeLogSummary(total=0)
         self.flush()
         resolved_workspace_id = _normalize_workspace_id(workspace_id)
-        where_clause, params = _build_log_filters(
+        where_clause, params = build_log_filters(
             workspace_id=resolved_workspace_id,
             level=level,
             logger_name=logger_name,
@@ -198,7 +198,7 @@ class PostgresRuntimeLogRepository:
     def prune_logs(
         self,
         *,
-        workspace_id: str | None | _AllWorkspacesSentinel = _ALL_WORKSPACES,
+        workspace_id: str | None | AllWorkspacesSentinel = ALL_WORKSPACES,
         max_runtime_logs: int | None = None,
         max_age_days: int | None = None,
         now: float | None = None,

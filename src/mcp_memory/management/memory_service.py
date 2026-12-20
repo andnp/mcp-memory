@@ -23,7 +23,7 @@ from mcp_memory.management.models import (
 )
 from mcp_memory.mcp.telemetry import record_search_diagnostics
 from mcp_memory.relational.search import _to_relational_search_result
-from mcp_memory.runtime_log_store import _AllWorkspacesSentinel
+from mcp_memory.runtime_log_filters import AllWorkspacesSentinel
 from mcp_memory.serialization import (
     compact_memory_record_payload,
     link_payload,
@@ -39,10 +39,10 @@ _SLOW_MEMORY_TOOL_WARNING_MS = 2_000.0
 def _resolve_log_workspace_id(
     service_workspace_id: str | None,
     workspace_id: str | None | object,
-) -> str | None | _AllWorkspacesSentinel:
+) -> str | None | AllWorkspacesSentinel:
     if workspace_id is _USE_SERVICE_WORKSPACE:
         return service_workspace_id
-    return cast(str | None | _AllWorkspacesSentinel, workspace_id)
+    return cast(str | None | AllWorkspacesSentinel, workspace_id)
 
 
 def _resolve_service_workspace_id(

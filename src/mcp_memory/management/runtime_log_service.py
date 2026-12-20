@@ -11,7 +11,7 @@ from mcp_memory.management.models import (
     RuntimeLogPrunePayload,
     RuntimeLogSummaryPayload,
 )
-from mcp_memory.runtime_log_store import _AllWorkspacesSentinel
+from mcp_memory.runtime_log_filters import AllWorkspacesSentinel
 
 
 @dataclass(frozen=True)
@@ -27,10 +27,10 @@ class RuntimeLogServiceDependencies:
 def _resolve_log_workspace_id(
     service_workspace_id: str | None,
     workspace_id: str | None | object,
-) -> str | None | _AllWorkspacesSentinel:
+) -> str | None | AllWorkspacesSentinel:
     if workspace_id is _USE_SERVICE_WORKSPACE:
         return service_workspace_id
-    return cast(str | None | _AllWorkspacesSentinel, workspace_id)
+    return cast(str | None | AllWorkspacesSentinel, workspace_id)
 
 
 def _ensure_dashboard_base_href(html: str) -> str:
