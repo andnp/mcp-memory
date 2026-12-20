@@ -27,7 +27,7 @@ from mcp_memory.context import (
     ProviderCapabilities,
     TaskRuntimeCapabilities,
 )
-from mcp_memory.core.journal import System1Journal
+from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.ports.tasks import TaskQueue
 from mcp_memory.core.ports.tool_dispatch import (
     ToolDefinition,
@@ -394,7 +394,7 @@ def _daemon_writeback_dependencies(
     if cache_state.writeback_cache is None or resources.storage.journal is None:
         return None
     return WritebackDependencies(
-        journal=cast(System1Journal, resources.storage.journal),
+        journal=cast(System1JournalPort, resources.storage.journal),
         task_queue=cast(TaskQueue | None, resources.storage.task_queue),
         writeback_cache=cast(SharedReadCache, cache_state.writeback_cache),
         suppression_config=None if memory.config is None else memory.config.ingest_suppression,

@@ -7,8 +7,8 @@ from typing import cast
 import pytest
 
 from mcp_memory.config import IngestSuppressionConfig
-from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.journal_operations import RecordThoughtWritebackFlushResult
+from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.ports.tasks import TaskQueue
 from mcp_memory.daemon_models import DaemonControllerView, DaemonMetadata
 from mcp_memory.daemon_ports import (
@@ -82,7 +82,7 @@ async def test_daemon_lifecycle_ports_accept_small_compatible_fakes(tmp_path: Pa
         return SQLiteBackupResult(db_path, (backup_dir / str(max_snapshots),))
 
     def flush(
-        journal: System1Journal | None,
+        journal: System1JournalPort | None,
         *,
         task_queue: TaskQueue | None,
         suppression_config: IngestSuppressionConfig | None,
@@ -104,7 +104,7 @@ async def test_daemon_lifecycle_ports_accept_small_compatible_fakes(tmp_path: Pa
     assert backup_port(tmp_path / "memory.sqlite3", tmp_path, max_snapshots=2).pruned_paths
     assert (
         flush_port(
-            cast(System1Journal, None),
+            cast(System1JournalPort, None),
             task_queue=None,
             suppression_config=None,
             writeback_cache=None,

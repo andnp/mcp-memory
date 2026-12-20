@@ -3,7 +3,6 @@ from __future__ import annotations
 import time
 from typing import Any, cast
 
-from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.maintenance_schedule import (
     AUTONOMOUS_RECURRING_MAINTENANCE_TASK_NAMES,
     AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS,
@@ -13,6 +12,7 @@ from mcp_memory.core.maintenance_schedule import (
     PROJECT_MANAGER_TASK_NAME,
     RECURRING_TASK_INTERVAL_SECONDS,
 )
+from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.ports.tasks import (
     TaskCancellationPort,
     TaskDataMutationPort,
@@ -36,12 +36,12 @@ LEGACY_CLEANUP_MIGRATION_TRIGGER = "legacy_cleanup_migration"
 LEGACY_CLEANUP_MIGRATION_REASON = "legacy_cleanup_task_migrated_to_memory_curator"
 
 
-def get_global_latest_thought_timestamp(journal: System1Journal) -> float | None:
+def get_global_latest_thought_timestamp(journal: System1JournalPort) -> float | None:
     return journal.get_latest_thought_timestamp()
 
 
 def build_global_idle_state(
-    journal: System1Journal,
+    journal: System1JournalPort,
     *,
     now: float | None = None,
 ) -> dict[str, float | None]:
@@ -57,7 +57,7 @@ def build_global_idle_state(
 
 def should_pause_autonomous_recurring_maintenance(
     task: TaskRecord,
-    journal: System1Journal,
+    journal: System1JournalPort,
     *,
     now: float | None = None,
 ) -> dict[str, float | None] | None:
@@ -98,7 +98,7 @@ def build_idle_pause_result(
 
 def should_preserve_idle_pause(
     summary: TaskRunSummary,
-    journal: System1Journal,
+    journal: System1JournalPort,
     *,
     now: float | None = None,
 ) -> bool:

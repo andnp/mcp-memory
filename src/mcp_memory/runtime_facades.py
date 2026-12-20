@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from mcp_memory.context import MemoryReadCapabilities
-from mcp_memory.core.journal import System1Journal
+from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.ports.tasks import TaskQueue, TaskRecord, TaskRunRecord, TaskRunSummary
 from mcp_memory.utils.db import DatabaseManager
 
@@ -42,7 +42,7 @@ class RuntimeInfoFacade:
 
 @dataclass(frozen=True)
 class JournalFacade:
-    journal: System1Journal | None
+    journal: System1JournalPort | None
 
     def count_by_status(self) -> dict[str, int]:
         if self.journal is None:

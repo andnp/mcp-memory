@@ -6,10 +6,9 @@ from dataclasses import dataclass
 from threading import Event, Lock, Thread
 from typing import cast
 
-from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.journal_entries import JournalEntry
 from mcp_memory.core.maintenance_idle import resume_paused_recurring_maintenance
-from mcp_memory.core.ports.journal import RecordThoughtWritebackPort
+from mcp_memory.core.ports.journal import RecordThoughtWritebackPort, System1JournalPort
 from mcp_memory.core.ports.tasks import TaskQueue, TaskRecord
 from mcp_memory.core.system1_scheduling import System1IngestScheduleResult, schedule_system1_ingest
 
@@ -36,7 +35,7 @@ def _normalize_record_thought_content(content: str) -> str:
 
 
 def _record_journal_entry(
-    journal: System1Journal,
+    journal: System1JournalPort,
     *,
     content: str,
     workspace_id: str | None,
@@ -52,7 +51,7 @@ def _record_journal_entry(
 
 
 def _run_bounded_authoritative_record(
-    journal: System1Journal,
+    journal: System1JournalPort,
     *,
     content: str,
     workspace_id: str | None,
@@ -113,7 +112,7 @@ def _ordered_workspace_ids(workspace_ids: list[str | None]) -> list[str | None]:
 
 def _schedule_record_thought_follow_up(
     *,
-    journal: System1Journal,
+    journal: System1JournalPort,
     task_queue: TaskQueue | None,
     workspace_ids: list[str | None],
     suppression_config=None,
@@ -137,7 +136,7 @@ def _schedule_record_thought_follow_up(
 
 
 def flush_record_thought_writeback_outbox(
-    journal: System1Journal,
+    journal: System1JournalPort,
     *,
     task_queue: TaskQueue | None,
     suppression_config,
@@ -187,7 +186,7 @@ def flush_record_thought_writeback_outbox(
 class RecordThoughtOperation:
     def __init__(
         self,
-        journal: System1Journal,
+        journal: System1JournalPort,
         task_queue: TaskQueue | None,
         workspace_id: str | None,
         suppression_config=None,

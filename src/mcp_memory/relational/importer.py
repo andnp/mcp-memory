@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from mcp_memory.core.journal import System1Journal
+from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.ports.memory import MemoryCreateRequest, MemoryMutationPort
 
 FRONTMATTER_PATTERN = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
@@ -143,7 +143,7 @@ def _memory_create_request(
 
 
 def record_markdown_memory_as_thought(
-    journal: System1Journal,
+    journal: System1JournalPort,
     file_path: Path,
     workspace_id: str | None = None,
 ) -> tuple[int, str]:
@@ -157,7 +157,7 @@ def record_markdown_memory_as_thought(
 
 
 def record_markdown_memory_paths_as_thoughts(
-    journal: System1Journal,
+    journal: System1JournalPort,
     paths_or_globs: list[str | Path],
     workspace_id: str | None = None,
 ) -> list[tuple[int, str]]:

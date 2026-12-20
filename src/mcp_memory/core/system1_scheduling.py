@@ -4,8 +4,8 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.journal_entries import ALL_WORKSPACES
+from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.ports.tasks import TaskQueue, TaskRecord, TaskReportingPort
 
 _ALL_WORKSPACES_WIRE = "*"
@@ -21,7 +21,7 @@ class System1IngestScheduleResult:
 
 def schedule_system1_ingest(
     task_queue: TaskQueue,
-    journal: System1Journal,
+    journal: System1JournalPort,
     workspace_id: str | None,
     *,
     now: float | None = None,
@@ -81,7 +81,7 @@ def schedule_system1_ingest(
 
 def schedule_system1_ingest_continuation(
     task_queue: TaskQueue,
-    journal: System1Journal,
+    journal: System1JournalPort,
     workspace_id: str | None,
     *,
     now: float | None = None,
@@ -123,7 +123,7 @@ class _System1IngestSchedulingContext:
 
 
 def _build_ingest_scheduling_context(
-    journal: System1Journal,
+    journal: System1JournalPort,
     *,
     scheduled_at: float,
     workspace_id: str | None,
@@ -228,7 +228,7 @@ def _enqueue_system1_ingest_task(
     )
 
 
-def resolve_pending_workspace_id(journal: System1Journal, workspace_id: str | None):
+def resolve_pending_workspace_id(journal: System1JournalPort, workspace_id: str | None):
     if workspace_id == _ALL_WORKSPACES_WIRE:
         return ALL_WORKSPACES
     if workspace_id is None:

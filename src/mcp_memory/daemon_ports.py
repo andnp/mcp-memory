@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from mcp_memory.config import IngestSuppressionConfig
-from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.journal_operations import RecordThoughtWritebackFlushResult
+from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.ports.tasks import TaskQueue
 from mcp_memory.postgres_backup import PostgresBackupResult
 from mcp_memory.sqlite_backup import SQLiteBackupResult
@@ -51,7 +51,7 @@ class DashboardBuilderPort(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class WritebackDependencies:
-    journal: System1Journal
+    journal: System1JournalPort
     task_queue: TaskQueue | None
     writeback_cache: SharedReadCache
     suppression_config: IngestSuppressionConfig | None = None
@@ -61,7 +61,7 @@ class WritebackDependencies:
 class WritebackFlushPort(Protocol):
     def __call__(
         self,
-        journal: System1Journal,
+        journal: System1JournalPort,
         *,
         task_queue: TaskQueue | None,
         suppression_config: IngestSuppressionConfig | None,
