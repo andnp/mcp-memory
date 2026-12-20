@@ -19,7 +19,6 @@ from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
 from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.relational.repository import SQLiteRelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
-from mcp_memory.runtime_log_store import RuntimeLogRepository
 from mcp_memory.storage.guarded_health_check import GuardedHealthCheck
 from mcp_memory.storage.sqlite_maintenance_housekeeping import SQLiteMaintenanceHousekeeping
 from mcp_memory.storage.sqlite_task_queue import SQLiteTaskQueue
@@ -63,11 +62,7 @@ def build_sqlite_runtime_components(
     vector_store = SQLiteVectorStore(db_manager)
     task_queue = SQLiteTaskQueue(db_manager)
     provider_usage = ProviderUsageRepository(db_manager, workspace_id=spec.workspace_id)
-    runtime_logs = RuntimeLogRepository(
-        db_manager,
-        workspace_id=spec.workspace_id,
-        config=spec.config.logging,
-    )
+    runtime_logs = None
     task_execution_attempts = TaskExecutionAttemptRepository(db_manager, workspace_id=spec.workspace_id)
     work_items = SQLiteWorkItemRepository(db_manager)
     embedding_repair_queue = SQLiteEmbeddingRepairQueue(db_manager)

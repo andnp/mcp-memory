@@ -269,7 +269,7 @@ def test_management_service_uses_postgres_runtime_log_repository_for_postgres_ba
 
         def summarize_logs(self, **kwargs):
             captured["summarize_logs_kwargs"] = kwargs
-            return __import__("mcp_memory.runtime_log_store", fromlist=["RuntimeLogSummary"]).RuntimeLogSummary(total=0)
+            return __import__("mcp_memory.operational_store_rows", fromlist=["RuntimeLogSummary"]).RuntimeLogSummary(total=0)
 
         def prune_logs(self, **kwargs):
             captured["prune_logs_kwargs"] = kwargs

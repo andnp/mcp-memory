@@ -309,18 +309,6 @@ class RuntimeLogRecord:
     data: JsonObject = field(default_factory=dict)
 
     @classmethod
-    def from_sqlite_row(cls, row: Mapping[str, object]) -> Self:
-        return cls(
-            id=_require_int(row["id"], "id"),
-            created_at=_require_float(row["created_at"], "created_at"),
-            level=_require_str(row["level"], "level"),
-            logger_name=_require_str(row["logger_name"], "logger_name"),
-            source=_require_str(row["source"], "source"),
-            message=_require_str(row["message"], "message"),
-            data=decode_json_object(row["data_json"]),
-        )
-
-    @classmethod
     def from_postgres_row(cls, row: Sequence[object]) -> Self:
         return cls(
             id=_require_int(row[0], "id"),

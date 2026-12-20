@@ -159,7 +159,6 @@ ignore = [
 "src/mcp_memory/provider_usage_store.py" = ["E501"]
 "src/mcp_memory/relational/repository.py" = ["E501"]
 "src/mcp_memory/retrieval_telemetry_store.py" = ["E501"]
-"src/mcp_memory/runtime_log_store.py" = ["E501"]
 "src/mcp_memory/sqlite_backup.py" = ["E501"]
 "src/mcp_memory/storage/__init__.py" = ["E501"]
 "src/mcp_memory/storage/postgres_connection.py" = ["E501"]
