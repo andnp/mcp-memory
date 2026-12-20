@@ -4,11 +4,10 @@ A standalone Model Context Protocol (MCP) server for persistent AI memory manage
 
 ## 🚀 Overview
 
-The MCP Memory Server provides a persistent memory bank for AI assistants, enabling them to store, retrieve, and organize knowledge across sessions. The current runtime is relational, ZMQ-backed, and supports two storage modes:
+The MCP Memory Server provides a persistent memory bank for AI assistants, enabling them to store, retrieve, and organize knowledge across sessions. The current runtime is relational, ZMQ-backed, and stores all memory in Postgres:
 
-- **SQLite** as the default local, zero-config backend
-- **Postgres** as the explicit shared-mode backend for multi-machine or cloud-hosted use
-- **Local SQLite cache sidecars** as optional, non-authoritative support state in shared Postgres mode
+- **Postgres** as the authoritative store for memory, tasks, and telemetry, so several machines or a cloud-hosted deployment can share one store
+- **Local SQLite cache sidecar** as optional, non-authoritative support state for shared reads and writeback
 
 ## 🚧 Current status
 
@@ -47,7 +46,7 @@ That product goal shapes the maintenance architecture:
 - **Relational Memory Foundation**: UUID-backed relational memory records with workspace IDs, tags, and typed links.
 - **Stable Agent References**: Agent-facing search and read payloads use persisted `mem-<number>` references, while canonical UUIDs remain available for debugging and internal lineage.
 - **Local Semantic Search**: Fully local embeddings via `sentence-transformers` enrich search and ingest without any external AI provider.
-- **Shared Global Storage**: All memories live in one shared XDG data directory, with workspace identity attached to thoughts, tasks, and memories.
+- **Shared Global Storage**: All memories live in one shared Postgres database, with workspace identity attached to thoughts, tasks, and memories.
 - **Shared-Mode Local Cache**: In Postgres shared mode, an optional local SQLite sidecar can serve fresh exact search hits, validated read hits, and degraded cached search/read fallbacks without becoming a second source of truth.
 - **Global Daemon**: One global daemon per user environment owns runtime state, background workers, and transport coordination.
 - **Explicit Composition Roots**: `mcp/runtime.py` assembles storage, providers, and typed capability bundles; `daemon_runtime.py` owns daemon startup, transport, workers, and graceful shutdown while `daemon_app.py` remains the FastAPI adapter.
@@ -62,8 +61,7 @@ That product goal shapes the maintenance architecture:
 
 - **Python 3.13+**
 - **MCP (Model Context Protocol)**: Standard interface for AI tool integration.
-- **SQLite (FTS5)**: Robust keyword search and relational storage.
-- **Postgres**: Shared-mode relational storage for multi-machine deployments.
+- **Postgres**: Authoritative relational storage and full-text keyword search for multi-machine deployments.
 - **Sentence Transformers (optional)**: Local embeddings for semantic retrieval and thought clustering.
 - **ZeroMQ (`pyzmq`)**: Local daemon/proxy IPC transport over Unix domain sockets.
 - **FastAPI**: In-process compatibility and test harness for management routes.
@@ -101,7 +99,7 @@ Most readers will usually want one of these first:
 - `docs/specs/00-product-principles.md` — product invariants
 - `docs/specs/01-architecture-principles.md` — architecture invariants
 - `docs/postgres-shared-mode-runbook.md` — operator path for Postgres shared mode
-- `docs/specs/16-storage-backend-selection-and-shared-mode.md` — storage authority and backend rules
+- `docs/specs/16-storage-backend-selection-and-shared-mode.md` — Postgres storage authority and cache boundary
 - `docs/specs/17-shared-mode-readthrough-cache.md` — shared-mode cache and narrow writeback behavior
 - `docs/specs/18-postgres-server-side-vector-search.md` — Postgres semantic-search architecture
 
@@ -127,8 +125,8 @@ For trusted maintenance agents, the repo also now includes a workspace-local int
 - `uv run mcp-memory admin dashboard open`: ensure the daemon is running and open the operator dashboard.
 - `uv run mcp-memory admin agent run memory-curator`: trigger one background agent for the active workspace.
 - `uv run mcp-memory admin agent run --all`: enqueue the active background campaigns for the active workspace.
-- `uv run mcp-memory admin health --json`: print an AI-friendly health snapshot, including active backend and cache state.
-- `uv run mcp-memory admin overview`: print background task and memory statistics from the active backend.
+- `uv run mcp-memory admin health --json`: print an AI-friendly health snapshot, including cache state.
+- `uv run mcp-memory admin overview`: print background task and memory statistics from Postgres.
 - `uv run mcp-memory admin search health`: show semantic search health for the current runtime context.
 - `uv run mcp-memory memory import-markdown /path/to/memory.md`: import one markdown memory file into the relational store.
 - `uv run mcp-memory memory import-markdown /path/to/one.md '/path/to/*.md'`: import explicit files and globbed markdown files in one command.
@@ -162,10 +160,8 @@ The active workspace ID is derived from the current git root when available, wit
 
 If you want one shared memory store across multiple machines, use Postgres instead of syncing a live SQLite database.
 
-- local SQLite remains the default
-- Postgres is the shared-mode backend
-- Postgres is authoritative whenever shared mode is selected
-- shared mode must not silently fall back to SQLite
+- Postgres is the authoritative store
+- startup fails clearly when Postgres is unavailable; there is no local fallback
 - if `[storage.cache]` is enabled in shared mode, the runtime creates a non-authoritative local SQLite sidecar at `.../memories/cache/shared_read_cache.sqlite3`
 - `storage.cache.mode = "readonly"` enables readthrough and degraded cached search/read behavior
 - `storage.cache.mode = "writeback"` currently extends that cache with a narrow durable outbox for `record_thought` only
@@ -294,9 +290,6 @@ docker compose -f compose.postgres.yml up -d
 Set `~/.config/mcp-memory/config.toml` to use Postgres:
 
 ```toml
-[storage]
-backend = "postgres"
-
 [storage.postgres]
 dsn = "postgresql://mcp_memory:change-me@127.0.0.1:5432/mcp_memory"
 ```
@@ -411,8 +404,7 @@ Daemon-backed MCP requests use a 60s client timeout budget. If a daemon request 
 
 13. **Smoke test the system**:
    - confirm `uv run mcp-memory daemon status` reports a healthy daemon with a stable `ipc://...` endpoint
-   - if using SQLite, confirm `~/.local/share/mcp-memory/memories/indices/memory.db` exists
-   - if using Postgres, confirm `uv run mcp-memory admin health --json` reports the Postgres backend
+   - confirm `uv run mcp-memory admin health --json` reports `status` as `ok`
    - if shared-mode cache is enabled, confirm `uv run mcp-memory admin health --json` reports the expected cache mode/state/path
    - record a thought through your MCP client
    - verify that the thought becomes searchable and readable through the MCP client
@@ -446,15 +438,7 @@ The repo's shared-mode operator quick start in `compose.postgres.yml` is separat
 
 ## Backup
 
-In SQLite mode, back up the local data directory periodically:
-
-```bash
-cp -R ~/.local/share/mcp-memory ~/.local/share/mcp-memory.backup
-```
-
-The daemon now also supports periodic SQLite snapshots into `~/.local/share/mcp-memory/backups/` through the `[backups]` config block. This is useful for local SQLite mode.
-
-In Postgres shared mode, use normal Postgres backup/restore procedures instead. See `docs/postgres-shared-mode-runbook.md`.
+Memory lives in Postgres, so back it up with normal Postgres backup and restore procedures. See `docs/postgres-shared-mode-runbook.md`.
 
 If shared-mode cache is enabled, treat the local SQLite sidecar as disposable support state, not as a backup or second source of truth.
 
