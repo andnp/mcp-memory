@@ -6,12 +6,12 @@ import threading
 from pathlib import Path
 
 from mcp_memory.utils.db_schema import SCHEMA_VERSION, initialize_schema
+from mcp_memory.utils.sqlite_timeouts import (
+    SQLITE_BUSY_TIMEOUT_MILLISECONDS,
+    SQLITE_BUSY_TIMEOUT_SECONDS,
+)
 
 logger = logging.getLogger(__name__)
-
-
-SQLITE_BUSY_TIMEOUT_SECONDS = 30.0
-SQLITE_BUSY_TIMEOUT_MILLISECONDS = int(SQLITE_BUSY_TIMEOUT_SECONDS * 1000)
 
 
 class DatabaseManager:
@@ -116,7 +116,5 @@ class DatabaseManager:
 
 __all__ = [
     "SCHEMA_VERSION",
-    "SQLITE_BUSY_TIMEOUT_MILLISECONDS",
-    "SQLITE_BUSY_TIMEOUT_SECONDS",
     "DatabaseManager",
 ]

@@ -24,7 +24,7 @@ from mcp_memory.storage.shared_read_cache import (
     SharedReadCacheSearchPurgedError,
     SharedReadCacheSearchRequest,
 )
-from mcp_memory.utils.db import SQLITE_BUSY_TIMEOUT_MILLISECONDS
+from mcp_memory.utils.sqlite_timeouts import SQLITE_BUSY_TIMEOUT_MILLISECONDS
 
 pytestmark = pytest.mark.small
 

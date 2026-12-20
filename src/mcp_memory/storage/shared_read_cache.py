@@ -22,7 +22,7 @@ from mcp_memory.application.ports import (
     SharedReadCacheReadEntry,
     SharedReadCacheSearchRequest,
 )
-from mcp_memory.utils.db import (
+from mcp_memory.utils.sqlite_timeouts import (
     SQLITE_BUSY_TIMEOUT_MILLISECONDS,
     SQLITE_BUSY_TIMEOUT_SECONDS,
 )

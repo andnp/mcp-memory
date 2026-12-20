@@ -46,7 +46,7 @@ from mcp_memory.core.task_worker import RuntimeTaskWorker
 from mcp_memory.core.tasks import SQLiteTaskQueue, TaskRecord
 from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.task_execution_store import TaskExecutionAttemptRepository
-from mcp_memory.utils.db import SQLITE_BUSY_TIMEOUT_MILLISECONDS
+from mcp_memory.utils.sqlite_timeouts import SQLITE_BUSY_TIMEOUT_MILLISECONDS
 
 pytestmark = pytest.mark.small
 
