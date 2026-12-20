@@ -15,7 +15,6 @@ from mcp_memory.application.cache_policy import (
 )
 from mcp_memory.application.memory_use_cases import (
     ReadMemoryRecordUseCase,
-    RecordSkillObservationUseCase,
     RecordThoughtUseCase,
     SearchMemoryRecordsUseCase,
 )
@@ -27,7 +26,6 @@ from mcp_memory.mcp.adapters import (
     parse_read_arguments,
     parse_record_thought_arguments,
     parse_search_arguments,
-    parse_skill_observation_arguments,
 )
 from mcp_memory.mcp.telemetry import (
     McpRetrievalTelemetryAdapter,
@@ -121,10 +119,6 @@ def resolve_public_memory_ref(ctx: ApplicationContext, memory_ref: str) -> str |
     return ctx.repository.resolve_memory_id(memory_ref)
 
 
-def record_skill_observation_service(ctx: ApplicationContext, arguments: dict) -> dict:
-    return RecordSkillObservationUseCase(ctx).execute(parse_skill_observation_arguments(arguments))
-
-
 def search_memory_records_service(
     ctx: MemoryReadContext,
     arguments: dict,
@@ -214,7 +208,6 @@ __all__ = [
     "_retrieval_telemetry_repository",
     "read_memory_record_service",
     "read_memory_records_service",
-    "record_skill_observation_service",
     "record_thought_service",
     "resolve_public_memory_ref",
     "search_memory_records_async_service",

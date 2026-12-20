@@ -21,32 +21,6 @@ def get_memory_tools() -> list[Tool]:
             },
         ),
         Tool(
-            name="record_skill_observation",
-            description=(
-                "Record a reusable skill-improvement observation with explicit evidence, scope, and privacy classification."
-            ),
-            input_schema={
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string"},
-                    "summary": {"type": "string"},
-                    "content": {"type": "string"},
-                    "skill": {"type": "string"},
-                    "observation_kind": {"type": "string"},
-                    "privacy_classification": {"type": "string"},
-                    "workspace_id": {"type": "string"},
-                },
-                "required": [
-                    "title",
-                    "summary",
-                    "content",
-                    "skill",
-                    "observation_kind",
-                    "privacy_classification",
-                ],
-            },
-        ),
-        Tool(
             name="update_memory_record",
             description=(
                 "Correct or retire a memory record you find wrong or stale. Pass memory_ref and at least one change; "

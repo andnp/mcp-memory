@@ -29,18 +29,6 @@ def parse_update_memory_record_arguments(arguments: dict) -> dict[str, str]:
     return {"memory_ref": require_string(arguments, "memory_ref"), **changes}
 
 
-def parse_skill_observation_arguments(arguments: dict) -> dict[str, object]:
-    return {
-        "title": require_string(arguments, "title"),
-        "summary": require_string(arguments, "summary"),
-        "content": require_string(arguments, "content"),
-        "skill": require_string(arguments, "skill"),
-        "observation_kind": require_string(arguments, "observation_kind"),
-        "privacy_classification": require_string(arguments, "privacy_classification"),
-        "workspace_id": optional_string(arguments, "workspace_id"),
-    }
-
-
 def parse_search_arguments(arguments: dict, *, caller_kind: str = "external") -> dict:
     if caller_kind == "external":
         removed = sorted(
