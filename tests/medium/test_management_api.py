@@ -35,11 +35,12 @@ from mcp_memory.mcp.runtime import (
     resolve_workspace_runtime_spec,
 )
 from mcp_memory.mcp.services import read_memory_record_service
-from mcp_memory.provider_usage_store import ProviderUsageRepository
-from mcp_memory.runtime_logging import SQLiteStructuredLogHandler
+from mcp_memory.storage.postgres_provider_usage_store import PostgresProviderUsageRepository
+from mcp_memory.storage.postgres_runtime_log_store import PostgresStructuredLogHandler
 from mcp_memory.storage.shared_read_cache import SharedReadCache
+from tests.support.postgres_queries import execute_postgres, executemany_postgres
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 async def _request_json(
@@ -77,8 +78,9 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert seed_runtime.task_queue is not None
         assert seed_runtime.workspace_id is not None
         assert seed_runtime.db_manager is not None
-        seed_runtime.db_manager.get_connection().execute(
-            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            seed_runtime.db_manager,
+            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
             (
                 seed_runtime.workspace_id,
                 "daemon",
@@ -89,8 +91,9 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
                 "{}",
             ),
         )
-        seed_runtime.db_manager.get_connection().execute(
-            "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            seed_runtime.db_manager,
+            "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 seed_runtime.workspace_id,
                 "memory-curator",
@@ -103,7 +106,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
                 None,
             ),
         )
-        seed_runtime.db_manager.get_connection().commit()
         primary = seed_runtime.repository.create_memory(
             title="Management API plan",
             content="Expose runtime health and recent memories.",
@@ -276,8 +278,9 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
             f"/api/admin/tasks/{running_task['task']['id']}/cancel",
             {"cancelled_by": "api-test", "reason": "operator_cancelled"},
         )
-        app.state.routes.ctx.db_manager.get_connection().execute(
-            "INSERT INTO ai_conversations (request_id, attempt, workspace_id, task_name, task_id, provider_key, provider_name, model_name, subprocess_pid, prompt_text, response_text, parsed_json, status, error_text, started_at, completed_at, duration_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            app.state.routes.ctx.db_manager,
+            "INSERT INTO ai_conversations (request_id, attempt, workspace_id, task_name, task_id, provider_key, provider_name, model_name, subprocess_pid, prompt_text, response_text, parsed_json, status, error_text, started_at, completed_at, duration_seconds) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 "req-api-1",
                 1,
@@ -298,7 +301,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
                 1.0,
             ),
         )
-        app.state.routes.ctx.db_manager.get_connection().commit()
         conversations = await _request_json(metadata, "/api/ai-conversations", {"task_name": "memory-curator"})
         dashboard = app.state.routes.service.load_dashboard_html()
 
@@ -504,12 +506,13 @@ async def test_management_api_exposes_quality_cleanup_candidates(monkeypatch, tm
             updated_at=datetime.fromtimestamp(now - 40.0, tz=UTC).isoformat(),
         )
         assert candidate is not None
-        runtime.db_manager.get_connection().executemany(
+        executemany_postgres(
+            runtime.db_manager,
             """
             INSERT INTO memory_tool_events (
                 invocation_id, workspace_id, caller_kind, event_kind, memory_id, query_text,
                 result_rank, result_count, duration_ms, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             [
                 ("quality-search-1", runtime.workspace_id, "operator", "search", None, "quality", None, 1, 40.0, now - 30.0),
@@ -520,7 +523,6 @@ async def test_management_api_exposes_quality_cleanup_candidates(monkeypatch, tm
                 ("quality-search-3", runtime.workspace_id, "operator", "search", candidate.id, "quality", 1, 1, 42.0, now - 10.0),
             ],
         )
-        runtime.db_manager.get_connection().commit()
     finally:
         runtime.close()
 
@@ -1031,15 +1033,15 @@ def test_http_operator_lists_default_to_global_scope_and_search_uses_explicit_wo
         )
         runtime_a.task_queue.enqueue("memory-curator", task_id="api-task-a", workspace_id=runtime_a.workspace_id)
         runtime_a.task_queue.enqueue("deduplicator", task_id="api-task-b", workspace_id=runtime_b.workspace_id)
-        runtime_a.db_manager.get_connection().executemany(
-            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        executemany_postgres(
+            runtime_a.db_manager,
+            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
             [
                 (runtime_a.workspace_id, "daemon", "mcp_memory.server", "INFO", "workspace-a api log", 10.0, "{}"),
                 (runtime_b.workspace_id, "daemon", "mcp_memory.server", "INFO", "workspace-b api log", 20.0, "{}"),
             ],
         )
-        runtime_a.db_manager.get_connection().commit()
-        ProviderUsageRepository(runtime_a.db_manager, workspace_id=runtime_a.workspace_id).record_conversation(
+        PostgresProviderUsageRepository(runtime_a.db_manager, workspace_id=runtime_a.workspace_id).record_conversation(
             request_id="api-req-a",
             attempt=1,
             task_name="memory-curator",
@@ -1056,7 +1058,7 @@ def test_http_operator_lists_default_to_global_scope_and_search_uses_explicit_wo
             started_at=30.0,
             completed_at=32.0,
         )
-        ProviderUsageRepository(runtime_b.db_manager, workspace_id=runtime_b.workspace_id).record_conversation(
+        PostgresProviderUsageRepository(runtime_b.db_manager, workspace_id=runtime_b.workspace_id).record_conversation(
             request_id="api-req-b",
             attempt=1,
             task_name="deduplicator",
@@ -1601,8 +1603,8 @@ async def test_transport_slow_path_warning_is_persisted_to_runtime_logs(monkeypa
     assert runtime.workspace_id is not None
 
     transport_logger = logging.getLogger("mcp_memory.daemon_transport")
-    handler = SQLiteStructuredLogHandler(
-        db_manager=runtime.db_manager,
+    handler = PostgresStructuredLogHandler(
+        session_manager=runtime.db_manager,
         workspace_id=runtime.workspace_id,
         source="daemon",
     )
@@ -1870,7 +1872,6 @@ def test_http_selector_stats_endpoint_reports_fresh_seeded_and_unknown(monkeypat
                 "tool_calls_executed": 1,
             },
         )
-        runtime.db_manager.get_connection().commit()
     finally:
         runtime.close()
 
