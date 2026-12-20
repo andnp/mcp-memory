@@ -10,6 +10,8 @@ from mcp_memory.core.ports.memory import format_memory_ref
 from mcp_memory.mcp import transport
 from mcp_memory.mcp.runtime import create_runtime
 
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
+
 
 def _payload(response) -> dict:
     return json.loads(response[0].text)
