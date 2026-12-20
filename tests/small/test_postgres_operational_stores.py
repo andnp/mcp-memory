@@ -562,3 +562,35 @@ def test_postgres_task_execution_attempt_repository_requires_existing_attempt_fo
 
     with pytest.raises(ValueError, match="missing-task@3"):
         repository.finish_attempt(task_id="missing-task", execution_epoch=3, status="error", completed_at=11.0)
+
+
+class _RecordingPostgresRuntimeLogRepository:
+    last_config: LoggingConfig | None = None
+
+    def __init__(self, session_manager, *, workspace_id, config=None) -> None:
+        type(self).last_config = config
+
+    def write_log(self, **_kwargs) -> None:
+        return None
+
+    def close(self) -> None:
+        return None
+
+
+def test_postgres_log_handler_passes_retention_config_to_repository(monkeypatch) -> None:
+    """Retention limits configured for logging must reach the Postgres log repository that enforces them."""
+    logging_config = LoggingConfig(max_runtime_logs=7, max_log_age_days=3)
+    monkeypatch.setattr(
+        "mcp_memory.storage.postgres_runtime_log_store.PostgresRuntimeLogRepository",
+        _RecordingPostgresRuntimeLogRepository,
+    )
+
+    handler = PostgresStructuredLogHandler(
+        session_manager=FakeSessionManager(),
+        logging_config=logging_config,
+        workspace_id="workspace-a",
+        source="stdio",
+    )
+
+    assert _RecordingPostgresRuntimeLogRepository.last_config is logging_config
+    handler.close()

@@ -81,6 +81,7 @@ def configure_workspace_logging(
         handlers.append(
             PostgresStructuredLogHandler(
                 config=spec.config.storage.postgres,
+                logging_config=spec.config.logging,
                 workspace_id=spec.workspace_id,
                 source=source,
             )
@@ -111,6 +112,7 @@ def configure_global_daemon_logging(
         handlers.append(
             PostgresStructuredLogHandler(
                 config=spec.config.storage.postgres,
+                logging_config=spec.config.logging,
                 workspace_id=None,
                 source=source,
             )

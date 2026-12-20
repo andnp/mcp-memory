@@ -260,6 +260,7 @@ class PostgresStructuredLogHandler(logging.Handler):
         *,
         session_manager: SessionManager[DbConnectionLike] | None = None,
         config: PostgresStorageConfig | None = None,
+        logging_config: LoggingConfig | None = None,
         workspace_id: str | None = None,
         source: str = "runtime",
     ) -> None:
@@ -276,6 +277,7 @@ class PostgresStructuredLogHandler(logging.Handler):
         self._repository = PostgresRuntimeLogRepository(
             self._session_manager,
             workspace_id=workspace_id,
+            config=logging_config,
         )
         self._source = source
         self._closed = False
