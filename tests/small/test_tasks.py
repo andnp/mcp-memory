@@ -46,12 +46,12 @@ from mcp_memory.core.task_worker import RuntimeTaskWorker
 from mcp_memory.core.tasks import (
     TaskRecord,
 )
-from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.storage.sqlite_task_queue import (
     SQLiteTaskQueue,
 )
-from mcp_memory.task_execution_store import TaskExecutionAttemptRepository
 from mcp_memory.utils.sqlite_timeouts import SQLITE_BUSY_TIMEOUT_MILLISECONDS
+from tests.small.recording_provider_usage import RecordingProviderUsage
+from tests.small.recording_task_execution_attempts import RecordingTaskExecutionAttempts
 
 pytestmark = pytest.mark.small
 
@@ -2147,7 +2147,7 @@ async def test_runtime_task_worker_logs_unchanged_overdue_pending_tasks_once(db_
 @pytest.mark.asyncio
 async def test_runtime_task_worker_reconciles_running_conversation_for_recovered_dead_subprocess_task(db_manager) -> None:
     queue = SQLiteTaskQueue(db_manager)
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     ctx = ApplicationContext(
         db_manager=db_manager,
         task_queue=queue,
@@ -2217,7 +2217,7 @@ async def test_runtime_task_worker_reconciles_running_conversation_for_recovered
 @pytest.mark.asyncio
 async def test_runtime_task_worker_uses_attempt_heartbeat_to_keep_running_task_alive(db_manager, monkeypatch) -> None:
     queue = SQLiteTaskQueue(db_manager)
-    attempt_repository = TaskExecutionAttemptRepository(db_manager, workspace_id="workspace-a")
+    attempt_repository = RecordingTaskExecutionAttempts()
     task = queue.enqueue(
         "heartbeat-task",
         workspace_id="workspace-a",
@@ -2410,7 +2410,7 @@ async def test_runtime_task_worker_recovers_abandoned_curator_preparation_withou
 @pytest.mark.asyncio
 async def test_runtime_task_worker_retries_stale_curator_startup_with_auditable_reason(db_manager) -> None:
     queue = SQLiteTaskQueue(db_manager)
-    attempt_repository = TaskExecutionAttemptRepository(db_manager, workspace_id="workspace-a")
+    attempt_repository = RecordingTaskExecutionAttempts()
     task = queue.enqueue(
         CURATOR_TASK_NAME,
         workspace_id="workspace-a",
@@ -2495,7 +2495,7 @@ async def test_runtime_task_worker_only_excludes_owned_task_epoch(db_manager) ->
 @pytest.mark.asyncio
 async def test_runtime_task_worker_reconciles_attempt_for_recovered_dead_process(db_manager, monkeypatch) -> None:
     queue = SQLiteTaskQueue(db_manager)
-    attempt_repository = TaskExecutionAttemptRepository(db_manager, workspace_id="workspace-a")
+    attempt_repository = RecordingTaskExecutionAttempts()
     task = queue.enqueue(
         "orphaned-attempt-task",
         workspace_id="workspace-a",
@@ -2667,7 +2667,7 @@ async def test_runtime_task_worker_periodic_reconciliation_finalizes_stale_runni
     db_manager,
 ) -> None:
     queue = SQLiteTaskQueue(db_manager)
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    repository = RecordingProviderUsage()
     ctx = ApplicationContext(
         db_manager=db_manager,
         task_queue=queue,
@@ -2812,8 +2812,8 @@ async def test_runtime_task_worker_cancels_shutdown_interruption_and_reconciles_
     db_manager,
 ) -> None:
     queue = SQLiteTaskQueue(db_manager)
-    provider_usage = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
-    attempt_repository = TaskExecutionAttemptRepository(db_manager, workspace_id="workspace-a")
+    provider_usage = RecordingProviderUsage()
+    attempt_repository = RecordingTaskExecutionAttempts()
     ctx = ApplicationContext(
         db_manager=db_manager,
         task_queue=queue,
