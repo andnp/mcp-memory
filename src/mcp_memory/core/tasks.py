@@ -7,14 +7,10 @@ Application code should import records and protocols from
 from __future__ import annotations
 
 import json
-from importlib import import_module
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from mcp_memory.core.ports.tasks import TaskQueue, TaskRecord, TaskRunRecord, TaskRunSummary
 from mcp_memory.core.ports.tasks import is_process_alive as _is_process_alive  # noqa: F401
-
-if TYPE_CHECKING:
-    from mcp_memory.storage.sqlite_task_queue import SQLiteTaskQueue
 
 
 def _decode_json_object(value: object) -> dict[str, Any]:
@@ -24,10 +20,4 @@ def _decode_json_object(value: object) -> dict[str, Any]:
     return decoded if isinstance(decoded, dict) else {}
 
 
-__all__ = ["SQLiteTaskQueue", "TaskQueue", "TaskRecord", "TaskRunRecord", "TaskRunSummary"]
-
-
-def __getattr__(name: str) -> Any:
-    if name == "SQLiteTaskQueue":
-        return getattr(import_module("mcp_memory.storage.sqlite_task_queue"), name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+__all__ = ["TaskQueue", "TaskRecord", "TaskRunRecord", "TaskRunSummary"]

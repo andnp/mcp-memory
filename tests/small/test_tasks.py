@@ -43,8 +43,13 @@ from mcp_memory.core.task_handlers import (
 from mcp_memory.core.task_handlers.maintenance_housekeeping import _resolve_workspace_id
 from mcp_memory.core.task_results import TaskRunResult
 from mcp_memory.core.task_worker import RuntimeTaskWorker
-from mcp_memory.core.tasks import SQLiteTaskQueue, TaskRecord
+from mcp_memory.core.tasks import (
+    TaskRecord,
+)
 from mcp_memory.provider_usage_store import ProviderUsageRepository
+from mcp_memory.storage.sqlite_task_queue import (
+    SQLiteTaskQueue,
+)
 from mcp_memory.task_execution_store import TaskExecutionAttemptRepository
 from mcp_memory.utils.sqlite_timeouts import SQLITE_BUSY_TIMEOUT_MILLISECONDS
 

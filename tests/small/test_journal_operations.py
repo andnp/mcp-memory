@@ -10,8 +10,10 @@ import pytest
 from mcp_memory.core import journal_operations as journal_operations_module
 from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.journal_operations import RecordThoughtOperation
-from mcp_memory.core.tasks import SQLiteTaskQueue
 from mcp_memory.storage.shared_read_cache import SharedReadCache
+from mcp_memory.storage.sqlite_task_queue import (
+    SQLiteTaskQueue,
+)
 
 pytestmark = pytest.mark.small
 

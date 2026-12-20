@@ -14,13 +14,18 @@ from mcp_memory.context import ApplicationContext
 from mcp_memory.core.task_handlers.constants import EMBEDDING_REPAIR_TASK_NAME
 from mcp_memory.core.task_handlers.embedding_repair import handle_embedding_repair_task
 from mcp_memory.core.task_worker import RuntimeTaskWorker
-from mcp_memory.core.tasks import SQLiteTaskQueue, TaskRecord
+from mcp_memory.core.tasks import (
+    TaskRecord,
+)
 from mcp_memory.embedding_records import EmbeddingRecord
 from mcp_memory.embedding_repair_store import SQLiteEmbeddingRepairQueue
 from mcp_memory.embeddings import SQLiteVectorStore
 from mcp_memory.management.health_reporting import build_search_health
 from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
+from mcp_memory.storage.sqlite_task_queue import (
+    SQLiteTaskQueue,
+)
 from mcp_memory.storage.sqlite_work_item_store import SQLiteWorkItemRepository
 
 pytestmark = pytest.mark.small

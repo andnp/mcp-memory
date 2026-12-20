@@ -24,7 +24,6 @@ from mcp_memory.core.task_handlers import (
 )
 from mcp_memory.core.task_handlers.agentic_guardrails import ingest_memory_quality_error
 from mcp_memory.core.task_submission import enqueue_summary_refresh_task
-from mcp_memory.core.tasks import SQLiteTaskQueue
 from mcp_memory.mcp.internal_ingest_services import (
     INGEST_ENTRY_DISPOSITIONS_TASK_DATA_KEY,
     INGEST_HANDLED_ENTRY_IDS_TASK_DATA_KEY,
@@ -43,6 +42,9 @@ from mcp_memory.storage.ingress_mutation_transaction import (
 )
 from mcp_memory.storage.ingress_mutation_uow import (
     IngressMutationResult,
+)
+from mcp_memory.storage.sqlite_task_queue import (
+    SQLiteTaskQueue,
 )
 
 pytestmark = pytest.mark.small

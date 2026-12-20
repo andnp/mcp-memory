@@ -6,7 +6,9 @@ from mcp_memory.core.ports.tasks import (
     TaskReportingPort,
     TaskSubmissionPort,
 )
-from mcp_memory.core.tasks import SQLiteTaskQueue
+from mcp_memory.storage.sqlite_task_queue import (
+    SQLiteTaskQueue,
+)
 
 
 def test_sqlite_task_queue_satisfies_each_task_consumer_port(db_manager) -> None:

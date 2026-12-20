@@ -21,8 +21,10 @@ from mcp_memory.core.providers.interfaces import (
     ProviderBudgetExceeded,
     ProviderRateLimitExceeded,
 )
-from mcp_memory.core.tasks import SQLiteTaskQueue
 from mcp_memory.provider_usage_store import ProviderUsageRepository
+from mcp_memory.storage.sqlite_task_queue import (
+    SQLiteTaskQueue,
+)
 from mcp_memory.task_execution_store import TaskExecutionAttemptRepository
 from tests.sdk.providers import FakeCopilotClient, FakeCopilotClientFactory, FakeCopilotSession, FakeCopilotSessionEvent
 

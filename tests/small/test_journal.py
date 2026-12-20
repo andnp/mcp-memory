@@ -77,7 +77,7 @@ def test_system1_journal_claims_release_and_delete_are_task_scoped(system1_journ
 
 
 def test_system1_journal_release_orphaned_claims_only_releases_non_running_tasks(db_manager) -> None:
-    from mcp_memory.core.tasks import SQLiteTaskQueue
+    from mcp_memory.storage.sqlite_task_queue import SQLiteTaskQueue
 
     queue = SQLiteTaskQueue(db_manager)
     journal = System1Journal(db_manager)

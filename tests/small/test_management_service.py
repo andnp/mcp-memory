@@ -18,7 +18,6 @@ from mcp_memory.core.ports import (
     SearchHealthPort,
     StartupHealthPort,
 )
-from mcp_memory.core.tasks import SQLiteTaskQueue
 from mcp_memory.daemon_models import DaemonControllerView
 from mcp_memory.daemon_ports import ManagementControllerPort
 from mcp_memory.embedding_repair_store import SQLiteEmbeddingRepairQueue
@@ -33,6 +32,9 @@ from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.runtime_logging import SQLiteStructuredLogHandler
 from mcp_memory.storage.shared_read_cache import SharedReadCache
+from mcp_memory.storage.sqlite_task_queue import (
+    SQLiteTaskQueue,
+)
 from mcp_memory.storage.sqlite_work_item_store import SQLiteWorkItemRepository
 from mcp_memory.utils.sql_portable_runner import SQLiteManagementQueryAdapter
 

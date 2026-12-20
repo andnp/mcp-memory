@@ -50,12 +50,17 @@ from mcp_memory.core.task_handlers.ingest import (
     _normalize_ingest_agentic_result,
 )
 from mcp_memory.core.task_worker import RuntimeTaskWorker
-from mcp_memory.core.tasks import SQLiteTaskQueue, TaskRecord
+from mcp_memory.core.tasks import (
+    TaskRecord,
+)
 from mcp_memory.embeddings import SQLiteVectorStore
 from mcp_memory.mcp.handlers import call_internal_memory_tool
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
+from mcp_memory.storage.sqlite_task_queue import (
+    SQLiteTaskQueue,
+)
 from tests.sdk.providers import FakeAIProvider
 
 pytestmark = pytest.mark.medium
