@@ -171,19 +171,6 @@ class ProviderAdmissionStateRecord:
     updated_at: float
 
     @classmethod
-    def from_sqlite_row(cls, row: Mapping[str, object]) -> Self:
-        return cls(
-            provider_key=_require_str(row["provider_key"], "provider_key"),
-            model_name=_require_str(row["model_name"], "model_name"),
-            reason_category=_require_str(row["reason_category"], "reason_category"),
-            reason_code=_require_str(row["reason_code"], "reason_code"),
-            error_text=_optional_str(row["error_text"]),
-            retry_delay_seconds=_optional_float(row["retry_delay_seconds"]),
-            active_until=_require_float(row["active_until"], "active_until"),
-            updated_at=_require_float(row["updated_at"], "updated_at"),
-        )
-
-    @classmethod
     def from_postgres_row(cls, row: Sequence[object]) -> Self:
         return cls(
             provider_key=_require_str(row[0], "provider_key"),
@@ -228,40 +215,6 @@ class AIConversationRecord:
     total_tokens: int | None = None
     token_usage_source: str | None = None
     curation_packet_id: str | None = None
-
-    @classmethod
-    def from_sqlite_row(cls, row: Mapping[str, object]) -> Self:
-        return cls(
-            id=_require_int(row["id"], "id"),
-            request_id=_require_str(row["request_id"], "request_id"),
-            attempt=_require_int(row["attempt"], "attempt"),
-            workspace_id=_optional_str(row["workspace_id"]),
-            task_name=_optional_str(row["task_name"]),
-            task_id=_optional_str(row["task_id"]),
-            provider_key=_require_str(row["provider_key"], "provider_key"),
-            provider_name=_require_str(row["provider_name"], "provider_name"),
-            model_name=_require_str(row["model_name"], "model_name"),
-            subprocess_pid=_optional_int(row["subprocess_pid"]),
-            prompt_text=_require_str(row["prompt_text"], "prompt_text"),
-            response_text=_require_str(row["response_text"], "response_text"),
-            parsed=_decode_ai_conversation_parsed_json(row["parsed_json"]),
-            status=_require_str(row["status"], "status"),
-            error_text=_optional_str(row["error_text"]),
-            reason_category=_optional_str(row["reason_category"]),
-            reason_code=_optional_str(row["reason_code"]),
-            retry_delay_seconds=_optional_float(row["retry_delay_seconds"]),
-            started_at=_require_float(row["started_at"], "started_at"),
-            completed_at=_require_float(row["completed_at"], "completed_at"),
-            duration_seconds=_optional_float(row["duration_seconds"]) or 0.0,
-            input_tokens=_optional_int(row["input_tokens"]) if "input_tokens" in row.keys() else None,
-            output_tokens=_optional_int(row["output_tokens"]) if "output_tokens" in row.keys() else None,
-            cached_input_tokens=_optional_int(row["cached_input_tokens"]) if "cached_input_tokens" in row.keys() else None,
-            cache_write_tokens=_optional_int(row["cache_write_tokens"]) if "cache_write_tokens" in row.keys() else None,
-            reasoning_tokens=_optional_int(row["reasoning_tokens"]) if "reasoning_tokens" in row.keys() else None,
-            total_tokens=_optional_int(row["total_tokens"]) if "total_tokens" in row.keys() else None,
-            token_usage_source=_optional_str(row["token_usage_source"]) if "token_usage_source" in row.keys() else None,
-            curation_packet_id=_optional_str(row["curation_packet_id"]) if "curation_packet_id" in row.keys() else None,
-        )
 
     @classmethod
     def from_postgres_row(cls, row: Sequence[object]) -> Self:
@@ -394,32 +347,6 @@ class ProviderUsageSample:
     total_tokens: int | None = None
     token_usage_source: str | None = None
     curation_packet_id: str | None = None
-
-    @classmethod
-    def from_sqlite_row(cls, row: Mapping[str, object]) -> Self:
-        return cls(
-            task_name=_optional_str(row["task_name"]),
-            task_id=_optional_str(row["task_id"]),
-            execution_epoch=_optional_int(row["execution_epoch"]),
-            request_id=_optional_str(row["request_id"]),
-            attempt=_optional_int(row["attempt"]),
-            attempt_identity=_optional_str(row["attempt_identity"]),
-            provider_key=_require_str(row["provider_key"], "provider_key"),
-            provider_name=_require_str(row["provider_name"], "provider_name"),
-            model_name=_require_str(row["model_name"], "model_name"),
-            status=_require_str(row["status"], "status"),
-            duration_seconds=_optional_float(row["duration_seconds"]) or 0.0,
-            created_at=_optional_float(row["created_at"]) or 0.0,
-            reason_code=_optional_str(row["reason_code"]),
-            input_tokens=_optional_int(row["input_tokens"]) if "input_tokens" in row.keys() else None,
-            output_tokens=_optional_int(row["output_tokens"]) if "output_tokens" in row.keys() else None,
-            cached_input_tokens=_optional_int(row["cached_input_tokens"]) if "cached_input_tokens" in row.keys() else None,
-            cache_write_tokens=_optional_int(row["cache_write_tokens"]) if "cache_write_tokens" in row.keys() else None,
-            reasoning_tokens=_optional_int(row["reasoning_tokens"]) if "reasoning_tokens" in row.keys() else None,
-            total_tokens=_optional_int(row["total_tokens"]) if "total_tokens" in row.keys() else None,
-            token_usage_source=_optional_str(row["token_usage_source"]) if "token_usage_source" in row.keys() else None,
-            curation_packet_id=_optional_str(row["curation_packet_id"]) if "curation_packet_id" in row.keys() else None,
-        )
 
     @classmethod
     def from_postgres_row(cls, row: Sequence[object]) -> Self:

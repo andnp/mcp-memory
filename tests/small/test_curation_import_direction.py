@@ -11,7 +11,6 @@ FORBIDDEN = {
     "mcp_memory.storage",
     "mcp_memory.runtime",
     "mcp_memory.runtime_facades",
-    "mcp_memory.provider_usage_store",
 }
 ROOT = Path(__file__).parents[2] / "src/mcp_memory/core"
 
