@@ -345,7 +345,6 @@ def _runtime_resources_from_context(context: ApplicationContext) -> RuntimeResou
 
     return RuntimeResources(
         storage=StorageBackendResources(
-            backend="postgres",
             db_manager=context.db_manager,
             journal=context.journal,
             repository=context.repository,

@@ -233,7 +233,6 @@ def build_postgres_runtime_components(
             "storage backend 'postgres' schema bootstrap did not complete successfully"
         )
     return StorageBackendResources(
-        backend="postgres",
         db_manager=connection_manager,
         journal=journal,
         repository=repository,

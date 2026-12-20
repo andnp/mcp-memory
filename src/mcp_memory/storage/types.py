@@ -22,7 +22,6 @@ class PostgresBackendNotImplementedError(NotImplementedError):
 
 @dataclass(frozen=True)
 class StorageBackendResources:
-    backend: str
     db_manager: Any
     journal: Any
     repository: Any

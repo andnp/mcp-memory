@@ -99,7 +99,6 @@ def test_create_runtime_composition_exposes_grouped_resources(monkeypatch, tmp_p
     ingress_quality_evidence = object()
     ingress_mutation_transaction = object()
     storage = StorageBackendResources(
-        backend="sqlite",
         db_manager=object(),
         journal=object(),
         repository=object(),
@@ -170,7 +169,6 @@ def test_create_runtime_composition_exposes_grouped_resources(monkeypatch, tmp_p
 def test_runtime_resources_close_order_is_idempotent_and_skips_missing_close_methods() -> None:
     calls: list[str] = []
     storage = StorageBackendResources(
-        backend="sqlite",
         db_manager=_Closeable("db", calls),
         journal=object(),
         repository=_Closeable("repository", calls),
@@ -203,7 +201,6 @@ def test_runtime_resources_do_not_close_aliased_storage_resources_twice() -> Non
     calls: list[str] = []
     shared_logs = _Closeable("shared", calls)
     storage = StorageBackendResources(
-        backend="sqlite",
         db_manager=_Closeable("db", calls),
         journal=object(),
         repository=_Closeable("repository", calls),

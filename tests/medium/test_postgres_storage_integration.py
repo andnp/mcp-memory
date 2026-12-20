@@ -799,7 +799,6 @@ async def test_postgres_backup_loop_takes_a_postgres_snapshot(
             ),
             resources=SimpleNamespace(
                 storage=SimpleNamespace(
-                    backend="postgres",
                     db_manager=manager,
                 ),
             ),

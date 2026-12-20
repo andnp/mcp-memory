@@ -63,7 +63,6 @@ def test_storage_factory_builds_postgres_repository_resources_with_explicit_unsu
 
     storage = build_storage_runtime_components(spec, embedder=None, enable_background_repair_queue=False)
 
-    assert storage.backend == "postgres"
     assert storage.repository is not None
     assert isinstance(storage.relational_search, RelationalMemorySearchService)
     assert isinstance(storage.task_queue, PostgresTaskQueue)
@@ -138,7 +137,6 @@ def test_storage_factory_starts_degraded_when_postgres_unreachable_and_writeback
 
     storage = build_storage_runtime_components(spec, embedder=None, enable_background_repair_queue=False)
 
-    assert storage.backend == "postgres"
     assert isinstance(storage.read_cache, SharedReadCache)
 
 
@@ -618,7 +616,6 @@ def test_build_provider_registry_uses_backend_capabilities_for_postgres(tmp_path
             raise NotImplementedError(name)
 
     storage = StorageBackendResources(
-        backend="postgres",
         db_manager=object(),
         journal=object(),
         repository=object(),

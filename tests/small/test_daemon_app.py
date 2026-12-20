@@ -77,7 +77,7 @@ async def test_backup_loop_skips_recent_postgres_startup_snapshot(
     config.storage.postgres.dsn = "postgresql://user:password@db.example.test/mcp_memory"
     daemon = SimpleNamespace(
         memory=SimpleNamespace(config=config, memory_path=tmp_path / "memories"),
-        resources=SimpleNamespace(storage=SimpleNamespace(db_manager=object(), backend="postgres")),
+        resources=SimpleNamespace(storage=SimpleNamespace(db_manager=object())),
     )
     backup_calls: list[str] = []
 
