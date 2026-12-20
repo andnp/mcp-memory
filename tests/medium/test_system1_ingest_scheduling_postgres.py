@@ -1,0 +1,293 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+import pytest
+
+from mcp_memory.config import IngestSuppressionConfig, IngestSuppressionWindow
+from mcp_memory.core.system1_scheduling import schedule_system1_ingest, schedule_system1_ingest_continuation
+from mcp_memory.core.task_handlers import (
+    SYSTEM1_AUTO_INGEST_RATE_LIMIT_SECONDS,
+    SYSTEM1_INGEST_PRIORITY,
+    SYSTEM1_INGEST_TASK_NAME,
+)
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_journal import PostgresSystem1Journal
+from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
+
+pytestmark = pytest.mark.medium
+
+
+def test_schedule_system1_ingest_debounces_then_pulls_forward_at_threshold(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch,
+) -> None:
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+
+    now = 100.0
+    monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda: now)
+    journal.record("note 0", workspace_id="workspace-a")
+
+    scheduled = schedule_system1_ingest(queue, journal, "workspace-a", now=now)
+
+    assert scheduled is not None
+    assert scheduled.created is True
+    assert scheduled.trigger == "system1_debounce"
+    assert scheduled.task.available_at == 3700.0
+    assert scheduled.task.priority == SYSTEM1_INGEST_PRIORITY
+
+    for index in range(1, 40):
+        now += 1.0
+        monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda current=now: current)
+        journal.record(f"note {index}", workspace_id="workspace-a")
+
+    accelerated = schedule_system1_ingest(queue, journal, "workspace-a", now=now)
+
+    assert accelerated is not None
+    assert accelerated.created is False
+    assert accelerated.trigger == "system1_threshold"
+    assert accelerated.task.id == scheduled.task.id
+    assert accelerated.task.available_at == now
+    assert accelerated.task.priority == SYSTEM1_INGEST_PRIORITY
+
+
+def test_schedule_system1_ingest_resets_debounce_on_new_activity_below_threshold(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch,
+) -> None:
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+
+    now = 100.0
+    monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda: now)
+    journal.record("note 0", workspace_id="workspace-a")
+
+    initial = schedule_system1_ingest(queue, journal, "workspace-a", now=now)
+
+    assert initial is not None
+    assert initial.trigger == "system1_debounce"
+    assert initial.task.available_at == 3700.0
+
+    now = 160.0
+    monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda: now)
+    journal.record("note 1", workspace_id="workspace-a")
+
+    rescheduled = schedule_system1_ingest(queue, journal, "workspace-a", now=now)
+
+    assert rescheduled is not None
+    assert rescheduled.created is False
+    assert rescheduled.task.id == initial.task.id
+    assert rescheduled.trigger == "system1_debounce"
+    assert rescheduled.task.available_at == 3760.0
+
+
+def test_schedule_system1_ingest_uses_one_global_auto_task_across_workspaces(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch,
+) -> None:
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+
+    first_now = 100.0
+    monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda: first_now)
+    journal.record("note a", workspace_id="workspace-a")
+
+    first = schedule_system1_ingest(queue, journal, "workspace-a", now=first_now)
+
+    assert first is not None
+    assert first.created is True
+    assert first.task.workspace_id is None
+    assert first.task.data["workspace_id"] == "workspace-a"
+    assert first.task.data["journal_workspace_id"] == "*"
+
+    second_now = 160.0
+    monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda: second_now)
+    journal.record("note b", workspace_id="workspace-b")
+
+    second = schedule_system1_ingest(queue, journal, "workspace-b", now=second_now)
+
+    assert second is not None
+    assert second.created is False
+    assert second.task.id == first.task.id
+    assert second.task.workspace_id is None
+    assert second.task.data["workspace_id"] == "workspace-b"
+    assert second.task.data["journal_workspace_id"] == "*"
+    assert second.task.available_at == 3760.0
+
+
+def test_schedule_system1_ingest_threshold_respects_rate_limit_boundary(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch,
+) -> None:
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+
+    recent_task = queue.enqueue(
+        SYSTEM1_INGEST_TASK_NAME,
+        workspace_id=None,
+        data={"workspace_id": None},
+        available_at=0.0,
+        task_id="recent-completed-ingest",
+    )
+    assert queue.claim_next(now=90.0) is not None
+    queue.complete(recent_task.id, completed_at=100.0)
+
+    now = 1000.0
+    monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda: now)
+    journal.record("note 0", workspace_id="workspace-a")
+
+    initial = schedule_system1_ingest(queue, journal, "workspace-a", now=now)
+
+    assert initial is not None
+    assert initial.trigger == "system1_debounce"
+    assert initial.task.available_at == 4600.0
+
+    for index in range(1, 40):
+        now += 1.0
+        monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda current=now: current)
+        journal.record(f"note {index}", workspace_id="workspace-a")
+
+    accelerated = schedule_system1_ingest(queue, journal, "workspace-a", now=now)
+
+    assert accelerated is not None
+    assert accelerated.created is False
+    assert accelerated.task.id == initial.task.id
+    assert accelerated.trigger == "system1_threshold_rate_limited"
+    assert accelerated.task.available_at == 100.0 + SYSTEM1_AUTO_INGEST_RATE_LIMIT_SECONDS
+
+
+def test_schedule_system1_ingest_does_not_delay_pending_manual_task(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch,
+) -> None:
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+
+    recent_task = queue.enqueue(
+        SYSTEM1_INGEST_TASK_NAME,
+        workspace_id=None,
+        data={"workspace_id": None},
+        available_at=0.0,
+        task_id="recent-manual-success",
+    )
+    assert queue.claim_next(now=90.0) is not None
+    queue.complete(recent_task.id, completed_at=100.0)
+
+    manual_task = queue.enqueue(
+        SYSTEM1_INGEST_TASK_NAME,
+        workspace_id="workspace-a",
+        data={"workspace_id": "workspace-a"},
+        available_at=150.0,
+        task_id="manual-pending-ingest",
+    )
+
+    now = 200.0
+    monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda: now)
+    journal.record("note 0", workspace_id="workspace-a")
+
+    scheduled = schedule_system1_ingest(queue, journal, "workspace-a", now=now)
+
+    assert scheduled is not None
+    assert scheduled.created is False
+    assert scheduled.task.id == manual_task.id
+    assert scheduled.task.available_at == 150.0
+    assert scheduled.task.data == {"workspace_id": "workspace-a"}
+
+
+def test_schedule_system1_ingest_uses_manual_success_as_cooldown_anchor(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch,
+) -> None:
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+
+    manual_task = queue.enqueue(
+        SYSTEM1_INGEST_TASK_NAME,
+        workspace_id=None,
+        data={"workspace_id": None},
+        available_at=0.0,
+        task_id="manual-success-anchor",
+    )
+    assert queue.claim_next(now=490.0) is not None
+    queue.complete(manual_task.id, completed_at=500.0)
+
+    now = 550.0
+    for index in range(40):
+        entry_time = now + index
+        monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda current=entry_time: current)
+        journal.record(f"note {index}", workspace_id="workspace-a")
+
+    scheduled = schedule_system1_ingest(queue, journal, "workspace-a", now=now + 39.0)
+
+    assert scheduled is not None
+    assert scheduled.created is True
+    assert scheduled.trigger == "system1_threshold_rate_limited"
+    assert scheduled.task.available_at == 500.0 + SYSTEM1_AUTO_INGEST_RATE_LIMIT_SECONDS
+
+
+def test_schedule_system1_ingest_respects_active_suppression_window(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch,
+) -> None:
+
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+
+    now = datetime(2026, 3, 17, 22, 15).astimezone().timestamp()
+    monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda: now)
+    journal.record("quiet-hours note", workspace_id="workspace-a")
+
+    scheduled = schedule_system1_ingest(
+        queue,
+        journal,
+        "workspace-a",
+        now=now,
+        suppression_config=IngestSuppressionConfig(
+            enabled=True,
+            windows=[IngestSuppressionWindow(start_hour=22, end_hour=6)],
+        ),
+    )
+
+    assert scheduled is not None
+    assert scheduled.trigger == "system1_debounce_suppressed"
+    assert scheduled.task.available_at == pytest.approx(datetime(2026, 3, 18, 6, 0).astimezone().timestamp())
+
+
+def test_schedule_system1_ingest_continuation_bypasses_slow_auto_gates_and_reuses_global_task(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch,
+) -> None:
+
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+
+    recent_task = queue.enqueue(
+        SYSTEM1_INGEST_TASK_NAME,
+        workspace_id=None,
+        data={"workspace_id": None},
+        available_at=0.0,
+        task_id="recent-completed-ingest-for-continuation",
+    )
+    assert queue.claim_next(now=90.0) is not None
+    queue.complete(recent_task.id, completed_at=100.0)
+
+    now = 1000.0
+    monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda: now)
+    journal.record("note 0", workspace_id="workspace-a")
+
+    scheduled = schedule_system1_ingest(queue, journal, "workspace-a", now=now)
+
+    assert scheduled is not None
+    assert scheduled.trigger == "system1_debounce"
+    assert scheduled.task.available_at == 4600.0
+
+    continued = schedule_system1_ingest_continuation(queue, journal, "workspace-a", now=now + 5.0)
+
+    assert continued is not None
+    assert continued.created is False
+    assert continued.task.id == scheduled.task.id
+    assert continued.task.available_at == pytest.approx(now + 5.0)
+    assert continued.task.data["trigger"] == "system1_backlog_continuation"
+    assert queue.count_by_status() == {"completed": 1, "pending": 1}
+
