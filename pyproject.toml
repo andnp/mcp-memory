@@ -170,7 +170,6 @@ ignore = [
 "src/mcp_memory/storage/postgres_work_item_store.py" = ["E501"]
 "src/mcp_memory/storage/shared_read_cache.py" = ["E501"]
 "src/mcp_memory/storage/skill_review.py" = ["E501"]
-"src/mcp_memory/utils/db.py" = ["E501"]
 "tests/curation_fixtures.py" = ["E501"]
 "tests/large/test_e2e_user_flows.py" = ["E501"]
 "tests/medium/conftest.py" = ["E501"]
