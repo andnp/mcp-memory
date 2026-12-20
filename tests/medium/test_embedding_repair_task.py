@@ -18,17 +18,16 @@ from mcp_memory.core.tasks import (
     TaskRecord,
 )
 from mcp_memory.embedding_records import EmbeddingRecord
-from mcp_memory.embedding_repair_store import SQLiteEmbeddingRepairQueue
-from mcp_memory.embeddings import SQLiteVectorStore
 from mcp_memory.management.health_reporting import build_search_health
-from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
-from mcp_memory.storage.sqlite_task_queue import (
-    SQLiteTaskQueue,
-)
-from mcp_memory.storage.sqlite_work_item_store import SQLiteWorkItemRepository
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_embedding_repair_store import PostgresEmbeddingRepairQueue
+from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
+from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
+from mcp_memory.storage.postgres_vector_store import PostgresVectorStore
+from mcp_memory.storage.postgres_work_item_store import PostgresWorkItemRepository
 
-pytestmark = pytest.mark.small
+pytestmark = pytest.mark.medium
 
 
 class _QueueAwareFakeEmbedder:
@@ -93,7 +92,9 @@ class _IntegrityScanVectorStore:
                 "source_id": row.source_id,
                 "workspace_id": None,
                 "model_name": row.model_name,
-                "dimension": None if "invalid_payload_type" in row.issues else (3 if "dimension_mismatch" in row.issues else 2),
+                "dimension": (
+                    None if "invalid_payload_type" in row.issues else (3 if "dimension_mismatch" in row.issues else 2)
+                ),
                 "payload_type": "object" if "invalid_payload_type" in row.issues else "array",
                 "updated_at": row.updated_at,
                 "issues": list(row.issues),
@@ -157,12 +158,12 @@ class _IntegrityScanVectorStore:
 
 
 @pytest.mark.asyncio
-async def test_search_can_wait_for_queue_backed_embedding_repairs(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    work_items = SQLiteWorkItemRepository(db_manager)
-    embedding_repair_queue = SQLiteEmbeddingRepairQueue(db_manager)
-    vector_store = SQLiteVectorStore(db_manager)
+async def test_search_can_wait_for_queue_backed_embedding_repairs(postgres_manager: PostgresConnectionManager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    task_queue = PostgresTaskQueue(postgres_manager)
+    work_items = PostgresWorkItemRepository(postgres_manager)
+    embedding_repair_queue = PostgresEmbeddingRepairQueue(postgres_manager)
+    vector_store = PostgresVectorStore(postgres_manager)
     service = RelationalMemorySearchService(
         repository,
         config=Config(),
@@ -175,7 +176,7 @@ async def test_search_can_wait_for_queue_backed_embedding_repairs(db_manager) ->
     )
     ctx = ApplicationContext(
         workspace_id="workspace-alpha",
-        db_manager=db_manager,
+        db_manager=postgres_manager,
         repository=repository,
         task_queue=task_queue,
         work_items=work_items,
@@ -233,15 +234,17 @@ async def test_search_can_wait_for_queue_backed_embedding_repairs(db_manager) ->
     assert build_search_health(service).repair_wait_count == 1
 
 
-def test_search_without_worker_keeps_best_effort_results_and_queues_repairs(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    work_items = SQLiteWorkItemRepository(db_manager)
-    embedding_repair_queue = SQLiteEmbeddingRepairQueue(db_manager)
-    vector_store = SQLiteVectorStore(db_manager)
+def test_search_without_worker_keeps_best_effort_results_and_queues_repairs(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    task_queue = PostgresTaskQueue(postgres_manager)
+    work_items = PostgresWorkItemRepository(postgres_manager)
+    embedding_repair_queue = PostgresEmbeddingRepairQueue(postgres_manager)
+    vector_store = PostgresVectorStore(postgres_manager)
     service = RelationalMemorySearchService(
         repository,
-        config=__import__("mcp_memory.config", fromlist=["Config"]).Config(),
+        config=Config(),
         embedder=_QueueAwareFakeEmbedder(),
         vector_store=vector_store,
         task_queue=task_queue,
@@ -278,14 +281,14 @@ def test_search_without_worker_keeps_best_effort_results_and_queues_repairs(db_m
     assert health.last_repair_pending_count >= 1
 
 
-def test_search_queues_repairs_in_specialized_backlog_store(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    embedding_repair_queue = SQLiteEmbeddingRepairQueue(db_manager)
-    vector_store = SQLiteVectorStore(db_manager)
+def test_search_queues_repairs_in_specialized_backlog_store(postgres_manager: PostgresConnectionManager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    task_queue = PostgresTaskQueue(postgres_manager)
+    embedding_repair_queue = PostgresEmbeddingRepairQueue(postgres_manager)
+    vector_store = PostgresVectorStore(postgres_manager)
     service = RelationalMemorySearchService(
         repository,
-        config=__import__("mcp_memory.config", fromlist=["Config"]).Config(),
+        config=Config(),
         embedder=_QueueAwareFakeEmbedder(),
         vector_store=vector_store,
         task_queue=task_queue,
@@ -313,8 +316,8 @@ def test_search_queues_repairs_in_specialized_backlog_store(db_manager) -> None:
     assert queued_items[0].model_name == embedder.model_name
 
 
-def test_embedding_repair_queue_prune_completed_removes_old_rows(db_manager) -> None:
-    queue = SQLiteEmbeddingRepairQueue(db_manager)
+def test_embedding_repair_queue_prune_completed_removes_old_rows(postgres_manager: PostgresConnectionManager) -> None:
+    queue = PostgresEmbeddingRepairQueue(postgres_manager)
     item, created = queue.enqueue_unique(
         memory_id="memory-1",
         workspace_id=None,
@@ -333,9 +336,9 @@ def test_embedding_repair_queue_prune_completed_removes_old_rows(db_manager) -> 
     assert queue.list_items(limit=10) == []
 
 
-def test_versioned_embedding_repair_rejects_a_stale_write(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    vector_store = SQLiteVectorStore(db_manager)
+def test_versioned_embedding_repair_rejects_a_stale_write(postgres_manager: PostgresConnectionManager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    vector_store = PostgresVectorStore(postgres_manager)
     record = repository.create_memory(
         title="Versioned memory",
         content="first version",
@@ -383,9 +386,11 @@ def test_versioned_embedding_repair_rejects_a_stale_write(db_manager) -> None:
     assert stored.memory_updated_at == newer.updated_at
 
 
-def test_memory_embedding_maintenance_rebuilds_without_database_manager(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    vector_store = SQLiteVectorStore(db_manager)
+def test_memory_embedding_maintenance_rebuilds_without_database_manager(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    vector_store = PostgresVectorStore(postgres_manager)
     embedder = _QueueAwareFakeEmbedder()
     record = repository.create_memory(
         title="Rebuild policy",
@@ -404,7 +409,7 @@ def test_memory_embedding_maintenance_rebuilds_without_database_manager(db_manag
 
     maintenance = MemoryEmbeddingMaintenance(
         repository,
-        __import__("mcp_memory.config", fromlist=["Config"]).Config(),
+        Config(),
         embedder=embedder,
         vector_store=vector_store,
     )
@@ -422,9 +427,11 @@ def test_memory_embedding_maintenance_rebuilds_without_database_manager(db_manag
 
 
 @pytest.mark.asyncio
-async def test_embedding_repair_task_scans_integrity_and_repairs_missing_or_invalid_memory_rows(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    embedding_repair_queue = SQLiteEmbeddingRepairQueue(db_manager)
+async def test_embedding_repair_task_scans_integrity_and_repairs_missing_or_invalid_memory_rows(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    embedding_repair_queue = PostgresEmbeddingRepairQueue(postgres_manager)
     embedder = _QueueAwareFakeEmbedder()
 
     invalid_record = repository.create_memory(
