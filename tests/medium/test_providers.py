@@ -28,7 +28,7 @@ from mcp_memory.storage.sqlite_task_queue import (
 from mcp_memory.task_execution_store import TaskExecutionAttemptRepository
 from tests.sdk.providers import FakeCopilotClient, FakeCopilotClientFactory, FakeCopilotSession, FakeCopilotSessionEvent
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 
