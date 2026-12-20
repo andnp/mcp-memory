@@ -22,6 +22,19 @@ def parse_record_thought_arguments(arguments: dict) -> str:
     return require_string(arguments, "content")
 
 
+def parse_update_memory_record_arguments(arguments: dict) -> dict[str, str]:
+    changes = {
+        field: value
+        for field in ("title", "summary", "content", "status")
+        if (value := optional_string(arguments, field)) is not None
+    }
+    if "status" in changes and changes["status"] != "archived":
+        raise ValueError("status must be archived")
+    if not changes:
+        raise ValueError("at least one of title, summary, content, or status is required")
+    return {"memory_ref": require_string(arguments, "memory_ref"), **changes}
+
+
 def parse_skill_observation_arguments(arguments: dict) -> dict[str, object]:
     return {
         "title": require_string(arguments, "title"),
