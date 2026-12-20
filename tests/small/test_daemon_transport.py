@@ -33,33 +33,6 @@ def _daemon_transport_module():
     return daemon_transport
 
 
-def test_dispatch_management_request_deprecates_manual_link_mutation_routes() -> None:
-    routes = SimpleNamespace(service=SimpleNamespace())
-    metadata = SimpleNamespace(pid=1, status="running", daemon_scope="global", binary_path="mcp-memory", version="1.0", transport="stdio")
-
-    created = dispatch_management_request(
-        routes,
-        metadata,
-        "/api/admin/links",
-        {"source_id": "a", "target_id": "b", "link_type": "REFERENCES", "context": "ctx"},
-    )
-    deleted = dispatch_management_request(
-        routes,
-        metadata,
-        "/api/admin/links/delete",
-        {"source_id": "a", "target_id": "b", "link_type": "REFERENCES"},
-    )
-
-    assert created == {
-        "status": "error",
-        "error": "deprecated_manual_cleanup_endpoint:/api/admin/links use /api/admin/agents/run task_name=memory-curator",
-    }
-    assert deleted == {
-        "status": "error",
-        "error": "deprecated_manual_cleanup_endpoint:/api/admin/links/delete use /api/admin/agents/run task_name=memory-curator",
-    }
-
-
 def test_dispatch_management_request_uses_typed_management_capability() -> None:
     class _MaintenanceSpy:
         workspace_id = "workspace-a"

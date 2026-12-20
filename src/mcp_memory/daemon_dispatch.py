@@ -174,19 +174,6 @@ def dispatch_management_request(routes, metadata, path: str, payload: dict[str, 
         ).model_dump()
     if path == "/api/admin/search/repair":
         return serialize_payload(service.repair_search_index())
-    if path == "/api/admin/links":
-        return error_payload(
-            ValueError(
-                "deprecated_manual_cleanup_endpoint:/api/admin/links use /api/admin/agents/run task_name=memory-curator"
-            )
-        )
-    if path == "/api/admin/links/delete":
-        return error_payload(
-            ValueError(
-                "deprecated_manual_cleanup_endpoint:/api/admin/links/delete use /api/admin/agents/run task_name=memory-curator"
-            )
-        )
-
     memory_match = _MEMORY_DETAIL_PATH_RE.fullmatch(path)
     if memory_match is not None:
         return service.get_memory_detail(memory_match.group("memory_id")).model_dump()

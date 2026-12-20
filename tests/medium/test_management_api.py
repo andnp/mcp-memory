@@ -276,25 +276,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
             f"/api/admin/tasks/{running_task['task']['id']}/cancel",
             {"cancelled_by": "api-test", "reason": "operator_cancelled"},
         )
-        created_link = await _request_json(
-            metadata,
-            "/api/admin/links",
-            {
-                "source_id": primary.id,
-                "target_id": "ext:README.md",
-                "link_type": "REFERENCES",
-                "context": "Referenced from the dashboard admin flow.",
-            },
-        )
-        deleted_link = await _request_json(
-            metadata,
-            "/api/admin/links/delete",
-            {
-                "source_id": primary.id,
-                "target_id": "ext:README.md",
-                "link_type": "REFERENCES",
-            },
-        )
         app.state.routes.ctx.db_manager.get_connection().execute(
             "INSERT INTO ai_conversations (request_id, attempt, workspace_id, task_name, task_id, provider_key, provider_name, model_name, subprocess_pid, prompt_text, response_text, parsed_json, status, error_text, started_at, completed_at, duration_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
@@ -496,14 +477,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert cancel_task["task"]["cancellation_reason"] == "operator_cancelled"
         assert conversations["conversations"][0]["request_id"] == "req-api-1"
         assert conversations["conversations"][0]["subprocess_pid"] == 6543
-        assert created_link == {
-            "status": "error",
-            "error": "deprecated_manual_cleanup_endpoint:/api/admin/links use /api/admin/agents/run task_name=memory-curator",
-        }
-        assert deleted_link == {
-            "status": "error",
-            "error": "deprecated_manual_cleanup_endpoint:/api/admin/links/delete use /api/admin/agents/run task_name=memory-curator",
-        }
         assert dashboard is not None and '<div id="root"></div>' in dashboard
 
 
