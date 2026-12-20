@@ -37,7 +37,7 @@ from mcp_memory.core.ports.tool_dispatch import (
 from mcp_memory.core.providers import build_agentic_ai_provider, build_json_ai_provider
 from mcp_memory.core.providers.instrumented import InstrumentedAIProvider
 from mcp_memory.core.storage import ensure_memory_dirs
-from mcp_memory.curation_quality_store import PostgresCurationQualityStore, SQLiteCurationQualityStore
+from mcp_memory.curation_quality_store import PostgresCurationQualityStore
 from mcp_memory.daemon_ports import WritebackDependencies
 from mcp_memory.embeddings import build_embedder
 from mcp_memory.internal_tool_call_tracking import InternalToolCallTracker
@@ -402,9 +402,7 @@ def _daemon_writeback_dependencies(
 
 
 def _build_curation_quality_store(storage: StorageBackendResources) -> object:
-    if storage.backend == "postgres":
-        return PostgresCurationQualityStore(storage.db_manager)
-    return SQLiteCurationQualityStore(storage.db_manager)
+    return PostgresCurationQualityStore(storage.db_manager)
 
 
 def _close_resource_once(resource: object, closed_resource_ids: set[int]) -> None:

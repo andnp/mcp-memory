@@ -16,7 +16,7 @@ from mcp_memory.context import (
     ProviderCapabilities,
     TaskRuntimeCapabilities,
 )
-from mcp_memory.curation_quality_store import SQLiteCurationQualityStore
+from mcp_memory.curation_quality_store import PostgresCurationQualityStore
 from mcp_memory.daemon_lifecycle import FilesystemLock
 from mcp_memory.daemon_runtime import DaemonRuntimeSession
 from mcp_memory.internal_tool_call_tracking import InternalToolCallTracker
@@ -150,7 +150,7 @@ def test_create_runtime_composition_exposes_grouped_resources(monkeypatch, tmp_p
     assert composition.context.source_coverage is source_coverage
     assert composition.context.ingress_quality_evidence is ingress_quality_evidence
     assert composition.context.ingress_mutation_transaction is ingress_mutation_transaction
-    assert isinstance(composition.context.curation_quality, SQLiteCurationQualityStore)
+    assert isinstance(composition.context.curation_quality, PostgresCurationQualityStore)
     assert resources.embedder is embedder
     assert resources.provider_registry is provider_registry
     assert resources.internal_tool_call_tracker is composition.context.internal_tool_call_tracker
