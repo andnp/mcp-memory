@@ -192,12 +192,14 @@ class CopilotSDKProvider:
         self,
         *,
         model: str = "gpt-5.6-luna",
+        reasoning_effort: str | None = None,
         timeout_seconds: float = 60.0,
         max_retries: int = 1,
         cwd: str | None = None,
         observer: ProviderObserver | None = None,
     ) -> None:
         self._model = model
+        self._reasoning_effort = reasoning_effort
         self._timeout_seconds = timeout_seconds
         self._max_retries = max_retries
         self._cwd = cwd
@@ -314,6 +316,7 @@ class CopilotSDKProvider:
         async with client_factory(working_directory=self._cwd) as client:
             session = await client.create_session(
                 model=self._model,
+                reasoning_effort=self._reasoning_effort,
                 on_permission_request=_PermissionHandler.approve_all,
                 mcp_servers=self._mcp_servers(),
             )
@@ -393,6 +396,7 @@ class CopilotSDKAgenticProvider(CopilotSDKProvider):
         self,
         *,
         model: str = "gpt-5.6-luna",
+        reasoning_effort: str | None = None,
         timeout_seconds: float = 60.0,
         max_retries: int = 1,
         cwd: str | None = None,
@@ -400,7 +404,14 @@ class CopilotSDKAgenticProvider(CopilotSDKProvider):
         internal_server_name: str = "mcp-memory-internal",
         allowed_tool_names: tuple[str, ...] | None = None,
     ) -> None:
-        super().__init__(model=model, timeout_seconds=timeout_seconds, max_retries=max_retries, cwd=cwd, observer=observer)
+        super().__init__(
+            model=model,
+            reasoning_effort=reasoning_effort,
+            timeout_seconds=timeout_seconds,
+            max_retries=max_retries,
+            cwd=cwd,
+            observer=observer,
+        )
         self._internal_server_name = internal_server_name
         self._allowed_tool_names = tuple(allowed_tool_names or self._DEFAULT_INTERNAL_TOOL_NAMES)
 
@@ -532,6 +543,7 @@ class CopilotSDKAgenticProvider(CopilotSDKProvider):
         try:
             session = await client.create_session(
                 model=self._model,
+                reasoning_effort=self._reasoning_effort,
                 on_permission_request=globals()["PermissionHandler"].approve_all,
                 tools=tools,
                 mcp_servers=self._mcp_servers()

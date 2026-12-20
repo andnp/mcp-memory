@@ -25,6 +25,7 @@ def build_json_ai_provider(ai_config: AIConfig, workspace_root: Path | None = No
     if ai_config.provider == "copilot-sdk":
         return CopilotSDKProvider(
             model=ai_config.model,
+            reasoning_effort=ai_config.reasoning_effort,
             timeout_seconds=ai_config.timeout_seconds,
             max_retries=ai_config.max_retries,
             cwd=None if workspace_root is None else str(workspace_root),
@@ -36,6 +37,7 @@ def build_agentic_ai_provider(ai_config: AIConfig, workspace_root: Path | None =
     if ai_config.provider == "copilot-sdk":
         return CopilotSDKAgenticProvider(
             model=ai_config.model,
+            reasoning_effort=ai_config.reasoning_effort,
             timeout_seconds=ai_config.timeout_seconds,
             max_retries=ai_config.max_retries,
             cwd=None if workspace_root is None else str(workspace_root),
