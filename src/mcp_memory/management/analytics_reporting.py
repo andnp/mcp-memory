@@ -5,6 +5,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from statistics import median
 
+from mcp_memory.config import ModelPrice
 from mcp_memory.core.ports import SearchHealthPort
 from mcp_memory.core.ports.tasks import TaskReportingPort
 from mcp_memory.management.analytics_common import _bucket_starts, _datetime_to_timestamp
@@ -45,6 +46,7 @@ from mcp_memory.management.models import (
     QueueSnapshotPayload,
     SearchQualityPayload,
 )
+from mcp_memory.management.overview_reporting import build_provider_usage, build_token_usage_summary
 from mcp_memory.management.reporting_rows import (
     MaintenanceTaskRunRow,
     MemoryToolEventRow,
@@ -64,7 +66,6 @@ from mcp_memory.management.reporting_rows import (
     list_scoped_link_rows,
     list_scoped_memory_rows,
     list_task_run_rows_since,
-    summarize_token_usage,
 )
 from mcp_memory.management.route_audit import build_task_route_audit
 from mcp_memory.utils.sql_portable_runner import ManagementQueryAdapter
@@ -185,6 +186,7 @@ def build_nerd_metrics(
     workspace_id: str | None,
     task_queue: TaskReportingPort | None,
     provider_usage_repo,
+    model_prices: dict[str, ModelPrice],
     config,
     ai_json_provider,
     ai_agent_provider,
@@ -328,10 +330,8 @@ def build_nerd_metrics(
         now=generated_at,
         query_adapter=query_adapter,
     )
-    token_usage = summarize_token_usage(
-        provider_usage_repo,
-        workspace_id=workspace_id,
-        now=generated_at,
+    token_usage = build_token_usage_summary(
+        build_provider_usage(provider_usage_repo, workspace_id, model_prices, now=generated_at),
     )
 
     stats = [

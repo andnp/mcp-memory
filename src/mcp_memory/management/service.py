@@ -198,6 +198,9 @@ class ManagementService:
                 ai_agent_provider=self._ai_agent_provider,
                 ai_provider_registry=self._ai_provider_registry,
                 relational_search=self._relational_search,
+                model_prices=(
+                    DEFAULT_MODEL_PRICES if self._config is None else self._config.pricing.models
+                ),
                 search_health=self._search_health,
             )
         )

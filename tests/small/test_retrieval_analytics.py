@@ -18,6 +18,7 @@ from mcp_memory.application.ports import (
     MemorySearchPort,
     RetrievalTelemetryPort,
 )
+from mcp_memory.config import DEFAULT_MODEL_PRICES
 from mcp_memory.core.ports import MemoryIDResolutionPort
 from mcp_memory.management.analytics_reporting import build_nerd_metrics, build_retrieval_analytics
 from mcp_memory.management.reporting_rows import MemoryToolEventRow, ScopedMemoryRow
@@ -514,6 +515,7 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
             workspace_id=runtime.workspace_id,
             task_queue=runtime.task_queue,
             provider_usage_repo=ProviderUsageRepository(runtime.db_manager, workspace_id=runtime.workspace_id),
+            model_prices=DEFAULT_MODEL_PRICES,
             config=runtime.config,
             ai_json_provider=runtime.ai_json_provider,
             ai_agent_provider=runtime.ai_agent_provider,

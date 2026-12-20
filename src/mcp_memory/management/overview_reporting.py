@@ -94,6 +94,8 @@ def build_provider_usage(
     provider_usage_repo,
     workspace_id: str | None,
     model_prices: dict[str, ModelPrice],
+    *,
+    now: float | None = None,
 ) -> list[ProviderUsagePayload]:
     return [
         ProviderUsagePayload(
@@ -115,7 +117,7 @@ def build_provider_usage(
                 output_tokens=summary.output_tokens_last_day,
             ),
         )
-        for summary in provider_usage_repo.summarize_usage(workspace_id=workspace_id)
+        for summary in provider_usage_repo.summarize_usage(workspace_id=workspace_id, now=now)
     ]
 
 

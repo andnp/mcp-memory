@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from mcp_memory.application.ports import MemorySearchPort
+from mcp_memory.config import ModelPrice
 from mcp_memory.core.ports import SearchHealthPort
 from mcp_memory.management.agent_run_reporting import build_recent_agent_runs
 from mcp_memory.management.analytics_reporting import build_nerd_metrics
@@ -84,6 +85,7 @@ class AnalyticsServiceDependencies:
     ai_agent_provider: Any
     ai_provider_registry: Any
     relational_search: MemorySearchPort | None
+    model_prices: dict[str, ModelPrice]
     search_health: SearchHealthPort | None = None
 
 
@@ -143,6 +145,7 @@ class AnalyticsService:
             workspace_id=effective_workspace_id,
             task_queue=dependencies.task_queue,
             provider_usage_repo=dependencies.provider_usage_repo,
+            model_prices=dependencies.model_prices,
             config=dependencies.config,
             ai_json_provider=dependencies.ai_json_provider,
             ai_agent_provider=dependencies.ai_agent_provider,
