@@ -22,17 +22,14 @@ from mcp_memory.mutation_history import (
     RestoreResultStatus,
     RevisionRole,
 )
+from mcp_memory.mutation_history_contract import (
+    MAX_HISTORY_READ_LIMIT,
+    MutationHistoryIdentityConflictError,
+    MutationHistoryTerminalizationError,
+    event_identity_matches,
+    restore_request_identity_matches,
+)
 from mcp_memory.utils.db import DatabaseManager
-
-MAX_HISTORY_READ_LIMIT = 1000
-
-
-class MutationHistoryIdentityConflictError(ValueError):
-    """Raised when an idempotency key is reused for a different request."""
-
-
-class MutationHistoryTerminalizationError(ValueError):
-    """Raised when a terminal result conflicts with the first terminal result."""
 
 
 class SQLiteMutationHistoryStore:
@@ -124,7 +121,7 @@ class SQLiteMutationHistoryStore:
             candidates.append((self.get_event_by_idempotency_key(event.idempotency_key), False))
         for candidate, same_id in candidates:
             if candidate is not None:
-                if not _event_identity_matches(candidate, event, include_id=same_id):
+                if not event_identity_matches(candidate, event, include_id=same_id):
                     raise MutationHistoryIdentityConflictError(
                         f"mutation event idempotency identity is already in use for {candidate.id}"
                     )
@@ -362,7 +359,7 @@ class SQLiteMutationHistoryStore:
             ).fetchone()
             if existing is None:
                 raise
-            if not _restore_request_identity_matches(
+            if not restore_request_identity_matches(
                 request,
                 target_event_id=str(existing["target_event_id"]),
                 scope=str(existing["scope"]),
@@ -530,35 +527,3 @@ def _restore_result_from_row(row: sqlite3.Row, *, replay: bool = False) -> Resto
     )
 
 
-def _event_identity_matches(left: MutationEvent, right: MutationEvent, *, include_id: bool) -> bool:
-    left_data = left.model_dump(mode="json")
-    right_data = right.model_dump(mode="json")
-    for key in ("created_at", "terminalized_at"):
-        left_data.pop(key, None)
-        right_data.pop(key, None)
-    if not include_id:
-        left_data.pop("id", None)
-        right_data.pop("id", None)
-    return left_data == right_data
-
-
-def _restore_request_identity_matches(
-    request: RestoreRequest,
-    *,
-    target_event_id: str,
-    scope: str,
-    expected_record_tokens: Any,
-    expected_link_tokens: Any,
-    actor_id: object,
-    reason: str,
-    confirmation: bool,
-) -> bool:
-    return (
-        target_event_id == str(request.target_event_id)
-        and scope == str(request.scope)
-        and expected_record_tokens == {str(key): value for key, value in request.expected_record_tokens.items()}
-        and expected_link_tokens == request.expected_link_tokens
-        and actor_id == request.actor_id
-        and reason == request.reason
-        and confirmation == request.confirmation
-    )

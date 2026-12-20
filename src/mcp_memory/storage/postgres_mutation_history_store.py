@@ -22,12 +22,12 @@ from mcp_memory.mutation_history import (
     RestoreResultStatus,
     RevisionRole,
 )
-from mcp_memory.mutation_history_store import (
+from mcp_memory.mutation_history_contract import (
     MAX_HISTORY_READ_LIMIT,
     MutationHistoryIdentityConflictError,
     MutationHistoryTerminalizationError,
-    _event_identity_matches,
-    _restore_request_identity_matches,
+    event_identity_matches,
+    restore_request_identity_matches,
 )
 from mcp_memory.storage.session import CursorLike, DbConnectionLike, SessionManager
 
@@ -111,7 +111,7 @@ class PostgresMutationHistoryStore:
             candidates.append((self.get_event_by_idempotency_key(event.idempotency_key), False))
         for candidate, same_id in candidates:
             if candidate is not None:
-                if not _event_identity_matches(candidate, event, include_id=same_id):
+                if not event_identity_matches(candidate, event, include_id=same_id):
                     raise MutationHistoryIdentityConflictError(
                         f"mutation event idempotency identity is already in use for {candidate.id}"
                     )
@@ -364,7 +364,7 @@ class PostgresMutationHistoryStore:
         )
         if row is None:
             raise RuntimeError("restore request insert was not persisted")
-        if not _restore_request_identity_matches(
+        if not restore_request_identity_matches(
             request,
             target_event_id=str(row[1]),
             scope=str(row[2]),

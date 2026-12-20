@@ -20,7 +20,7 @@ from mcp_memory.mutation_history import (
     RestoreResultStatus,
     RevisionRole,
 )
-from mcp_memory.mutation_history_store import (
+from mcp_memory.mutation_history_contract import (
     MAX_HISTORY_READ_LIMIT,
     MutationHistoryIdentityConflictError,
     MutationHistoryTerminalizationError,
