@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from mcp_memory.core.task_results import TaskRunResult
+from mcp_memory.core.tasks import TaskRecord
 from mcp_memory.storage import postgres_task_queue as postgres_task_queue_module
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
 from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
@@ -343,3 +344,146 @@ class TestCancellationAndRunningTaskUpdates:
         assert errors == []
         updated = queue.get_task(task.id)
         assert updated.data["ingest_handled_entry_ids"] == [101, 202]
+
+
+class TestStaleRunningTaskRecovery:
+    def test_postgres_task_queue_does_not_recover_dead_subprocess_before_stale_threshold(
+        self,
+        postgres_manager: PostgresConnectionManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A task whose subprocess died is left alone until it has been stale for the threshold."""
+        queue = PostgresTaskQueue(postgres_manager)
+        task = queue.enqueue("pid-dead-task", task_id="pid-dead-task", available_at=0.0)
+
+        assert queue.claim_next(now=950.0) is not None
+        queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-dead", updated_at=951.0)
+        monkeypatch.setattr(postgres_task_queue_module, "_is_process_alive", lambda pid: False)
+
+        recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=100.0)
+
+        assert recovered == []
+        running = queue.get_task(task.id)
+        assert running.status == "running"
+        assert running.subprocess_pid == 9999
+        assert running.last_error is None
+
+    def test_postgres_task_queue_fails_dead_stale_subprocess_task(
+        self,
+        postgres_manager: PostgresConnectionManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A stale task whose subprocess has exited is failed with the subprocess named in the error."""
+        queue = PostgresTaskQueue(postgres_manager)
+        task = queue.enqueue("pid-dead-task", task_id="pid-dead-task", available_at=0.0)
+
+        assert queue.claim_next(now=10.0) is not None
+        queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-dead", updated_at=12.0)
+        monkeypatch.setattr(postgres_task_queue_module, "_is_process_alive", lambda pid: False)
+
+        recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=300.0)
+
+        assert [item.id for item in recovered] == [task.id]
+        failed = queue.get_task(task.id)
+        assert failed.status == "failed"
+        assert failed.last_error == "Provider subprocess 9999 exited unexpectedly"
+
+    def test_postgres_task_queue_retries_stale_task_without_provider_process(
+        self,
+        postgres_manager: PostgresConnectionManager,
+    ) -> None:
+        """A stale task with no subprocess is requeued with a backoff and an abandonment reason."""
+        queue = PostgresTaskQueue(postgres_manager)
+        task = queue.enqueue("pidless-task", task_id="pidless-task", available_at=0.0)
+
+        assert queue.claim_next(now=10.0) is not None
+
+        recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=300.0)
+
+        assert [item.id for item in recovered] == [task.id]
+        retried = queue.get_task(task.id)
+        assert retried.status == "pending"
+        assert retried.retries_count == 1
+        assert retried.last_error == "Task was abandoned without an active provider subprocess"
+        assert retried.available_at == pytest.approx(1005.0)
+
+    def test_postgres_task_queue_recent_progress_prevents_dead_subprocess_recovery(
+        self,
+        postgres_manager: PostgresConnectionManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A recent heartbeat keeps a task alive even when its subprocess has died."""
+        queue = PostgresTaskQueue(postgres_manager)
+        task = queue.enqueue("pid-dead-task", task_id="pid-heartbeat-task", available_at=0.0)
+
+        assert queue.claim_next(now=10.0) is not None
+        queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-live", updated_at=12.0)
+        queue.touch_running_task(task.id, updated_at=950.0)
+        monkeypatch.setattr(postgres_task_queue_module, "_is_process_alive", lambda pid: False)
+
+        recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=100.0)
+
+        assert recovered == []
+        running = queue.get_task(task.id)
+        assert running.status == "running"
+        assert running.updated_at == pytest.approx(950.0)
+
+    def test_postgres_task_queue_cancels_dead_stale_subprocess_when_cancellation_requested(
+        self,
+        postgres_manager: PostgresConnectionManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A stale task with a dead subprocess and a pending cancellation finishes as cancelled."""
+        queue = PostgresTaskQueue(postgres_manager)
+        task = queue.enqueue("pid-dead-task", task_id="pid-dead-task", available_at=0.0)
+
+        assert queue.claim_next(now=10.0) is not None
+        queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-dead", updated_at=12.0)
+        queue.request_cancel(task.id, cancelled_by="cli", reason="operator_cancelled", requested_at=20.0)
+        monkeypatch.setattr(postgres_task_queue_module, "_is_process_alive", lambda pid: False)
+
+        recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=300.0)
+
+        assert [item.id for item in recovered] == [task.id]
+        cancelled = queue.get_task(task.id)
+        assert cancelled.status == "cancelled"
+        assert cancelled.last_error == "operator_cancelled"
+        assert cancelled.subprocess_pid is None
+
+    def test_postgres_task_queue_retries_recovery_transition_after_transient_deadlock(
+        self,
+        postgres_manager: PostgresConnectionManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A recovery transition that hits a transient lock conflict is retried and still completes."""
+        queue = PostgresTaskQueue(postgres_manager)
+        task = queue.enqueue("pid-dead-task", task_id="pid-dead-task-retry", available_at=0.0)
+
+        assert queue.claim_next(now=10.0) is not None
+        queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-dead", updated_at=12.0)
+        monkeypatch.setattr(postgres_task_queue_module, "_is_process_alive", lambda pid: False)
+
+        attempts = 0
+        original_fail_permanently = queue.fail_permanently
+
+        def flaky_fail_permanently(
+            task_id: str,
+            error: str,
+            failed_at: float | None = None,
+            execution_epoch: int | None = None,
+        ) -> TaskRecord:
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise RuntimeError("deadlock detected")
+            return original_fail_permanently(task_id, error, failed_at=failed_at, execution_epoch=execution_epoch)
+
+        monkeypatch.setattr(queue, "fail_permanently", flaky_fail_permanently)
+
+        recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=300.0)
+
+        assert attempts == 2
+        assert [item.id for item in recovered] == [task.id]
+        failed = queue.get_task(task.id)
+        assert failed.status == "failed"
+        assert failed.last_error == "Provider subprocess 9999 exited unexpectedly"

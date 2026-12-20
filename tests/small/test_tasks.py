@@ -156,99 +156,6 @@ def test_database_manager_waits_for_short_write_lock_release(db_manager) -> None
     assert elapsed_seconds < (SQLITE_BUSY_TIMEOUT_MILLISECONDS / 1000.0)
 
 
-def test_sqlite_task_queue_does_not_recover_dead_subprocess_before_stale_threshold(
-    db_manager,
-    monkeypatch,
-) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("pid-dead-task", task_id="pid-dead-task", available_at=0.0)
-
-    assert queue.claim_next(now=950.0) is not None
-    queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-dead", updated_at=951.0)
-    monkeypatch.setattr("mcp_memory.core.tasks._is_process_alive", lambda pid: False)
-
-    recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=100.0)
-
-    assert recovered == []
-    running = queue.get_task(task.id)
-    assert running.status == "running"
-    assert running.subprocess_pid == 9999
-    assert running.last_error is None
-
-
-def test_sqlite_task_queue_fails_dead_stale_subprocess_task(db_manager, monkeypatch) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("pid-dead-task", task_id="pid-dead-task", available_at=0.0)
-
-    assert queue.claim_next(now=10.0) is not None
-    queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-dead", updated_at=12.0)
-    monkeypatch.setattr("mcp_memory.core.tasks._is_process_alive", lambda pid: False)
-
-    recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=300.0)
-
-    assert [item.id for item in recovered] == [task.id]
-    failed = queue.get_task(task.id)
-    assert failed.status == "failed"
-    assert failed.last_error == "Provider subprocess 9999 exited unexpectedly"
-
-
-def test_sqlite_task_queue_retries_stale_task_without_provider_process(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("pidless-task", task_id="pidless-task", available_at=0.0)
-
-    assert queue.claim_next(now=10.0) is not None
-
-    recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=300.0)
-
-    assert [item.id for item in recovered] == [task.id]
-    retried = queue.get_task(task.id)
-    assert retried.status == "pending"
-    assert retried.retries_count == 1
-    assert retried.last_error == "Task was abandoned without an active provider subprocess"
-    assert retried.available_at == pytest.approx(1005.0)
-
-
-def test_sqlite_task_queue_recent_progress_prevents_dead_subprocess_recovery(
-    db_manager,
-    monkeypatch,
-) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("pid-dead-task", task_id="pid-heartbeat-task", available_at=0.0)
-
-    assert queue.claim_next(now=10.0) is not None
-    queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-live", updated_at=12.0)
-    queue.touch_running_task(task.id, updated_at=950.0)
-    monkeypatch.setattr("mcp_memory.core.tasks._is_process_alive", lambda pid: False)
-
-    recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=100.0)
-
-    assert recovered == []
-    running = queue.get_task(task.id)
-    assert running.status == "running"
-    assert running.updated_at == pytest.approx(950.0)
-
-
-def test_sqlite_task_queue_cancels_dead_stale_subprocess_when_cancellation_requested(
-    db_manager,
-    monkeypatch,
-) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("pid-dead-task", task_id="pid-dead-task", available_at=0.0)
-
-    assert queue.claim_next(now=10.0) is not None
-    queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-dead", updated_at=12.0)
-    queue.request_cancel(task.id, cancelled_by="cli", reason="operator_cancelled", requested_at=20.0)
-    monkeypatch.setattr("mcp_memory.core.tasks._is_process_alive", lambda pid: False)
-
-    recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=300.0)
-
-    assert [item.id for item in recovered] == [task.id]
-    cancelled = queue.get_task(task.id)
-    assert cancelled.status == "cancelled"
-    assert cancelled.last_error == "operator_cancelled"
-    assert cancelled.subprocess_pid is None
-
-
 def test_runtime_task_worker_recover_running_task_marks_dead_subprocess_as_retryable(
     db_manager,
     monkeypatch,
@@ -462,38 +369,6 @@ def test_runtime_task_worker_classifies_dead_subprocess_recovery_before_applying
     assert recovered.task.last_error == "Provider subprocess 9999 exited unexpectedly"
     assert recovered.reconciliation_policy.is_retryable_interruption is True
     assert recovered.reconciliation_policy.termination_reason == "provider_subprocess_exited_retry"
-
-
-def test_sqlite_task_queue_retries_recovery_transition_after_transient_database_lock(
-    db_manager,
-    monkeypatch,
-) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("pid-dead-task", task_id="pid-dead-task-retry", available_at=0.0)
-
-    assert queue.claim_next(now=10.0) is not None
-    queue.set_running_process(task.id, subprocess_pid=9999, request_id="req-dead", updated_at=12.0)
-    monkeypatch.setattr("mcp_memory.core.tasks._is_process_alive", lambda pid: False)
-
-    attempts = 0
-    original_fail_permanently = queue.fail_permanently
-
-    def flaky_fail_permanently(task_id: str, error: str, failed_at: float | None = None):
-        nonlocal attempts
-        attempts += 1
-        if attempts == 1:
-            raise sqlite3.OperationalError("database is locked")
-        return original_fail_permanently(task_id, error, failed_at=failed_at)
-
-    monkeypatch.setattr(queue, "fail_permanently", flaky_fail_permanently)
-
-    recovered = queue.recover_abandoned_running_tasks(now=1000.0, stale_after_seconds=300.0)
-
-    assert attempts == 2
-    assert [item.id for item in recovered] == [task.id]
-    failed = queue.get_task(task.id)
-    assert failed.status == "failed"
-    assert failed.last_error == "Provider subprocess 9999 exited unexpectedly"
 
 
 def test_schedule_system1_ingest_debounces_then_pulls_forward_at_threshold(
