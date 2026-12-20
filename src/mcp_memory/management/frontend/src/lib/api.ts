@@ -55,6 +55,8 @@ export interface ProviderUsage {
   total_tokens_last_hour: number;
   total_tokens_last_day: number;
   token_usage_source: string | null;
+  cost_last_hour: number | null;
+  cost_last_day: number | null;
 }
 
 export interface RecentMemory {
@@ -127,6 +129,9 @@ export interface OverviewResponse {
     total_tokens_last_hour: number;
     total_tokens_last_day: number;
     token_usage_source: string | null;
+    cost_last_hour: number;
+    cost_last_day: number;
+    unpriced_calls_last_day: number;
   };
   tasks: { failed_count: number };
   embeddings: { backend: string | null; model_name: string | null; model_cached: boolean };
