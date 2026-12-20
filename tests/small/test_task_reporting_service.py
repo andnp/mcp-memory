@@ -5,7 +5,7 @@ from mcp_memory.management.task_reporting_service import (
     TaskReportingService,
     TaskReportingServiceDependencies,
 )
-from mcp_memory.utils.sql_portable_runner import SQLiteManagementQueryAdapter
+from mcp_memory.utils.sql_portable_runner import PostgresManagementQueryAdapter
 
 pytestmark = pytest.mark.small
 
@@ -22,7 +22,7 @@ def test_list_recent_agent_runs_passes_explicit_dependencies_and_arguments(monke
     ]
     seen: dict[str, object] = {}
 
-    query_adapter = SQLiteManagementQueryAdapter()
+    query_adapter = PostgresManagementQueryAdapter()
 
     def fake_build_recent_agent_runs(db_manager, workspace_id, *, limit, detail_level, query_adapter):
         seen.update(
