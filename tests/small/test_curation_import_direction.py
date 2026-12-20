@@ -5,7 +5,6 @@ import sys
 from pathlib import Path
 
 FORBIDDEN = {
-    "mcp_memory.curation_store",
     "mcp_memory.relational",
     "mcp_memory.storage",
     "mcp_memory.runtime",
@@ -63,17 +62,17 @@ def test_compatibility_roots_reject_unlisted_forbidden_imports():
 
 def test_curator_task_handler_scope_detects_forbidden_imports():
     path = ROOT / "task_handlers" / "curator_support.py"
-    tree = ast.parse("from mcp_memory.curation_store import SQLiteCurationStore\n")
+    tree = ast.parse("from mcp_memory.storage.postgres_curation_store import PostgresCurationStore\n")
     assert _find_violations(path, tree) == [
-        "task_handlers/curator_support.py: mcp_memory.curation_store.SQLiteCurationStore"
+        "task_handlers/curator_support.py: mcp_memory.storage.postgres_curation_store.PostgresCurationStore"
     ]
 
 
 def test_curator_task_handler_scope_detects_root_level_forbidden_imports():
     path = ROOT / "task_handlers" / "curator_support.py"
-    tree = ast.parse("from mcp_memory import curation_store\n")
+    tree = ast.parse("from mcp_memory import storage\n")
     assert _find_violations(path, tree) == [
-        "task_handlers/curator_support.py: mcp_memory.curation_store"
+        "task_handlers/curator_support.py: mcp_memory.storage"
     ]
 
 
