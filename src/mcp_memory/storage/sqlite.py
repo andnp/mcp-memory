@@ -15,7 +15,6 @@ from mcp_memory.embeddings import SQLiteVectorStore
 from mcp_memory.relational.repository import SQLiteRelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.storage.guarded_health_check import GuardedHealthCheck
-from mcp_memory.storage.sqlite_task_queue import SQLiteTaskQueue
 from mcp_memory.storage.types import StorageBackendResources, StorageBootstrapSpec
 from mcp_memory.utils.db import DatabaseManager
 
@@ -51,7 +50,6 @@ def build_sqlite_runtime_components(
     journal = System1Journal(db_manager)
     repository = SQLiteRelationalMemoryRepository(db_manager)
     vector_store = SQLiteVectorStore(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
     provider_usage = None
     runtime_logs = None
     task_execution_attempts = None
@@ -65,7 +63,7 @@ def build_sqlite_runtime_components(
         embedder=embedder,
         vector_store=vector_store,
         database_health=database_health,
-        task_queue=task_queue,
+        task_queue=None,
         work_items=work_items,
         embedding_repair_queue=embedding_repair_queue,
         background_repair_wait_seconds=5.0 if enable_background_repair_queue else 0.0,
@@ -77,7 +75,7 @@ def build_sqlite_runtime_components(
         embedder=embedder,
         vector_store=vector_store,
         database_health=database_health,
-        task_queue=task_queue,
+        task_queue=None,
         work_items=work_items,
         embedding_repair_queue=embedding_repair_queue,
         embedding_maintenance=embedding_maintenance,
@@ -93,7 +91,7 @@ def build_sqlite_runtime_components(
         relational_search=relational_search,
         embedding_maintenance=embedding_maintenance,
         read_cache=None,
-        task_queue=task_queue,
+        task_queue=None,
         provider_usage=provider_usage,
         runtime_logs=runtime_logs,
         provider_policy_events=None,
