@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from mcp_memory.core.curation_identity import graph_token, record_token
+from mcp_memory.core.curation_models import CurationVerificationDescriptor
 from mcp_memory.curation_action_store import (
     CurationActionReceipt,
 )
@@ -419,3 +420,63 @@ def test_postgres_protection_writer_waits_for_action_commit(postgres_storage_con
     finally:
         action_manager.close()
         protection_manager.close()
+
+
+def test_postgres_receipt_round_trips_verification_descriptor(postgres_storage_config) -> None:
+    """A committed receipt keeps the verification descriptor it was written with."""
+    manager, _repository, run, first, _second = _seed(postgres_storage_config)
+    descriptor = CurationVerificationDescriptor(
+        operation="archive_memory",
+        target_ids=[UUID(first.id)],
+        target_status="archived",
+    )
+    receipt = PostgresCurationActionStore(manager).execute_action(
+        run_id=run.run_id,
+        action_id=uuid4(),
+        target_ids=[str(first.id)],
+        expected_tokens={str(first.id): record_token(first)},
+        operation="archive_memory",
+        verification_descriptor=descriptor,
+        apply=lambda transaction: (
+            transaction.update_memory(str(first.id), status="archived"),
+            MutationResult("archive_memory", [first.id]),
+        )[1],
+    )
+
+    stored = PostgresCurationStore(manager).get_receipt(run.run_id, receipt.action_id)
+    assert stored is not None
+    assert stored.verification_descriptor == descriptor
+    manager.close()
+
+
+def test_postgres_descriptor_is_part_of_receipt_identity(postgres_storage_config) -> None:
+    """Replaying an action with a different descriptor is rejected as an identity collision."""
+    manager, _repository, run, first, _second = _seed(postgres_storage_config)
+    base = CurationVerificationDescriptor(
+        operation="archive_memory",
+        target_ids=[UUID(first.id)],
+        target_status="archived",
+    )
+    changed = CurationVerificationDescriptor(
+        operation="rewrite_memory",
+        target_ids=[UUID(first.id)],
+        target_status="active",
+    )
+    arguments: dict[str, Any] = {
+        "run_id": run.run_id,
+        "action_id": uuid4(),
+        "target_ids": [str(first.id)],
+        "expected_tokens": {str(first.id): record_token(first)},
+        "operation": "archive_memory",
+        "verification_descriptor": base,
+        "apply": lambda transaction: (
+            transaction.update_memory(str(first.id), status="archived"),
+            MutationResult("archive_memory", [first.id]),
+        )[1],
+    }
+    store = PostgresCurationActionStore(manager)
+    store.execute_action(**arguments)
+
+    with pytest.raises(CurationActionFatalError, match="identity collision"):
+        store.execute_action(**{**arguments, "verification_descriptor": changed})
+    manager.close()
