@@ -2,12 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from mcp_memory.relational.repository import RelationalMemoryRepository
-from tests.small.maintenance_candidate_query_contract import (
-    assert_maintenance_candidate_query_contract,
-)
+from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
+from tests.support.postgres_queries import executemany_postgres
 
-pytestmark = pytest.mark.small
+pytestmark = pytest.mark.medium
 
 
 def _create(repository, memory_id: str, *, updated_at: str, workspace_id: str = "workspace-a", **kwargs):
@@ -24,8 +22,8 @@ def _create(repository, memory_id: str, *, updated_at: str, workspace_id: str = 
     return record
 
 
-def test_candidate_queries_are_global_bounded_and_skip_recent_window(db_manager, monkeypatch) -> None:
-    repository = RelationalMemoryRepository(db_manager)
+def test_candidate_queries_are_global_bounded_and_skip_recent_window(postgres_manager, monkeypatch) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     _create(
         repository,
         "cold-global-old",
@@ -51,8 +49,8 @@ def test_candidate_queries_are_global_bounded_and_skip_recent_window(db_manager,
     assert len(random_records) == 3
 
 
-def test_never_surfaced_candidates_have_explicit_deterministic_order(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
+def test_never_surfaced_candidates_have_explicit_deterministic_order(postgres_manager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     _create(repository, "never-b", updated_at="2025-01-02T00:00:00+00:00")
     _create(repository, "never-a", updated_at="2025-01-01T00:00:00+00:00")
     surfaced = _create(repository, "surfaced", updated_at="2020-01-01T00:00:00+00:00")
@@ -65,8 +63,8 @@ def test_never_surfaced_candidates_have_explicit_deterministic_order(db_manager)
     assert [record.id for record in second] == [record.id for record in first]
 
 
-def test_oversized_thin_and_orphan_queries_apply_strategy_predicates(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
+def test_oversized_thin_and_orphan_queries_apply_strategy_predicates(postgres_manager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     _create(repository, "normal", updated_at="2026-01-01T00:00:00+00:00")
     _create(
         repository,
@@ -99,8 +97,8 @@ def test_oversized_thin_and_orphan_queries_apply_strategy_predicates(db_manager)
     ]
 
 
-def test_quality_signal_queries_cover_each_persisted_signal(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
+def test_quality_signal_queries_cover_each_persisted_signal(postgres_manager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     _create(
         repository,
         "trace",
@@ -170,8 +168,8 @@ def test_quality_signal_queries_cover_each_persisted_signal(db_manager) -> None:
     )] == ["raw-ingress"]
 
 
-def test_seeded_random_candidates_are_reproducible_and_tie_broken(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
+def test_seeded_random_candidates_are_reproducible_and_tie_broken(postgres_manager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     for index in range(8):
         _create(
             repository,
@@ -188,25 +186,20 @@ def test_seeded_random_candidates_are_reproducible_and_tie_broken(db_manager) ->
     assert len({record.id for record in first}) == 8
 
 
-def test_shared_candidate_query_contract(db_manager) -> None:
-    assert_maintenance_candidate_query_contract(RelationalMemoryRepository(db_manager))
-
-
-def test_retrieval_quality_candidates_rank_repeated_low_conversion_hits(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
+def test_retrieval_quality_candidates_rank_repeated_low_conversion_hits(postgres_manager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     poor = _create(repository, "poor", updated_at="2026-01-01T00:00:00+00:00")
     good = _create(repository, "good", updated_at="2026-01-02T00:00:00+00:00")
-    connection = db_manager.get_connection()
     rows = [(f"poor-{i}", poor.id, 1, 2) for i in range(3)]
     rows += [(f"good-{i}", good.id, 1, 1) for i in range(2)]
-    connection.executemany(
+    executemany_postgres(
+        postgres_manager,
         "INSERT INTO memory_tool_events "
         "(invocation_id, caller_kind, event_kind, memory_id, result_rank, result_count, created_at) "
-        "VALUES (?, 'operator', 'search', ?, ?, ?, ?)",
+        "VALUES (%s, 'operator', 'search', %s, %s, %s, %s)",
         [(invocation, memory_id, rank, count, float(index))
          for index, (invocation, memory_id, rank, count) in enumerate(rows)],
     )
-    connection.commit()
 
     candidates = repository.query_retrieval_quality_candidates(limit=1)
 
