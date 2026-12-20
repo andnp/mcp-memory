@@ -647,12 +647,10 @@ def _default_provider_routing_data() -> dict[str, Any]:
         },
         "task_routes": {
             "ingest-system1": ["copilot-mini"],
-            "deduplicator": ["copilot-mini"],
             "memory-curator": ["copilot-strong", "copilot-mini"],
         },
         "task_classes": {
             "ingest-system1": "cheap_agentic",
-            "deduplicator": "cheap_agentic",
             "memory-curator": "premium_agentic",
             "graph-linker": "cheap_json",
             "conflict-detector": "cheap_json",

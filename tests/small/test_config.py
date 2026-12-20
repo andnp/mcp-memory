@@ -315,7 +315,6 @@ def test_default_config_is_created_once(tmp_path: Path) -> None:
     assert created == config_path
     assert config_path.exists()
     assert loaded.provider_routing.task_routes["ingest-system1"] == ["copilot-mini"]
-    assert loaded.provider_routing.task_routes["deduplicator"] == ["copilot-mini"]
     assert loaded.provider_routing.task_routes["memory-curator"] == ["copilot-strong", "copilot-mini"]
     assert loaded.provider_routing.fallback_to_json_only is False
     assert loaded.provider_routing.task_classes["memory-curator"] == "premium_agentic"

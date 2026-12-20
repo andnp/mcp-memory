@@ -23,7 +23,6 @@ def test_load_config_prefers_created_default(tmp_path: Path) -> None:
     assert config.daemon.host == "127.0.0.1"
     assert config.search_ranking.calibration_threshold == 0.035
     assert config.provider_routing.task_routes["ingest-system1"] == ["copilot-mini"]
-    assert config.provider_routing.task_routes["deduplicator"] == ["copilot-mini"]
     assert config.provider_routing.task_routes["memory-curator"] == ["copilot-strong", "copilot-mini"]
     assert config.provider_routing.default_json_route == ["copilot-mini"]
     assert config.provider_routing.default_agentic_route == ["copilot-mini"]
