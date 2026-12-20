@@ -8,8 +8,9 @@ from textual.widgets import DataTable, Static
 
 from mcp_memory.cli_tui import MemoryMonitorApp
 from mcp_memory.mcp.runtime import create_runtime
+from tests.support.postgres_queries import execute_postgres
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 @pytest.mark.asyncio
@@ -45,8 +46,9 @@ async def test_memory_monitor_app_renders_runtime_snapshot(monkeypatch, tmp_path
         assert runtime.task_queue.claim_next(now=10.0) is not None
         runtime.task_queue.complete(task.id, completed_at=12.0, run_result={"lines_compressed": 5})
 
-        runtime.db_manager.get_connection().execute(
-            "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 runtime.workspace_id,
                 "memory-curator",
@@ -59,8 +61,9 @@ async def test_memory_monitor_app_renders_runtime_snapshot(monkeypatch, tmp_path
                 None,
             ),
         )
-        runtime.db_manager.get_connection().execute(
-            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
             (
                 runtime.workspace_id,
                 "daemon",
@@ -71,7 +74,6 @@ async def test_memory_monitor_app_renders_runtime_snapshot(monkeypatch, tmp_path
                 "{}",
             ),
         )
-        runtime.db_manager.get_connection().commit()
 
         app = MemoryMonitorApp(runtime=runtime, interval_seconds=60.0)
         async with app.run_test() as pilot:
