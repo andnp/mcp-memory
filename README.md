@@ -305,18 +305,6 @@ mode = "readonly" # or "writeback"
 Use `mode = "readonly"` for readthrough/degraded cached search+read behavior.
 Use `mode = "writeback"` only if you want the current narrow `record_thought` outbox fallback; broader offline mutation is still deferred.
 
-If you already have SQLite data, dry-run the migration first:
-
-```bash
-uv run mcp-memory admin migrate-sqlite-to-postgres --dry-run --postgres-dsn 'postgresql://mcp_memory:change-me@127.0.0.1:5432/mcp_memory'
-```
-
-Then perform the import:
-
-```bash
-uv run mcp-memory admin migrate-sqlite-to-postgres --postgres-dsn 'postgresql://mcp_memory:change-me@127.0.0.1:5432/mcp_memory'
-```
-
 `embeddings.provider` defaults to `sentence-transformers`. To use an Ollama
 embedding model instead, set the provider, model, and Ollama endpoint:
 
