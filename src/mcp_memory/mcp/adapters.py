@@ -61,7 +61,7 @@ def parse_search_arguments(arguments: dict, *, caller_kind: str = "external") ->
                 "status": None,
                 "tags": (),
                 "include_superseded": False,
-                "debug": False,
+                "debug": caller_kind == "operator" and optional_bool(arguments, "debug", False),
             }
         )
     return parsed
