@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol
 
-from mcp_memory.task_execution_store import TaskExecutionAttemptRecord
+from mcp_memory.task_execution_records import TaskExecutionAttemptRecord
 
 
 class TaskExecutionAttemptRepositoryLike(Protocol):

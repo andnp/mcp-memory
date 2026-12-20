@@ -4,7 +4,7 @@ import time
 from dataclasses import dataclass
 
 from mcp_memory.storage.session import CursorLike, DbConnectionLike, SessionManager
-from mcp_memory.task_execution_store import TaskExecutionAttemptRecord
+from mcp_memory.task_execution_records import TaskExecutionAttemptRecord
 
 
 def _coerce_int(value: object) -> int:
