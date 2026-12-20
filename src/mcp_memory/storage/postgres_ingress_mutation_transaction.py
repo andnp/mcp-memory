@@ -15,7 +15,7 @@ from mcp_memory.core.ingress_evidence import (
     SourceCoverage,
 )
 from mcp_memory.core.ingress_identity import action_identity, canonical_payload_digest
-from mcp_memory.core.journal import RECOVERABLE_RETENTION_SECONDS
+from mcp_memory.core.journal_entries import RECOVERABLE_RETENTION_SECONDS
 from mcp_memory.core.ports.ingress import SourceCoverageAssignmentConflictError
 from mcp_memory.core.ports.memory import MemoryRecord
 from mcp_memory.storage.ingress_mutation_uow import (

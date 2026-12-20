@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from threading import Event, Lock, Thread
 from typing import cast
 
-from mcp_memory.core.journal import JournalEntry, System1Journal
+from mcp_memory.core.journal import System1Journal
+from mcp_memory.core.journal_entries import JournalEntry
 from mcp_memory.core.maintenance_idle import resume_paused_recurring_maintenance
 from mcp_memory.core.ports.journal import RecordThoughtWritebackPort
 from mcp_memory.core.ports.tasks import TaskQueue, TaskRecord

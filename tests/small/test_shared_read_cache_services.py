@@ -14,7 +14,7 @@ import pytest
 from mcp_memory.application.ports import CACHE_SCHEMA_VERSION, MemorySearchPort
 from mcp_memory.config import Config
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core.journal import JournalEntry
+from mcp_memory.core.journal_entries import JournalEntry
 from mcp_memory.integrations.searchkernel_record_pipeline import MEMORY_SEARCH_POLICY_VERSION
 from mcp_memory.mcp import services as services_module
 from mcp_memory.mcp.services import read_memory_record_service, record_thought_service, search_memory_records_service

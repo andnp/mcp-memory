@@ -4,7 +4,8 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from mcp_memory.core.journal import _ALL_WORKSPACES, System1Journal
+from mcp_memory.core.journal import System1Journal
+from mcp_memory.core.journal_entries import ALL_WORKSPACES
 from mcp_memory.core.ports.tasks import TaskQueue, TaskRecord, TaskReportingPort
 
 _ALL_WORKSPACES_WIRE = "*"
@@ -229,19 +230,19 @@ def _enqueue_system1_ingest_task(
 
 def resolve_pending_workspace_id(journal: System1Journal, workspace_id: str | None):
     if workspace_id == _ALL_WORKSPACES_WIRE:
-        return _ALL_WORKSPACES
+        return ALL_WORKSPACES
     if workspace_id is None:
-        return _ALL_WORKSPACES
+        return ALL_WORKSPACES
     pending_count = journal.count_by_status(workspace_id=workspace_id).get("pending", 0)
     if pending_count > 0 or workspace_id is None:
         return workspace_id
-    if journal.count_by_status(workspace_id=_ALL_WORKSPACES).get("pending", 0) > 0:
-        return _ALL_WORKSPACES
+    if journal.count_by_status(workspace_id=ALL_WORKSPACES).get("pending", 0) > 0:
+        return ALL_WORKSPACES
     return workspace_id
 
 
 def _serialize_pending_workspace_id(workspace_id: object) -> str | None:
-    if workspace_id is _ALL_WORKSPACES:
+    if workspace_id is ALL_WORKSPACES:
         return _ALL_WORKSPACES_WIRE
     return workspace_id if isinstance(workspace_id, str) else None
 

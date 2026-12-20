@@ -5,33 +5,10 @@ from __future__ import annotations
 import logging
 import time
 
+from mcp_memory.core.journal_entries import ALL_WORKSPACES, RECOVERABLE_RETENTION_SECONDS, JournalEntry
 from mcp_memory.utils.db import DatabaseManager
 
 logger = logging.getLogger(__name__)
-_ALL_WORKSPACES = object()
-RECOVERABLE_RETENTION_SECONDS = 48 * 60 * 60
-
-
-class JournalEntry:
-    """A single System 1 journal entry."""
-
-    __slots__ = ("content", "id", "status", "timestamp", "workspace_id")
-
-    def __init__(self, id: int, content: str, workspace_id: str | None, timestamp: float, status: str) -> None:
-        self.id = id
-        self.content = content
-        self.workspace_id = workspace_id
-        self.timestamp = timestamp
-        self.status = status
-
-    def to_dict(self) -> dict:
-        return {
-            "id": self.id,
-            "content": self.content,
-            "workspace_id": self.workspace_id,
-            "timestamp": self.timestamp,
-            "status": self.status,
-        }
 
 
 class System1Journal:
@@ -97,14 +74,14 @@ class System1Journal:
             id=entry_id, content=content, workspace_id=workspace_id, timestamp=now, status="pending"
         )
 
-    def get_pending(self, limit: int = 50, workspace_id: str | None | object = _ALL_WORKSPACES) -> list[JournalEntry]:
+    def get_pending(self, limit: int = 50, workspace_id: str | None | object = ALL_WORKSPACES) -> list[JournalEntry]:
         """Get pending entries, oldest first."""
         conn = self._db.get_connection()
         clauses = ["status = 'pending'"]
         params: list[object] = []
         if workspace_id is None:
             clauses.append("workspace_id IS NULL")
-        elif workspace_id is not _ALL_WORKSPACES:
+        elif workspace_id is not ALL_WORKSPACES:
             clauses.append("workspace_id = ?")
             params.append(workspace_id)
         query = (
@@ -123,7 +100,7 @@ class System1Journal:
         *,
         task_id: str,
         limit: int = 50,
-        workspace_id: str | None | object = _ALL_WORKSPACES,
+        workspace_id: str | None | object = ALL_WORKSPACES,
         claimed_at: float | None = None,
     ) -> list[JournalEntry]:
         """Claim pending entries for one task, oldest first, atomically."""
@@ -138,7 +115,7 @@ class System1Journal:
             params: list[object] = []
             if workspace_id is None:
                 clauses.append("workspace_id IS NULL")
-            elif workspace_id is not _ALL_WORKSPACES:
+            elif workspace_id is not ALL_WORKSPACES:
                 clauses.append("workspace_id = ?")
                 params.append(workspace_id)
 
@@ -345,7 +322,7 @@ class System1Journal:
         conn.commit()
         return cursor.rowcount
 
-    def count_by_status(self, workspace_id: str | None | object = _ALL_WORKSPACES) -> dict[str, int]:
+    def count_by_status(self, workspace_id: str | None | object = ALL_WORKSPACES) -> dict[str, int]:
         """Count entries by status."""
         conn = self._db.get_connection()
         clauses: list[str] = []
@@ -353,7 +330,7 @@ class System1Journal:
         query = "SELECT status, COUNT(*) FROM system1_journal"
         if workspace_id is None:
             clauses.append("workspace_id IS NULL")
-        elif workspace_id is not _ALL_WORKSPACES:
+        elif workspace_id is not ALL_WORKSPACES:
             clauses.append("workspace_id = ?")
             params.append(workspace_id)
         if clauses:
@@ -362,13 +339,13 @@ class System1Journal:
         rows = conn.execute(query, params).fetchall()
         return {row[0]: row[1] for row in rows}
 
-    def get_oldest_pending_timestamp(self, workspace_id: str | None | object = _ALL_WORKSPACES):
+    def get_oldest_pending_timestamp(self, workspace_id: str | None | object = ALL_WORKSPACES):
         conn = self._db.get_connection()
         clauses = ["status = 'pending'"]
         params: list[object] = []
         if workspace_id is None:
             clauses.append("workspace_id IS NULL")
-        elif workspace_id is not _ALL_WORKSPACES:
+        elif workspace_id is not ALL_WORKSPACES:
             clauses.append("workspace_id = ?")
             params.append(workspace_id)
         row = conn.execute(
@@ -379,14 +356,14 @@ class System1Journal:
             return None
         return float(row[0])
 
-    def get_latest_thought_timestamp(self, workspace_id: str | None | object = _ALL_WORKSPACES) -> float | None:
+    def get_latest_thought_timestamp(self, workspace_id: str | None | object = ALL_WORKSPACES) -> float | None:
         """Return the most recent thought timestamp regardless of journal status."""
         conn = self._db.get_connection()
         clauses: list[str] = []
         params: list[object] = []
         if workspace_id is None:
             clauses.append("workspace_id IS NULL")
-        elif workspace_id is not _ALL_WORKSPACES:
+        elif workspace_id is not ALL_WORKSPACES:
             clauses.append("workspace_id = ?")
             params.append(workspace_id)
 

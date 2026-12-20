@@ -6,7 +6,7 @@ from collections.abc import Sequence
 import pytest
 from searchkernel.utils.similarity import cosine_similarity_lists
 
-from mcp_memory.core.journal import _ALL_WORKSPACES
+from mcp_memory.core.journal_entries import ALL_WORKSPACES
 from mcp_memory.core.ports.work_items import EXECUTION_LANE_DETERMINISTIC
 from mcp_memory.embedding_integrity_event_store import (
     EMBEDDING_INTEGRITY_EVENT_KIND_BLOCKED_FALLBACK_WRITE,
@@ -851,7 +851,7 @@ def test_postgres_system1_journal_records_and_moves_claims_to_recoverable() -> N
     assert journal.get_pending(workspace_id="workspace-a") == []
     assert journal.get_oldest_pending_timestamp(workspace_id="workspace-a") is None
     assert journal.get_recent(limit=2)[0].id == entry_two.id
-    assert journal.get_latest_thought_timestamp(_ALL_WORKSPACES) == pytest.approx(entry_two.timestamp)
+    assert journal.get_latest_thought_timestamp(ALL_WORKSPACES) == pytest.approx(entry_two.timestamp)
 
 
 def test_postgres_work_item_repository_deduplicates_idempotency_keys() -> None:

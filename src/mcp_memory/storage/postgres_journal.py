@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 
-from mcp_memory.core.journal import _ALL_WORKSPACES, RECOVERABLE_RETENTION_SECONDS, JournalEntry
+from mcp_memory.core.journal_entries import ALL_WORKSPACES, RECOVERABLE_RETENTION_SECONDS, JournalEntry
 from mcp_memory.storage.postgres_store_support import optional_connection, require_connection
 from mcp_memory.storage.session import DbConnectionLike, SessionManager
 
@@ -85,7 +85,7 @@ class PostgresSystem1Journal:
         assert entry_id is not None
         return JournalEntry(id=entry_id, content=stripped, workspace_id=workspace_id, timestamp=now, status="pending")
 
-    def get_pending(self, limit: int = 50, workspace_id: str | None | object = _ALL_WORKSPACES) -> list[JournalEntry]:
+    def get_pending(self, limit: int = 50, workspace_id: str | None | object = ALL_WORKSPACES) -> list[JournalEntry]:
         return self._list_entries(
             base_clause="status = 'pending'",
             workspace_id=workspace_id,
@@ -98,7 +98,7 @@ class PostgresSystem1Journal:
         *,
         task_id: str,
         limit: int = 50,
-        workspace_id: str | None | object = _ALL_WORKSPACES,
+        workspace_id: str | None | object = ALL_WORKSPACES,
         claimed_at: float | None = None,
     ) -> list[JournalEntry]:
         if not task_id or not task_id.strip():
@@ -278,7 +278,7 @@ class PostgresSystem1Journal:
             connection.commit()
         return updated
 
-    def count_by_status(self, workspace_id: str | None | object = _ALL_WORKSPACES) -> dict[str, int]:
+    def count_by_status(self, workspace_id: str | None | object = ALL_WORKSPACES) -> dict[str, int]:
         clauses: list[str] = []
         params: list[object] = []
         self._append_workspace_clause(clauses, params, workspace_id)
@@ -294,7 +294,7 @@ class PostgresSystem1Journal:
                 rows = cursor.fetchall()
         return {str(row[0]): _coerce_int(row[1]) for row in rows}
 
-    def get_oldest_pending_timestamp(self, workspace_id: str | None | object = _ALL_WORKSPACES):
+    def get_oldest_pending_timestamp(self, workspace_id: str | None | object = ALL_WORKSPACES):
         clauses = ["status = 'pending'"]
         params: list[object] = []
         self._append_workspace_clause(clauses, params, workspace_id)
@@ -308,7 +308,7 @@ class PostgresSystem1Journal:
             return None
         return _coerce_float(row[0])
 
-    def get_latest_thought_timestamp(self, workspace_id: str | None | object = _ALL_WORKSPACES) -> float | None:
+    def get_latest_thought_timestamp(self, workspace_id: str | None | object = ALL_WORKSPACES) -> float | None:
         clauses: list[str] = []
         params: list[object] = []
         self._append_workspace_clause(clauses, params, workspace_id)
@@ -326,7 +326,7 @@ class PostgresSystem1Journal:
         return _coerce_float(row[0])
 
     def get_recent(self, limit: int = 10) -> list[JournalEntry]:
-        return self._list_entries(base_clause=None, workspace_id=_ALL_WORKSPACES, order_by="timestamp DESC", limit=limit)
+        return self._list_entries(base_clause=None, workspace_id=ALL_WORKSPACES, order_by="timestamp DESC", limit=limit)
 
     def _normalize_claimed_entry_ids(self, task_id: str, entry_ids: list[int] | None) -> list[int]:
         if not task_id or not task_id.strip():
@@ -387,6 +387,6 @@ class PostgresSystem1Journal:
     def _append_workspace_clause(self, clauses: list[str], params: list[object], workspace_id: str | None | object) -> None:
         if workspace_id is None:
             clauses.append("workspace_id IS NULL")
-        elif workspace_id is not _ALL_WORKSPACES:
+        elif workspace_id is not ALL_WORKSPACES:
             clauses.append("workspace_id = %s")
             params.append(workspace_id)

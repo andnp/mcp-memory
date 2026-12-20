@@ -6,7 +6,7 @@ from typing import cast
 import pytest
 
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core.journal import JournalEntry
+from mcp_memory.core.journal_entries import JournalEntry
 from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.core.task_handlers import ingest as ingest_module
 from mcp_memory.core.task_handlers.ingest import _persist_ingress_batch_evidence, process_ingest_batch
