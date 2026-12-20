@@ -158,9 +158,26 @@ def test_searchkernel_defaults_to_lenient_failure_mode() -> None:
     assert config.rerank_policy == "cross_encoder"
     assert config.rerank_budget == 10
     assert config.rerank_model == "BAAI/bge-reranker-v2-m3"
+    assert config.rerank_blend_weight == 0.5
     assert config.active_feature_fingerprint() == (
         "rerank:cross_encoder:10:BAAI/bge-reranker-v2-m3"
     )
+
+
+def test_searchkernel_loads_rerank_blend_weight(tmp_path: Path) -> None:
+    """Load the cross-encoder share of the blended rerank score from TOML."""
+    config_path = tmp_path / "blend-searchkernel-config.toml"
+    config_path.write_text(
+        """
+[searchkernel]
+rerank_blend_weight = 0.8
+""",
+        encoding="utf-8",
+    )
+
+    loaded = load_config(config_path)
+
+    assert loaded.searchkernel.rerank_blend_weight == 0.8
 
 
 def test_searchkernel_loads_advanced_policy_settings(tmp_path: Path) -> None:
@@ -220,6 +237,8 @@ rerank_model = "cross-encoder/ms-marco-MiniLM-L-6-v2"
         ("rerank_policy", "cross-encoder", "rerank_policy"),
         ("rerank_budget", -1, "rerank_budget"),
         ("rerank_model", "", "rerank_model"),
+        ("rerank_blend_weight", -0.1, "rerank_blend_weight"),
+        ("rerank_blend_weight", 1.1, "rerank_blend_weight"),
     ],
 )
 def test_searchkernel_rejects_invalid_advanced_policy_settings(

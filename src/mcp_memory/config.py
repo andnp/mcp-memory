@@ -427,6 +427,7 @@ class SearchKernelConfig:
     rerank_policy: SearchKernelRerankPolicy = "cross_encoder"
     rerank_budget: int = 10
     rerank_model: str = "BAAI/bge-reranker-v2-m3"
+    rerank_blend_weight: float = 0.5
 
     def __post_init__(self) -> None:
         if self.failure_mode not in {"strict", "lenient"}:
@@ -447,6 +448,8 @@ class SearchKernelConfig:
             raise ValueError("searchkernel.rerank_model must not be empty")
         if self.rerank_budget < 0:
             raise ValueError("searchkernel.rerank_budget must be >= 0")
+        if not 0.0 <= self.rerank_blend_weight <= 1.0:
+            raise ValueError("searchkernel.rerank_blend_weight must be between 0 and 1")
         if self.rerank_policy == "disabled" and self.rerank_budget != 0:
             raise ValueError(
                 "searchkernel.rerank_budget must be 0 when rerank_policy is disabled"
@@ -849,6 +852,7 @@ def ensure_default_config_exists(config_path: Path | None = None) -> Path:
         "rerank_policy": "cross_encoder",
         "rerank_budget": 10,
         "rerank_model": "BAAI/bge-reranker-v2-m3",
+        "rerank_blend_weight": 0.5,
     }
     document["provider_routing"] = _default_provider_routing_data()
     document["ingest_suppression"] = {
