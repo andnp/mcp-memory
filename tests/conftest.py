@@ -8,7 +8,6 @@ import pytest
 import tomlkit
 
 from mcp_memory.config import ensure_default_config_exists, resolve_default_config_path
-from mcp_memory.core.journal import System1Journal
 from mcp_memory.integrations import searchkernel_record_pipeline
 from mcp_memory.utils.db import DatabaseManager
 from tests.sdk.mcp import FakeToolRuntime
@@ -97,11 +96,6 @@ def db_manager(temp_db_path: Path) -> Generator[DatabaseManager]:
         yield manager
     finally:
         manager.close()
-
-
-@pytest.fixture
-def system1_journal(db_manager: DatabaseManager) -> System1Journal:
-    return System1Journal(db_manager)
 
 
 @pytest.fixture

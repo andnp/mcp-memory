@@ -214,7 +214,6 @@ ignore = [
 "tests/small/test_ingress_source.py" = ["E501"]
 "tests/small/test_instrumented_provider.py" = ["E501"]
 "tests/small/test_internal_ingest_services.py" = ["E501"]
-"tests/small/test_journal.py" = ["E501"]
 "tests/small/test_maintenance_framework.py" = ["E501"]
 "tests/small/test_maintenance_memory_gc.py" = ["E501"]
 "tests/small/test_management_scope_policy.py" = ["E501"]
