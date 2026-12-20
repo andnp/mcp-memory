@@ -119,6 +119,7 @@ class _MemorySearchSignalContext:
     top_semantic_score: float = 0.0
     top_score: float = float("-inf")
     top_record_id: str = ""
+    engine_scores: dict[str, float] = field(default_factory=dict)
 
     def diagnostic(self) -> str:
         return (
@@ -765,6 +766,8 @@ def _adjust_score(
         keyword_candidates_present=keyword_candidates_present,
     )
     adjusted_score = ranked[0][1] if ranked else 0.0
+    if signal_context is not None:
+        signal_context.engine_scores[record.id] = adjusted_score
     if signal_context is not None and (
         adjusted_score > signal_context.top_score
         or (
