@@ -17,7 +17,6 @@ from benchmarks.search_quality import (
     SearchQualityMetrics,
     TopicEmbedder,
     load_corpus,
-    run_in_process,
     run_search_quality,
     seed_search_quality_records,
 )
@@ -89,19 +88,6 @@ def postgres_quality_context(
             label_to_id,
             pipeline,
         )
-
-
-def test_search_quality_sqlite_baseline_is_corpus_ordered() -> None:
-    """Run the versioned corpus through the real local SQLite search path."""
-    corpus = load_corpus()
-    metrics = run_in_process(corpus)
-
-    assert metrics.corpus_version == corpus.version
-    assert [case.evaluation_label for case in metrics.cases] == [
-        entry.evaluation_label for entry in corpus.entries
-    ]
-    assert metrics.hit_at_1 == 1.0
-    assert metrics.hit_at_5 == 1.0
 
 
 def _vector_corpus_metrics(

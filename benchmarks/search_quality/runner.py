@@ -1,4 +1,4 @@
-"""Run the labeled search-quality corpus in a local SQLite process."""
+"""Run the labeled search-quality corpus against a local Postgres store."""
 
 from __future__ import annotations
 
@@ -8,18 +8,16 @@ import time
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Literal, Protocol, TypedDict, cast
 
 from mcp_memory.config import Config
 from mcp_memory.core.ports.memory import MemoryRecord
 from mcp_memory.daemon import ensure_daemon_started
 from mcp_memory.daemon_transport import request_daemon_json
-from mcp_memory.embeddings import SQLiteVectorStore
-from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
-from mcp_memory.utils.db import DatabaseManager
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
+from mcp_memory.storage.postgres_vector_store import PostgresVectorStore
 
 from .corpus import SearchQualityCase, SearchQualityCorpus, load_corpus
 from .metrics import SearchObservation, SearchQualityMetrics, evaluate_corpus
@@ -513,11 +511,10 @@ def run_policy_comparison(
 
 
 def build_local_policy_builders(
-    repository: RelationalMemoryRepository,
+    repository: PostgresRelationalMemoryRepository,
     label_to_id: Mapping[str, str],
     *,
-    db_manager: DatabaseManager,
-    vector_store: SQLiteVectorStore,
+    vector_store: PostgresVectorStore,
     embedder: TopicEmbedder | None = None,
     config: Config | None = None,
     requested_policies: Collection[PolicyName] = (),
@@ -562,7 +559,6 @@ def build_local_policy_builders(
         builders[policy] = _local_policy_builder(
             repository,
             id_to_label,
-            db_manager=db_manager,
             vector_store=vector_store,
             embedder=resolved_embedder,
             config=policy_config,
@@ -591,11 +587,10 @@ def _local_policy_config(config: Config, policy: PolicyName) -> Config:
 
 
 def _local_policy_builder(
-    repository: RelationalMemoryRepository,
+    repository: PostgresRelationalMemoryRepository,
     id_to_label: Mapping[str, str],
     *,
-    db_manager: DatabaseManager,
-    vector_store: SQLiteVectorStore,
+    vector_store: PostgresVectorStore,
     embedder: TopicEmbedder,
     config: Config,
 ) -> PolicyBuilder:
@@ -1076,45 +1071,42 @@ def _error_code(exc: Exception) -> str:
 def run_in_process(
     corpus: SearchQualityCorpus | None = None,
     config: Config | None = None,
+    *,
+    connection_manager: PostgresConnectionManager,
 ) -> SearchQualityMetrics:
-    """Run the default corpus against temporary relational and vector stores."""
+    """Run the corpus against a caller-owned scratch Postgres database."""
     selected_corpus = corpus or load_corpus()
-    with TemporaryDirectory() as directory:
-        manager = DatabaseManager(Path(directory) / "search-quality.db")
-        try:
-            repository = RelationalMemoryRepository(manager)
-            label_to_id = seed_search_quality_records(repository)
-            service = RelationalMemorySearchService(
-                repository,
-                config or Config(),
-                embedder=TopicEmbedder(),
-                vector_store=SQLiteVectorStore(manager),
-            )
-            id_to_label = {memory_id: label for label, memory_id in label_to_id.items()}
+    repository = PostgresRelationalMemoryRepository(connection_manager)
+    label_to_id = seed_search_quality_records(repository)
+    service = RelationalMemorySearchService(
+        repository,
+        config or Config(),
+        embedder=TopicEmbedder(),
+        vector_store=PostgresVectorStore(connection_manager),
+    )
+    id_to_label = {memory_id: label for label, memory_id in label_to_id.items()}
 
-            def search_case(case: SearchQualityCase) -> SearchObservation:
-                started = time.perf_counter()
-                workspace_id = None if case.workspace == "global" else case.workspace
-                results = service.search_memories(
-                    case.query,
-                    workspace_id=workspace_id,
-                    ranking_workspace_id=(
-                        "workspace" if case.workspace == "global" else None
-                    ),
-                    limit=case.acceptable_top_k,
-                    side_effect_free=True,
-                )
-                return SearchObservation(
-                    result_labels=tuple(
-                        id_to_label.get(result.memory_id, "unknown")
-                        for result in results
-                    ),
-                    latency_ms=(time.perf_counter() - started) * 1000.0,
-                )
+    def search_case(case: SearchQualityCase) -> SearchObservation:
+        started = time.perf_counter()
+        workspace_id = None if case.workspace == "global" else case.workspace
+        results = service.search_memories(
+            case.query,
+            workspace_id=workspace_id,
+            ranking_workspace_id=(
+                "workspace" if case.workspace == "global" else None
+            ),
+            limit=case.acceptable_top_k,
+            side_effect_free=True,
+        )
+        return SearchObservation(
+            result_labels=tuple(
+                id_to_label.get(result.memory_id, "unknown")
+                for result in results
+            ),
+            latency_ms=(time.perf_counter() - started) * 1000.0,
+        )
 
-            return run_search_quality(selected_corpus, search_case)
-        finally:
-            manager.close()
+    return run_search_quality(selected_corpus, search_case)
 
 
 def seed_search_quality_records(
