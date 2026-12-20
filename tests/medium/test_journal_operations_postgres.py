@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from threading import Event
 
 import pytest
 
@@ -97,3 +98,100 @@ def test_flush_record_thought_writeback_outbox_resumes_maintenance_and_schedules
     assert ingest_task.status == "pending"
     assert ingest_task.data["trigger"].startswith("system1_debounce")
     assert ingest_task.data["journal_workspace_id"] == "*"
+
+
+def test_record_thought_does_not_flush_writeback_outbox_on_request_path(
+    postgres_manager: PostgresConnectionManager,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Recording a thought queues older outbox work without flushing it on the request path."""
+    journal = PostgresSystem1Journal(postgres_manager)
+    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
+    assert cache.enqueue_record_thought_outbox_entry(
+        content="older queued thought",
+        workspace_id="workspace-a",
+        timestamp=1.0,
+        max_entries=10,
+    ) is not None
+
+    def _unexpected_flush(*args, **kwargs):
+        raise AssertionError("writeback flushing belongs to the daemon loop")
+
+    monkeypatch.setattr(journal_operations_module, "flush_record_thought_writeback_outbox", _unexpected_flush)
+
+    payload = journal_operations_module.RecordThoughtOperation(
+        journal,
+        task_queue=None,
+        workspace_id="workspace-a",
+        writeback_cache=cache,
+        max_outbox_entries=10,
+    ).execute("new thought")
+
+    assert payload["status"] == "recorded"
+    assert "flushed_writeback_entries" not in payload
+    assert cache.count_record_thought_outbox_entries() == 1
+    assert [entry.content for entry in journal.get_pending(limit=10)] == ["new thought"]
+
+
+def test_flush_record_thought_writeback_outbox_does_not_duplicate_late_completion(
+    postgres_manager: PostgresConnectionManager,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A journal write that completes after the request timed out is not duplicated by the outbox flush."""
+    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
+    unblock_record = Event()
+    completed = Event()
+
+    class SlowDelegatingJournal(PostgresSystem1Journal):
+        def record_with_timestamp(
+            self,
+            content: str,
+            workspace_id: str | None = None,
+            *,
+            timestamp: float | None = None,
+        ):
+            try:
+                assert unblock_record.wait(timeout=1.0)
+                return super().record_with_timestamp(content, workspace_id=workspace_id, timestamp=timestamp)
+            finally:
+                completed.set()
+
+    journal = SlowDelegatingJournal(postgres_manager)
+
+    monkeypatch.setattr(
+        journal_operations_module,
+        "_RECORD_THOUGHT_AUTHORITATIVE_TIMEOUT_SECONDS",
+        0.01,
+    )
+
+    response = journal_operations_module.RecordThoughtOperation(
+        journal,
+        task_queue=None,
+        workspace_id="workspace-a",
+        suppression_config=None,
+        writeback_cache=cache,
+        max_outbox_entries=4,
+    ).execute("slow thought")
+
+    assert response["degraded"] is True
+    assert response["cache_status"] == "writeback_queued"
+    assert cache.count_record_thought_outbox_entries() == 1
+
+    unblock_record.set()
+    assert completed.wait(timeout=1.0)
+    assert [entry.content for entry in journal.get_pending(limit=10, workspace_id="workspace-a")] == ["slow thought"]
+
+    flush_result = journal_operations_module.flush_record_thought_writeback_outbox(
+        journal,
+        task_queue=None,
+        suppression_config=None,
+        writeback_cache=cache,
+    )
+
+    pending_entries = journal.get_pending(limit=10, workspace_id="workspace-a")
+    assert flush_result.flushed_count == 1
+    assert flush_result.flushed_workspace_ids == ("workspace-a",)
+    assert cache.count_record_thought_outbox_entries() == 0
+    assert [entry.content for entry in pending_entries] == ["slow thought"]
