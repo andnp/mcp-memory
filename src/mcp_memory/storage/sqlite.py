@@ -15,7 +15,6 @@ from mcp_memory.curation_action_store import SQLiteCurationActionStore
 from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.embedding_repair_store import SQLiteEmbeddingRepairQueue
 from mcp_memory.embeddings import SQLiteVectorStore
-from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
 from mcp_memory.relational.repository import SQLiteRelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.storage.guarded_health_check import GuardedHealthCheck
@@ -109,7 +108,7 @@ def build_sqlite_runtime_components(
         work_items=work_items,
         embedding_repair_queue=embedding_repair_queue,
         vector_store=vector_store,
-        mutation_history=SQLiteMutationHistoryStore(db_manager),
+        mutation_history=None,
         curation=SQLiteCurationStore(db_manager),
         curation_action_store=SQLiteCurationActionStore(db_manager),
         direct_mutation_evidence=None,

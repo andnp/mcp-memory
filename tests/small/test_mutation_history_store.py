@@ -3,14 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
-from mcp_memory.utils.db import SCHEMA_VERSION, DatabaseManager
+from mcp_memory.utils.db import SCHEMA_VERSION
 from mcp_memory.utils.db_schema import (
     apply_legacy_additive_migrations,
     create_current_schema,
     finalize_schema_setup,
 )
-from tests.small.mutation_history_repository_contract import assert_mutation_history_repository_contract
 
 pytestmark = pytest.mark.small
 
@@ -66,6 +64,3 @@ def test_legacy_schema_migration_adds_history_tables_without_requiring_data(tmp_
     finally:
         conn.close()
 
-
-def test_sqlite_mutation_history_repository_contract(db_manager: DatabaseManager) -> None:
-    assert_mutation_history_repository_contract(lambda: SQLiteMutationHistoryStore(db_manager))
