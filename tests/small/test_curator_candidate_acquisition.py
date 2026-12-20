@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -8,6 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from mcp_memory.core.curation_models import CampaignHypothesis, CampaignRetrievalProblem
+from mcp_memory.core.task_handlers import curator_support
 from mcp_memory.core.task_handlers.constants import CURATOR_TASK_NAME
 from mcp_memory.core.task_handlers.curator_support import (
     CuratorCandidateRequest,
@@ -142,6 +144,77 @@ def test_seed_uses_global_bounded_queries_without_task_workspace_filter() -> Non
     assert all("workspace_id" not in call for call in repository.calls)
     assert all(call["seed"] == "curator-whole-corpus-task" for call in repository.calls)
     assert batch.records[0].workspace_ids == ["workspace-other"]
+
+
+def _days_ago(days: int) -> str:
+    return (datetime.now(UTC) - timedelta(days=days)).isoformat()
+
+
+def test_curator_cold_storage_samples_only_long_quiet_memories(monkeypatch) -> None:
+    quiet = _record("cold-quiet", updated_at=_days_ago(90))
+    accessed = replace(_record("cold-accessed", updated_at=_days_ago(90)), last_accessed_at=_days_ago(3))
+    surfaced = replace(_record("cold-surfaced", updated_at=_days_ago(90)), last_surfaced_at=_days_ago(3))
+    young = _record("cold-young", updated_at=_days_ago(5))
+    repository = _BackendRepository({
+        "retrieval-quality": [],
+        "cold-storage": [accessed, surfaced, young, quiet],
+        "never-surfaced": [],
+        "oversized/thin": [],
+        "orphan/low-support": [],
+        "quality-signal": [],
+        "seeded-random": [],
+    })
+    ctx: Any = SimpleNamespace(
+        repository=repository,
+        relational_search=None,
+        db_manager=None,
+        workspace_id=None,
+    )
+    # The recency lane admits any recent record by design; blank it to isolate the cold-sampled lanes.
+    monkeypatch.setattr(curator_support, "sort_recent_curator_candidates", lambda _candidates: [])
+
+    batch = select_curator_seed_batch(ctx, _task("cold-storage"), seed_limit=10)
+
+    assert [record.id for record in batch.records] == ["cold-quiet"]
+
+
+def test_curator_cold_storage_run_keeps_explicit_goal_records() -> None:
+    expected_id = uuid4()
+    expected = _record(str(expected_id), updated_at=_days_ago(5))
+    repository = _BackendRepository({
+        "retrieval-quality": [],
+        "cold-storage": [_record("cold-quiet", updated_at=_days_ago(90))],
+        "never-surfaced": [],
+        "oversized/thin": [],
+        "orphan/low-support": [],
+        "quality-signal": [],
+        "seeded-random": [],
+    })
+    repository.by_id[expected.id] = expected
+    ctx: Any = SimpleNamespace(
+        repository=repository,
+        relational_search=None,
+        memory_retrieval=None,
+        db_manager=None,
+        workspace_id=None,
+    )
+    hypothesis = CampaignHypothesis(
+        query="",
+        retrieval_problem=CampaignRetrievalProblem.RETRIEVAL_QUALITY,
+        expected_memory_ids=[expected_id],
+    )
+
+    batch = acquire_curator_candidates(
+        ctx,
+        CuratorCandidateRequest(
+            task_id="goal-cold-task",
+            requested_strategy="cold-storage",
+            limit=5,
+            campaign_hypothesis=hypothesis,
+        ),
+    )
+
+    assert expected.id in [record.id for record in batch.records]
 
 
 def test_quality_signal_route_can_revisit_cooled_failed_repair(db_manager) -> None:
