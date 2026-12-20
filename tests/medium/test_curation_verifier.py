@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from uuid import UUID, uuid4
 
 import pytest
 
+from mcp_memory.config import PostgresStorageConfig
 from mcp_memory.core.curation_identity import record_token
 from mcp_memory.core.curation_models import (
     AbsentLinkAssertion,
@@ -23,18 +25,27 @@ from mcp_memory.core.curation_models import (
 )
 from mcp_memory.core.curation_verifier import CurationVerifier, _state_token
 from mcp_memory.core.ports.memory import MemoryReadContext
-from mcp_memory.curation_action_store import SQLiteCurationActionStore
 from mcp_memory.curation_records import CurationReceiptState, CurationRun, CurationRunState
-from mcp_memory.curation_store import SQLiteCurationStore
-from mcp_memory.relational.repository import RelationalMemoryRepository
-from mcp_memory.utils.db import DatabaseManager
+from mcp_memory.storage.postgres import ensure_postgres_schema
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_curation_action_store import PostgresCurationActionStore
+from mcp_memory.storage.postgres_curation_store import PostgresCurationStore
+from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
 from tests.support.curation_executor import CurationExecutor
 
-pytestmark = pytest.mark.small
+pytestmark = pytest.mark.medium
+
+
+@pytest.fixture
+def manager(postgres_storage_config: PostgresStorageConfig) -> Iterator[PostgresConnectionManager]:
+    ensure_postgres_schema(postgres_storage_config)
+    connection_manager = PostgresConnectionManager(postgres_storage_config)
+    yield connection_manager
+    connection_manager.close()
 
 
 class _CountingMaintenanceReader:
-    def __init__(self, repository: RelationalMemoryRepository) -> None:
+    def __init__(self, repository: PostgresRelationalMemoryRepository) -> None:
         self.repository = repository
         self.peek_calls: list[str] = []
 
@@ -62,8 +73,8 @@ class _CountingMaintenanceReader:
         )
 
 
-def _seed(db_manager: DatabaseManager) -> tuple[RelationalMemoryRepository, CurationRun, UUID]:
-    repository = RelationalMemoryRepository(db_manager)
+def _seed(manager: PostgresConnectionManager) -> tuple[PostgresRelationalMemoryRepository, CurationRun, UUID]:
+    repository = PostgresRelationalMemoryRepository(manager)
     memory_id = uuid4()
     repository.create_memory(
         "Original title",
@@ -80,7 +91,7 @@ def _seed(db_manager: DatabaseManager) -> tuple[RelationalMemoryRepository, Cura
         context_fingerprint="test-context",
         state=CurationRunState.EXECUTING,
     )
-    SQLiteCurationStore(db_manager).create_run(run)
+    PostgresCurationStore(manager).create_run(run)
     return repository, run, memory_id
 
 
@@ -206,25 +217,25 @@ def _archive_action(memory_id: UUID, token: str) -> ArchiveMemoryAction:
 
 
 def _verifier(
-    db_manager: DatabaseManager,
-    repository: RelationalMemoryRepository,
+    manager: PostgresConnectionManager,
+    repository: PostgresRelationalMemoryRepository,
 ) -> tuple[CurationVerifier, _CountingMaintenanceReader]:
     reader = _CountingMaintenanceReader(repository)
-    return CurationVerifier(SQLiteCurationStore(db_manager), reader), reader
+    return CurationVerifier(PostgresCurationStore(manager), reader), reader
 
 
-def test_normalize_verifies_exact_after_token_from_fresh_maintenance_read(db_manager: DatabaseManager) -> None:
-    repository, run, memory_id = _seed(db_manager)
+def test_normalize_verifies_exact_after_token_from_fresh_maintenance_read(manager: PostgresConnectionManager) -> None:
+    repository, run, memory_id = _seed(manager)
     before = repository.get_memory(str(memory_id))
     assert before is not None
     action = _normalize_action(memory_id, record_token(before))
-    receipt = CurationExecutor(SQLiteCurationActionStore(db_manager)).execute_normalize(
+    receipt = CurationExecutor(PostgresCurationActionStore(manager)).execute_normalize(
         action,
         run_id=run.run_id,
         memory_type=before.type,
     )
 
-    verifier, reader = _verifier(db_manager, repository)
+    verifier, reader = _verifier(manager, repository)
     verified = verifier.verify(receipt, action)
 
     assert verified.status is CurationReceiptState.VERIFIED
@@ -233,9 +244,9 @@ def test_normalize_verifies_exact_after_token_from_fresh_maintenance_read(db_man
 
 
 def test_descriptor_remove_link_rejects_remaining_endpoint_edge_with_other_context(
-    db_manager: DatabaseManager,
+    manager: PostgresConnectionManager,
 ) -> None:
-    repository, run, source_id = _seed(db_manager)
+    repository, run, source_id = _seed(manager)
     target_id = uuid4()
     repository.create_memory(
         "Target",
@@ -273,7 +284,7 @@ def test_descriptor_remove_link_rejects_remaining_endpoint_edge_with_other_conte
             ],
         ),
     )
-    receipt = CurationExecutor(SQLiteCurationActionStore(db_manager)).execute_remove_link(
+    receipt = CurationExecutor(PostgresCurationActionStore(manager)).execute_remove_link(
         action,
         run_id=run.run_id,
         source_type=source.type,
@@ -301,32 +312,32 @@ def test_descriptor_remove_link_rejects_remaining_endpoint_edge_with_other_conte
             "verification_descriptor": descriptor,
         }
     )
-    store = SQLiteCurationStore(db_manager)
+    store = PostgresCurationStore(manager)
     assert store.transition_receipt(
         run.run_id,
         receipt.action_id,
         CurationReceiptState.APPLIED_UNVERIFIED,
         updated,
     ) is not None
-    verifier, _reader = _verifier(db_manager, repository)
+    verifier, _reader = _verifier(manager, repository)
     verified = verifier.verify_descriptor(updated, descriptor)
     assert verified.status is CurationReceiptState.VERIFICATION_FAILED
     assert verified.error_code == "edge_still_present"
 
 
-def test_normalize_mismatch_is_verification_failed_and_terminal(db_manager: DatabaseManager) -> None:
-    repository, run, memory_id = _seed(db_manager)
+def test_normalize_mismatch_is_verification_failed_and_terminal(manager: PostgresConnectionManager) -> None:
+    repository, run, memory_id = _seed(manager)
     before = repository.get_memory(str(memory_id))
     assert before is not None
     action = _normalize_action(memory_id, record_token(before))
-    receipt = CurationExecutor(SQLiteCurationActionStore(db_manager)).execute_normalize(
+    receipt = CurationExecutor(PostgresCurationActionStore(manager)).execute_normalize(
         action,
         run_id=run.run_id,
         memory_type=before.type,
     )
     repository.update_memory(str(memory_id), title="changed after commit")
 
-    verifier, reader = _verifier(db_manager, repository)
+    verifier, reader = _verifier(manager, repository)
     failed = verifier.verify(receipt, action)
     replay = verifier.verify(receipt, action)
 
@@ -336,37 +347,37 @@ def test_normalize_mismatch_is_verification_failed_and_terminal(db_manager: Data
     assert len(reader.peek_calls) == 1
 
 
-def test_create_link_requires_exact_edge_in_fresh_maintenance_read(db_manager: DatabaseManager) -> None:
-    repository, run, source_id = _seed(db_manager)
+def test_create_link_requires_exact_edge_in_fresh_maintenance_read(manager: PostgresConnectionManager) -> None:
+    repository, run, source_id = _seed(manager)
     target_id = uuid4()
     repository.create_memory("Target", "Target content.", ["workspace"], memory_id=str(target_id), memory_type="fact")
     source = repository.get_memory(str(source_id))
     target = repository.get_memory(str(target_id))
     assert source is not None and target is not None
     action = _link_action(source_id, target_id, record_token(source), record_token(target))
-    receipt = CurationExecutor(SQLiteCurationActionStore(db_manager)).execute_create_link(
+    receipt = CurationExecutor(PostgresCurationActionStore(manager)).execute_create_link(
         action,
         run_id=run.run_id,
         source_type=source.type,
         target_type=target.type,
     )
 
-    verifier, reader = _verifier(db_manager, repository)
+    verifier, reader = _verifier(manager, repository)
     verified = verifier.verify(receipt, action)
 
     assert verified.status is CurationReceiptState.VERIFIED
     assert set(reader.peek_calls) == {str(source_id), str(target_id)}
 
 
-def test_create_link_missing_edge_fails_without_using_rationale(db_manager: DatabaseManager) -> None:
-    repository, run, source_id = _seed(db_manager)
+def test_create_link_missing_edge_fails_without_using_rationale(manager: PostgresConnectionManager) -> None:
+    repository, run, source_id = _seed(manager)
     target_id = uuid4()
     repository.create_memory("Target", "Target content.", ["workspace"], memory_id=str(target_id), memory_type="fact")
     source = repository.get_memory(str(source_id))
     target = repository.get_memory(str(target_id))
     assert source is not None and target is not None
     action = _link_action(source_id, target_id, record_token(source), record_token(target))
-    receipt = CurationExecutor(SQLiteCurationActionStore(db_manager)).execute_create_link(
+    receipt = CurationExecutor(PostgresCurationActionStore(manager)).execute_create_link(
         action,
         run_id=run.run_id,
         source_type=source.type,
@@ -374,39 +385,39 @@ def test_create_link_missing_edge_fails_without_using_rationale(db_manager: Data
     )
     assert repository.remove_link(str(source_id), str(target_id), "SUPPORTS")
 
-    verifier, _reader = _verifier(db_manager, repository)
+    verifier, _reader = _verifier(manager, repository)
     failed = verifier.verify(receipt, action)
 
     assert failed.status is CurationReceiptState.VERIFICATION_FAILED
     assert failed.error_code == "edge_missing"
 
 
-def test_rewrite_verifies_exact_after_token_from_fresh_read(db_manager: DatabaseManager) -> None:
-    repository, run, memory_id = _seed(db_manager)
+def test_rewrite_verifies_exact_after_token_from_fresh_read(manager: PostgresConnectionManager) -> None:
+    repository, run, memory_id = _seed(manager)
     before = repository.get_memory(str(memory_id))
     assert before is not None
     action = _rewrite_action(memory_id, record_token(before))
-    receipt = CurationExecutor(SQLiteCurationActionStore(db_manager)).execute_rewrite(
+    receipt = CurationExecutor(PostgresCurationActionStore(manager)).execute_rewrite(
         action,
         run_id=run.run_id,
         memory_type=before.type,
     )
 
-    verifier, reader = _verifier(db_manager, repository)
+    verifier, reader = _verifier(manager, repository)
     verified = verifier.verify(receipt, action)
 
     assert verified.status is CurationReceiptState.VERIFIED
     assert reader.peek_calls == [str(memory_id)]
 
 
-def test_remove_link_verifies_edge_absence_from_fresh_reads(db_manager: DatabaseManager) -> None:
-    repository, run, source_id = _seed(db_manager)
+def test_remove_link_verifies_edge_absence_from_fresh_reads(manager: PostgresConnectionManager) -> None:
+    repository, run, source_id = _seed(manager)
     target_id = uuid4()
     repository.create_memory("Target", "Target content.", ["workspace"], memory_id=str(target_id), memory_type="fact")
     source = repository.get_memory(str(source_id))
     target = repository.get_memory(str(target_id))
     assert source is not None and target is not None
-    executor = CurationExecutor(SQLiteCurationActionStore(db_manager))
+    executor = CurationExecutor(PostgresCurationActionStore(manager))
     create_action = _link_action(
         source_id,
         target_id,
@@ -429,15 +440,15 @@ def test_remove_link_verifies_edge_absence_from_fresh_reads(db_manager: Database
         target_type=target.type,
     )
 
-    verifier, reader = _verifier(db_manager, repository)
+    verifier, reader = _verifier(manager, repository)
     verified = verifier.verify(receipt, action)
 
     assert verified.status is CurationReceiptState.VERIFIED
     assert set(reader.peek_calls) == {str(source_id), str(target_id)}
 
 
-def test_merge_verifies_canonical_archival_and_supercedes_lineage(db_manager: DatabaseManager) -> None:
-    repository, run, canonical_id = _seed(db_manager)
+def test_merge_verifies_canonical_archival_and_supercedes_lineage(manager: PostgresConnectionManager) -> None:
+    repository, run, canonical_id = _seed(manager)
     source_id = uuid4()
     repository.create_memory(
         "Source title",
@@ -452,49 +463,49 @@ def test_merge_verifies_canonical_archival_and_supercedes_lineage(db_manager: Da
     source = repository.get_memory(str(source_id))
     assert canonical is not None and source is not None
     action = _merge_action(canonical_id, source_id, record_token(canonical), record_token(source))
-    receipt = CurationExecutor(SQLiteCurationActionStore(db_manager)).execute_merge(
+    receipt = CurationExecutor(PostgresCurationActionStore(manager)).execute_merge(
         action,
         run_id=run.run_id,
         memory_types={canonical_id: canonical.type, source_id: source.type},
     )
 
-    verifier, reader = _verifier(db_manager, repository)
+    verifier, reader = _verifier(manager, repository)
     verified = verifier.verify(receipt, action)
 
     assert verified.status is CurationReceiptState.VERIFIED
     assert set(reader.peek_calls) == {str(canonical_id), str(source_id)}
 
 
-def test_split_verifies_children_and_split_lineage(db_manager: DatabaseManager) -> None:
-    repository, run, memory_id = _seed(db_manager)
+def test_split_verifies_children_and_split_lineage(manager: PostgresConnectionManager) -> None:
+    repository, run, memory_id = _seed(manager)
     before = repository.get_memory(str(memory_id))
     assert before is not None
     action = _split_action(memory_id, record_token(before))
-    receipt = CurationExecutor(SQLiteCurationActionStore(db_manager)).execute_split(
+    receipt = CurationExecutor(PostgresCurationActionStore(manager)).execute_split(
         action,
         run_id=run.run_id,
         memory_type=before.type,
     )
 
-    verifier, reader = _verifier(db_manager, repository)
+    verifier, reader = _verifier(manager, repository)
     verified = verifier.verify(receipt, action)
 
     assert verified.status is CurationReceiptState.VERIFIED
     assert set(reader.peek_calls) == set(str(value) for value in receipt.affected_ids)
 
 
-def test_archive_verifies_archived_status_from_fresh_read(db_manager: DatabaseManager) -> None:
-    repository, run, memory_id = _seed(db_manager)
+def test_archive_verifies_archived_status_from_fresh_read(manager: PostgresConnectionManager) -> None:
+    repository, run, memory_id = _seed(manager)
     before = repository.get_memory(str(memory_id))
     assert before is not None
     action = _archive_action(memory_id, record_token(before))
-    receipt = CurationExecutor(SQLiteCurationActionStore(db_manager)).execute_archive(
+    receipt = CurationExecutor(PostgresCurationActionStore(manager)).execute_archive(
         action,
         run_id=run.run_id,
         memory_type=before.type,
     )
 
-    verifier, reader = _verifier(db_manager, repository)
+    verifier, reader = _verifier(manager, repository)
     verified = verifier.verify(receipt, action)
 
     assert verified.status is CurationReceiptState.VERIFIED
