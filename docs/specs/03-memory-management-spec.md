@@ -23,7 +23,11 @@
 2. **`read_memory_records`**:
     - **Inputs**: Up to 20 stable `memory_ref` values.
     - **Outputs**: Returns all found records and a separate missing-reference list without aborting the batch.
-3. **`record_thought`**: Quickly stashes raw context into System 1.
+3. **`update_memory_record`**:
+    - **Inputs**: `memory_ref` plus at least one of `title`, `summary`, `content`, or `status` (`status` may only be `archived`).
+    - **Outputs**: The updated record, or an error such as `memory_not_found` or `invalid_arguments`.
+    - **Behavior**: Shares the internal update and archive paths, so mutation history and restore apply.
+4. **`record_thought`**: Quickly stashes raw context into System 1.
 
 ## 3. Search Ranking & Scoring Pipeline (The 10-Stage Gauntlet)
 
