@@ -12,19 +12,13 @@ workspace_root_option = click.option("--workspace-root", help="Override the acti
 def _run_stdio_proxy(
     debug_enabled: bool,
     workspace_root: str | None,
-    source: str,
     server_name: str,
     tool_path_prefix: str,
 ) -> None:
-    from mcp_memory.runtime_logging import configure_workspace_logging
+    from mcp_memory.runtime_logging import configure_cli_logging
     from mcp_memory.server import MCPServer
 
-    configure_workspace_logging(
-        debug_enabled,
-        workspace_root_override=workspace_root,
-        console_output=False,
-        source=source,
-    )
+    configure_cli_logging(debug_enabled)
     server = MCPServer(
         workspace_root=workspace_root,
         server_name=server_name,
@@ -43,7 +37,6 @@ def _run_command_action(debug_enabled: bool, workspace_root: str | None) -> None
     _run_stdio_proxy(
         debug_enabled,
         workspace_root,
-        "stdio",
         "mcp-memory",
         "/internal/tools",
     )
@@ -53,7 +46,6 @@ def _internal_run_command_action(debug_enabled: bool, workspace_root: str | None
     _run_stdio_proxy(
         debug_enabled,
         workspace_root,
-        "internal-stdio",
         "mcp-memory-internal",
         "/internal/maintenance/tools",
     )

@@ -570,7 +570,7 @@ def test_log_prune_command_supports_json_output(monkeypatch, tmp_path: Path) -> 
     assert payload["max_runtime_logs"] == 1
 
 
-def test_run_command_records_logs_without_polluting_stdio(monkeypatch, tmp_path: Path) -> None:
+def test_run_command_logs_to_stderr_without_polluting_stdio(monkeypatch, tmp_path: Path) -> None:
     runner = CliRunner()
 
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -586,20 +586,8 @@ def test_run_command_records_logs_without_polluting_stdio(monkeypatch, tmp_path:
     result = runner.invoke(main, ["run", "--workspace-root", str(workspace)])
 
     assert result.exit_code == 0
-    assert result.output == ""
-
-    runtime = create_runtime(workspace_root_override=str(workspace), cwd=workspace)
-    try:
-        assert runtime.db_manager is not None
-        payload = runtime.db_manager.get_connection().execute(
-            "SELECT source, message FROM runtime_logs ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-    finally:
-        runtime.close()
-
-    assert payload is not None
-    assert payload["source"] == "stdio"
-    assert payload["message"] == "stdio bootstrap log"
+    assert result.stdout == ""
+    assert "stdio bootstrap log" in result.stderr
 
 
 def test_prefetch_model_command_caches_embedding_model(monkeypatch) -> None:

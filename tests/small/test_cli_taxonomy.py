@@ -1,10 +1,12 @@
 import json
+import logging
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
 
 import mcp_memory.cli as cli
+import mcp_memory.cli_proxy as cli_proxy
 from mcp_memory.cli import main
 from mcp_memory.management.frontend_build import DashboardFrontendBuildResult
 from mcp_memory.management.models import TaskSamplingSummaryPayload
@@ -19,13 +21,11 @@ def test_run_forwards_to_existing_stdio_proxy_helper(monkeypatch) -> None:
     def fake_run_stdio_proxy(
         debug_enabled: bool,
         workspace_root: str | None,
-        source: str,
         server_name: str,
         tool_path_prefix: str,
     ) -> None:
         captured["debug_enabled"] = debug_enabled
         captured["workspace_root"] = workspace_root
-        captured["source"] = source
         captured["server_name"] = server_name
         captured["tool_path_prefix"] = tool_path_prefix
 
@@ -37,7 +37,6 @@ def test_run_forwards_to_existing_stdio_proxy_helper(monkeypatch) -> None:
     assert captured == {
         "debug_enabled": True,
         "workspace_root": "/tmp/demo",
-        "source": "stdio",
         "server_name": "mcp-memory",
         "tool_path_prefix": "/internal/tools",
     }
@@ -50,13 +49,11 @@ def test_internal_run_forwards_to_existing_internal_stdio_proxy_helper(monkeypat
     def fake_run_stdio_proxy(
         debug_enabled: bool,
         workspace_root: str | None,
-        source: str,
         server_name: str,
         tool_path_prefix: str,
     ) -> None:
         captured["debug_enabled"] = debug_enabled
         captured["workspace_root"] = workspace_root
-        captured["source"] = source
         captured["server_name"] = server_name
         captured["tool_path_prefix"] = tool_path_prefix
 
@@ -68,7 +65,6 @@ def test_internal_run_forwards_to_existing_internal_stdio_proxy_helper(monkeypat
     assert captured == {
         "debug_enabled": True,
         "workspace_root": "/tmp/demo",
-        "source": "internal-stdio",
         "server_name": "mcp-memory-internal",
         "tool_path_prefix": "/internal/maintenance/tools",
     }
@@ -1293,3 +1289,27 @@ def test_removed_top_level_migrate_sqlite_to_postgres_route_fails() -> None:
 
     assert result.exit_code != 0
     assert "No such command 'migrate-sqlite-to-postgres'" in result.output
+
+def test_stdio_proxy_logs_to_stderr_without_a_storage_handler(monkeypatch) -> None:
+    """A stdio proxy must not open its own log store; the daemon owns storage."""
+    root = logging.getLogger()
+    original_handlers = list(root.handlers)
+
+    class _ExitingServer:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def run(self) -> None:
+            return None
+
+    monkeypatch.setattr("mcp_memory.server.MCPServer", _ExitingServer)
+    try:
+        cli_proxy._run_stdio_proxy(False, None, "mcp-memory", "/internal/tools")
+        handler_types = {type(handler).__name__ for handler in root.handlers}
+    finally:
+        for handler in list(root.handlers):
+            root.removeHandler(handler)
+        for handler in original_handlers:
+            root.addHandler(handler)
+
+    assert handler_types == {"RichHandler"}
