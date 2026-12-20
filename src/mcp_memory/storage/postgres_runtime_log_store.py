@@ -9,6 +9,7 @@ from typing import cast
 from mcp_memory.config import LoggingConfig, PostgresStorageConfig
 from mcp_memory.operational_store_rows import RuntimeLogRecord, RuntimeLogSummary, encode_json_object
 from mcp_memory.runtime_log_filters import ALL_WORKSPACES, AllWorkspacesSentinel, build_log_filters
+from mcp_memory.runtime_log_payload import build_log_data
 from mcp_memory.storage.buffered_writer import BufferedWriter
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
 from mcp_memory.storage.session import DbConnectionLike, SessionManager
@@ -287,15 +288,13 @@ class PostgresStructuredLogHandler(logging.Handler):
         if self._closed or self._failed:
             return
         try:
-            from mcp_memory.runtime_logging import _build_log_data
-
             self._repository.write_log(
                 source=self._source,
                 logger_name=record.name,
                 level=record.levelname,
                 message=record.getMessage(),
                 created_at=float(record.created),
-                data=_build_log_data(record),
+                data=build_log_data(record),
             )
         except Exception:
             self._failed = True

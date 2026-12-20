@@ -7,12 +7,12 @@ from rich.console import Console
 from rich.logging import RichHandler
 
 from mcp_memory.mcp.runtime import resolve_global_daemon_bootstrap_spec
+from mcp_memory.runtime_log_payload import build_log_data
 from mcp_memory.runtime_log_store import RuntimeLogRepository
 from mcp_memory.storage.postgres_runtime_log_store import PostgresStructuredLogHandler
 from mcp_memory.utils.db import DatabaseManager
 
 _LOG_CONSOLE = Console(stderr=True)
-_BASE_LOG_RECORD_KEYS = frozenset(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
 
 
 class SQLiteStructuredLogHandler(logging.Handler):
@@ -44,7 +44,7 @@ class SQLiteStructuredLogHandler(logging.Handler):
                 level=record.levelname,
                 message=record.getMessage(),
                 created_at=float(record.created),
-                data=_build_log_data(record),
+                data=build_log_data(record),
             )
         except Exception:
             self.handleError(record)
@@ -104,35 +104,3 @@ def _configure_root_logging(debug: bool, *, handlers: list[logging.Handler]):
     root.setLevel(level)
     for handler in handlers or [logging.NullHandler()]:
         root.addHandler(handler)
-
-
-def _build_log_data(record: logging.LogRecord):
-    payload: dict[str, object] = {
-        "pathname": record.pathname,
-        "lineno": record.lineno,
-        "module": record.module,
-        "funcName": record.funcName,
-        "process": record.process,
-        "threadName": record.threadName,
-    }
-    if record.exc_info is not None:
-        payload["exception"] = logging.Formatter().formatException(record.exc_info)
-
-    extras = {
-        key: _make_json_safe(value)
-        for key, value in record.__dict__.items()
-        if key not in _BASE_LOG_RECORD_KEYS
-    }
-    if extras:
-        payload["extra"] = extras
-    return payload
-
-
-def _make_json_safe(value):
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    if isinstance(value, dict):
-        return {str(key): _make_json_safe(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple, set)):
-        return [_make_json_safe(item) for item in value]
-    return str(value)
