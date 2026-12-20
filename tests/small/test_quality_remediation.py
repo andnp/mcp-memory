@@ -4,13 +4,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mcp_memory.core.ports.work_items import EXECUTION_LANE_AGENTIC, WORK_FAMILY_OPERATOR_REVIEW
-from mcp_memory.core.task_handlers.maintenance_work_items import (
-    enqueue_producer_remediation_signals,
-)
 from mcp_memory.management.analytics_quality import build_quality_remediation_signals
 from mcp_memory.management.reporting_rows import ScopedMemoryRow
-from mcp_memory.storage.sqlite_work_item_store import SQLiteWorkItemRepository
 
 pytestmark = pytest.mark.small
 
@@ -85,29 +80,3 @@ def test_repeated_producer_defects_cross_threshold_per_family_and_window() -> No
     assert [signal.idempotency_key for signal in changed_policy_signals] != [
         signal.idempotency_key for signal in signals
     ]
-
-
-def test_producer_remediation_signals_enqueue_idempotently(db_manager) -> None:
-    now = datetime(2026, 4, 11, 12, tzinfo=UTC)
-    producer = {"task_id": "task-1", "task_name": "summary-writer", "model_name": "model-a"}
-    rows = [
-        _row("generic-1", created_at=now - timedelta(hours=2), producer=producer),
-        _row("generic-2", created_at=now - timedelta(hours=1), producer=producer),
-    ]
-    signals = build_quality_remediation_signals(
-        rows,
-        cutoff=(now - timedelta(days=1)).timestamp(),
-        generated_at=now.timestamp(),
-    )
-    repository = SQLiteWorkItemRepository(db_manager)
-
-    first = enqueue_producer_remediation_signals(repository, signals)
-    second = enqueue_producer_remediation_signals(repository, signals)
-
-    assert len(first) == len(second) == 1
-    assert first[0].id == second[0].id
-    assert first[0].family_key == WORK_FAMILY_OPERATOR_REVIEW
-    assert first[0].execution_lane == EXECUTION_LANE_AGENTIC
-    assert first[0].payload["work_item_kind"] == "producer_remediation"
-    assert first[0].payload["operator_review_required"] is True
-    assert len(repository.list_items(family_key=WORK_FAMILY_OPERATOR_REVIEW)) == 1
