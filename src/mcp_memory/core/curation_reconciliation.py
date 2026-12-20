@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
@@ -10,6 +9,8 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TypeVar
 from uuid import UUID
+
+import psycopg
 
 from mcp_memory.context import TaskQueueProtocol
 from mcp_memory.core.curation_models import NormalizeMemoryAction
@@ -28,6 +29,7 @@ from mcp_memory.core.ports.curation import (
     CurationRunState,
 )
 from mcp_memory.core.ports.maintenance import MaintenanceReadRepositoryLike
+from mcp_memory.utils.storage_errors import is_lock_contention
 
 CURATION_RECONCILIATION_LOCK_RETRY_ATTEMPTS = 3
 CURATION_RECONCILIATION_LOCK_RETRY_DELAY_SECONDS = 0.05
@@ -186,9 +188,9 @@ class CurationReconciler:
             runs = self._with_lock_retries(
                 lambda: self._curation_store.list_runs(limit=CURATION_RECONCILIATION_RUN_LIMIT)
             )
-        except sqlite3.OperationalError as exc:
-            if _is_locked(exc):
-                return [_defer(None, "sqlite_locked")]
+        except psycopg.Error as exc:
+            if is_lock_contention(exc):
+                return [_defer(None, "storage_locked")]
             raise
 
         outcomes: list[CurationReconciliationOutcome] = []
@@ -205,9 +207,9 @@ class CurationReconciler:
             receipts = self._with_lock_retries(lambda: self._curation_store.list_receipts(run.run_id))
         except CurationReceiptHydrationError:
             return self._finish_failed_run(run, "descriptor_hydration_failed", 0)
-        except sqlite3.OperationalError as exc:
-            if _is_locked(exc):
-                return _defer(run, "sqlite_locked")
+        except psycopg.Error as exc:
+            if is_lock_contention(exc):
+                return _defer(run, "storage_locked")
             return _block(run, "receipt_read_failed")
 
         pending = [
@@ -241,9 +243,9 @@ class CurationReconciler:
                             receipt, resolved_action
                         )
                     )
-            except sqlite3.OperationalError as exc:
-                if _is_locked(exc):
-                    return _defer(run, "sqlite_locked")
+            except psycopg.Error as exc:
+                if is_lock_contention(exc):
+                    return _defer(run, "storage_locked")
                 return self._finish_failed_run(run, "verification_storage_failed", verified_count)
             except CurationVerificationError:
                 return self._finish_failed_run(run, "verification_failed", verified_count)
@@ -256,9 +258,9 @@ class CurationReconciler:
             final_receipts = self._with_lock_retries(lambda: self._curation_store.list_receipts(run.run_id))
         except CurationReceiptHydrationError:
             return self._finish_failed_run(run, "descriptor_hydration_failed", verified_count)
-        except sqlite3.OperationalError as exc:
-            if _is_locked(exc):
-                return _defer(run, "sqlite_locked")
+        except psycopg.Error as exc:
+            if is_lock_contention(exc):
+                return _defer(run, "storage_locked")
             return _block(run, "receipt_read_failed")
         return self._finalize_if_possible(run, final_receipts, verified_receipt_count=verified_count)
 
@@ -296,9 +298,9 @@ class CurationReconciler:
             terminal = self._with_lock_retries(
                 lambda: self._curation_store.terminalize_run(run.run_id, run.state, outcome)
             )
-        except sqlite3.OperationalError as exc:
-            if _is_locked(exc):
-                return _defer(run, "sqlite_locked")
+        except psycopg.Error as exc:
+            if is_lock_contention(exc):
+                return _defer(run, "storage_locked")
             return _block(run, "run_terminalization_failed")
         if terminal is None:
             terminal = self._curation_store.get_run(run.run_id)
@@ -325,9 +327,9 @@ class CurationReconciler:
                 task = self._with_lock_retries(lambda: task_queue.get_task(str(run.task_id)))
             except (KeyError, ValueError):
                 task = None
-            except sqlite3.OperationalError as exc:
-                if _is_locked(exc):
-                    return _defer(run, "sqlite_locked")
+            except psycopg.Error as exc:
+                if is_lock_contention(exc):
+                    return _defer(run, "storage_locked")
                 raise
             if task is not None:
                 if task.status in {"pending", "running"}:
@@ -358,9 +360,9 @@ class CurationReconciler:
             terminal = self._with_lock_retries(
                 lambda: self._curation_store.terminalize_run(run.run_id, run.state, outcome)
             )
-        except sqlite3.OperationalError as exc:
-            if _is_locked(exc):
-                return _defer(run, "sqlite_locked")
+        except psycopg.Error as exc:
+            if is_lock_contention(exc):
+                return _defer(run, "storage_locked")
             return _block(run, "run_terminalization_failed")
         if terminal is None:
             terminal = self._curation_store.get_run(run.run_id)
@@ -388,9 +390,9 @@ class CurationReconciler:
                     run.run_id, run.state, CurationRunOutcome.VERIFICATION_FAILED
                 )
             )
-        except sqlite3.OperationalError as exc:
-            if _is_locked(exc):
-                return _defer(run, "sqlite_locked")
+        except psycopg.Error as exc:
+            if is_lock_contention(exc):
+                return _defer(run, "storage_locked")
             return _block(run, "run_terminalization_failed", verified_receipt_count)
         if terminal is not None and terminal.outcome is not CurationRunOutcome.VERIFICATION_FAILED:
             return _continue_after_terminal(run, terminal, verified_receipt_count)
@@ -400,8 +402,8 @@ class CurationReconciler:
         for attempt in range(CURATION_RECONCILIATION_LOCK_RETRY_ATTEMPTS):
             try:
                 return callback()
-            except sqlite3.OperationalError as exc:
-                if not _is_locked(exc) or attempt + 1 >= CURATION_RECONCILIATION_LOCK_RETRY_ATTEMPTS:
+            except psycopg.Error as exc:
+                if not is_lock_contention(exc) or attempt + 1 >= CURATION_RECONCILIATION_LOCK_RETRY_ATTEMPTS:
                     raise
                 self._sleep(CURATION_RECONCILIATION_LOCK_RETRY_DELAY_SECONDS * (attempt + 1))
         raise RuntimeError("curation reconciliation retries exhausted")
@@ -420,11 +422,6 @@ def _default_action_resolver(_run: CurationRun, receipt: CurationActionReceipt) 
         # implying a real metadata change.
         tags=[],
     )
-
-
-def _is_locked(exc: sqlite3.OperationalError) -> bool:
-    message = str(exc).lower()
-    return "database is locked" in message or "database is busy" in message
 
 
 def _defer(run: CurationRun | None, reason_code: str) -> CurationReconciliationOutcome:
