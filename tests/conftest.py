@@ -1,7 +1,6 @@
 import asyncio
-import json
 import os
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -9,7 +8,6 @@ import tomlkit
 
 from mcp_memory.config import ensure_default_config_exists, resolve_default_config_path
 from mcp_memory.integrations import searchkernel_record_pipeline
-from mcp_memory.utils.db import DatabaseManager
 from tests.sdk.mcp import FakeToolRuntime
 from tests.sdk.providers import FakeAIProvider, FakeSubprocessInstaller
 
@@ -85,42 +83,8 @@ def memory_path(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def temp_db_path(tmp_path: Path) -> Path:
-    return tmp_path / "memory.db"
-
-
-@pytest.fixture
-def db_manager(temp_db_path: Path) -> Generator[DatabaseManager]:
-    manager = DatabaseManager(temp_db_path)
-    try:
-        yield manager
-    finally:
-        manager.close()
-
-
-@pytest.fixture
 def fake_ai_provider() -> FakeAIProvider:
     return FakeAIProvider()
-
-
-@pytest.fixture
-def seed_data() -> dict:
-    seed_file = Path(__file__).parent / "fixtures" / "seed_data.json"
-    return json.loads(seed_file.read_text(encoding="utf-8"))
-
-
-@pytest.fixture
-def seeded_db(db_manager: DatabaseManager, seed_data: dict) -> DatabaseManager:
-    conn = db_manager.get_connection()
-
-    for entry in seed_data["journal_entries"]:
-        conn.execute(
-            "INSERT INTO system1_journal (content, timestamp, status) VALUES (?, ?, ?)",
-            (entry["content"], entry["timestamp"], entry["status"]),
-        )
-
-    conn.commit()
-    return db_manager
 
 
 @pytest.fixture
