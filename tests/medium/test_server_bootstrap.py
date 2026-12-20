@@ -22,7 +22,7 @@ from mcp_memory.mcp.tools import get_memory_tools
 from mcp_memory.server import MCPServer
 from tests.sdk.mcp import FakeAsyncContextManager
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 @pytest.mark.asyncio
