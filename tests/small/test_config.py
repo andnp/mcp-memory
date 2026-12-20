@@ -10,6 +10,7 @@ from mcp_memory.config import (
     DaemonConfig,
     MaintenanceConfig,
     MemoryConfig,
+    ModelPrice,
     SearchKernelConfig,
     SearchRankingConfig,
     ensure_default_config_exists,
@@ -103,6 +104,47 @@ def test_maintenance_config_rejects_invalid_values(field: str, value: object, me
     with pytest.raises(ValueError, match=message):
         invalid_config: dict[str, Any] = {field: value}
         MaintenanceConfig(**invalid_config)
+
+
+def test_pricing_defaults_cover_the_copilot_models_in_use() -> None:
+    """Default prices are billing units per 1M tokens for the models in production."""
+    models = Config().pricing.models
+
+    assert models["gpt-6-luna"] == ModelPrice(input=10, cached_input=1, cache_write=12, output=50)
+    assert models["gpt-5.6-luna"] == ModelPrice(input=20, cached_input=2, cache_write=25, output=120)
+
+
+def test_load_config_overrides_and_adds_model_prices(tmp_path: Path) -> None:
+    """A TOML entry replaces that model's defaults and leaves other defaults in place."""
+    config_path = tmp_path / "pricing-config.toml"
+    config_path.write_text(
+        """
+[pricing.models."gpt-6-luna"]
+input = 11
+cached_input = 1
+cache_write = 13
+output = 55
+
+[pricing.models."gpt-4.1"]
+input = 2
+cached_input = 0.5
+cache_write = 2.5
+output = 8
+""",
+        encoding="utf-8",
+    )
+
+    models = load_config(config_path).pricing.models
+
+    assert models["gpt-6-luna"] == ModelPrice(input=11, cached_input=1, cache_write=13, output=55)
+    assert models["gpt-4.1"] == ModelPrice(input=2, cached_input=0.5, cache_write=2.5, output=8)
+    assert models["gpt-5.6-luna"] == ModelPrice(input=20, cached_input=2, cache_write=25, output=120)
+
+
+def test_model_price_rejects_negative_prices() -> None:
+    """Negative prices would produce negative cost estimates, so they are refused at load time."""
+    with pytest.raises(ValueError, match="pricing model prices"):
+        ModelPrice(input=-1, cached_input=0, cache_write=0, output=0)
 
 
 def test_searchkernel_defaults_to_lenient_failure_mode() -> None:
