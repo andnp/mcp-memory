@@ -13,7 +13,7 @@ class _UsageRepo:
     def __init__(self, summaries: list[ProviderUsageSummary]) -> None:
         self._summaries = summaries
 
-    def summarize_usage(self, *, workspace_id: str | None, now: float | None = None) -> list[ProviderUsageSummary]:
+    def summarize_usage(self, *, workspace_id: str | None) -> list[ProviderUsageSummary]:
         return self._summaries
 
 

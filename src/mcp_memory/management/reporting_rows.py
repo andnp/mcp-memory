@@ -694,25 +694,6 @@ class LinkRow:
 
 
 @dataclass(frozen=True)
-class TokenUsageSummary:
-    provider_calls_last_hour: int = 0
-    provider_calls_last_day: int = 0
-    input_tokens_last_hour: int = 0
-    input_tokens_last_day: int = 0
-    output_tokens_last_hour: int = 0
-    output_tokens_last_day: int = 0
-    cached_input_tokens_last_hour: int = 0
-    cached_input_tokens_last_day: int = 0
-    cache_write_tokens_last_hour: int = 0
-    cache_write_tokens_last_day: int = 0
-    reasoning_tokens_last_hour: int = 0
-    reasoning_tokens_last_day: int = 0
-    total_tokens_last_hour: int = 0
-    total_tokens_last_day: int = 0
-    token_usage_source: str | None = None
-
-
-@dataclass(frozen=True)
 class AgentRunHistoryRow:
     task_id: str
     task_name: str
@@ -1277,44 +1258,6 @@ def list_ai_conversation_rows_since(
         query += " AND workspace_id = ?"
         params.append(workspace_id)
     return [adapt_ai_conversation_row(row) for row in _fetchall_rows(db_manager, query, params, query_adapter=query_adapter)]
-
-
-def summarize_token_usage(
-    provider_usage_repo,
-    *,
-    workspace_id: str | None,
-    now: float | None = None,
-) -> TokenUsageSummary:
-    if provider_usage_repo is None:
-        return TokenUsageSummary()
-
-    try:
-        summaries = provider_usage_repo.summarize_usage(
-            workspace_id=workspace_id,
-            now=time.time() if now is None else now,
-        )
-    except TypeError as exc:
-        if "now" not in str(exc):
-            raise
-        summaries = provider_usage_repo.summarize_usage(workspace_id=workspace_id)
-    source_values = {summary.token_usage_source for summary in summaries if summary.token_usage_source}
-    return TokenUsageSummary(
-        provider_calls_last_hour=sum(summary.calls_last_hour for summary in summaries),
-        provider_calls_last_day=sum(summary.calls_last_day for summary in summaries),
-        input_tokens_last_hour=sum(summary.input_tokens_last_hour for summary in summaries),
-        input_tokens_last_day=sum(summary.input_tokens_last_day for summary in summaries),
-        output_tokens_last_hour=sum(summary.output_tokens_last_hour for summary in summaries),
-        output_tokens_last_day=sum(summary.output_tokens_last_day for summary in summaries),
-        cached_input_tokens_last_hour=sum(summary.cached_input_tokens_last_hour for summary in summaries),
-        cached_input_tokens_last_day=sum(summary.cached_input_tokens_last_day for summary in summaries),
-        cache_write_tokens_last_hour=sum(summary.cache_write_tokens_last_hour for summary in summaries),
-        cache_write_tokens_last_day=sum(summary.cache_write_tokens_last_day for summary in summaries),
-        reasoning_tokens_last_hour=sum(summary.reasoning_tokens_last_hour for summary in summaries),
-        reasoning_tokens_last_day=sum(summary.reasoning_tokens_last_day for summary in summaries),
-        total_tokens_last_hour=sum(summary.total_tokens_last_hour for summary in summaries),
-        total_tokens_last_day=sum(summary.total_tokens_last_day for summary in summaries),
-        token_usage_source=next(iter(source_values)) if len(source_values) == 1 else ("mixed" if source_values else None),
-    )
 
 
 def list_runtime_log_rows_since(

@@ -560,7 +560,7 @@ def test_management_service_health_and_overview_surface_embedding_write_policy(d
             repository=repository,
             task_queue=task_queue,
             provider_usage=SimpleNamespace(
-                summarize_usage=lambda workspace_id=None, now=None: [],
+                summarize_usage=lambda workspace_id=None: [],
                 list_conversations=lambda **kwargs: [],
             ),
             runtime_logs=SimpleNamespace(list_logs=lambda **kwargs: []),
@@ -824,7 +824,7 @@ def test_management_service_surfaces_cache_metrics_in_health_and_overview(db_man
             repository=repository,
             task_queue=task_queue,
             provider_usage=SimpleNamespace(
-                summarize_usage=lambda workspace_id=None, now=None: [],
+                summarize_usage=lambda workspace_id=None: [],
                 list_conversations=lambda **kwargs: [],
             ),
             runtime_logs=SimpleNamespace(list_logs=lambda **kwargs: []),
