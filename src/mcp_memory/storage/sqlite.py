@@ -11,7 +11,6 @@ from mcp_memory.application.memory_embedding_maintenance import (
 )
 from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.ports.embedding_maintenance import EmbeddingDatabaseHealthError
-from mcp_memory.embedding_repair_store import SQLiteEmbeddingRepairQueue
 from mcp_memory.embeddings import SQLiteVectorStore
 from mcp_memory.relational.repository import SQLiteRelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
@@ -57,7 +56,7 @@ def build_sqlite_runtime_components(
     runtime_logs = None
     task_execution_attempts = None
     work_items = None
-    embedding_repair_queue = SQLiteEmbeddingRepairQueue(db_manager)
+    embedding_repair_queue = None
     database_health = _SQLiteEmbeddingDatabaseHealth(db_manager)
     query_embedding_cache = QueryEmbeddingCache()
     embedding_maintenance = MemoryEmbeddingMaintenance(
