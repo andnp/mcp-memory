@@ -18,7 +18,7 @@ from mcp_memory.management.models import (
 )
 from mcp_memory.management.scope_policy import ScopePolicyKind, resolve_workspace_id_for_policy
 from mcp_memory.management.selector_stats_reporting import build_selector_stats_payload
-from mcp_memory.utils.sql_portable_runner import PostgresManagementQueryAdapter, SQLiteManagementQueryAdapter
+from mcp_memory.utils.sql_portable_runner import PostgresManagementQueryAdapter
 
 _LOW_CONVERSION_DEFAULT_MIN_SEARCH_COUNT = 3
 _LOW_CONVERSION_DEFAULT_MAX_RATE = 0.25
@@ -134,11 +134,7 @@ class AnalyticsService:
             scope=scope,
             workspace_id=workspace_id,
         )
-        query_adapter = (
-            PostgresManagementQueryAdapter()
-            if dependencies.storage_backend == "postgres"
-            else SQLiteManagementQueryAdapter()
-        )
+        query_adapter = PostgresManagementQueryAdapter()
         return build_nerd_metrics(
             db_manager=dependencies.db_manager,
             query_adapter=query_adapter,

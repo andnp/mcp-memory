@@ -92,7 +92,7 @@ from mcp_memory.relational.queries import RelationalMemoryQueries
 from mcp_memory.serialization import (
     task_payload,
 )
-from mcp_memory.utils.sql_portable_runner import PostgresManagementQueryAdapter, SQLiteManagementQueryAdapter
+from mcp_memory.utils.sql_portable_runner import PostgresManagementQueryAdapter
 
 _build_default_provider_usage = _context_build_default_provider_usage
 _build_default_embedding_integrity_events = _context_build_default_embedding_integrity_events
@@ -117,11 +117,7 @@ class ManagementService:
         self._controller = controller
         self._db_manager = cast(Any, memory.db_manager)
         self._storage_backend = capabilities.storage_backend or "sqlite"
-        query_adapter = (
-            PostgresManagementQueryAdapter()
-            if self._storage_backend == "postgres"
-            else SQLiteManagementQueryAdapter()
-        )
+        query_adapter = PostgresManagementQueryAdapter()
         self._workspace_id = memory.workspace_id
         self._config = memory.config
         self._repository = cast(Any, mutation.repository)

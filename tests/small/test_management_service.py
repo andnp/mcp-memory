@@ -19,14 +19,13 @@ from mcp_memory.daemon_models import DaemonControllerView
 from mcp_memory.daemon_ports import ManagementControllerPort
 from mcp_memory.embeddings import EmbedderStatus
 from mcp_memory.management.health_reporting import build_embedding_status
-from mcp_memory.management.models import ExecutionAttemptHealthPayload, NerdMetricsPayload
+from mcp_memory.management.models import ExecutionAttemptHealthPayload
 from mcp_memory.management.service import ManagementService
 from mcp_memory.operational_store_rows import EmbeddingIntegrityEventSummary
 from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.storage.sqlite_task_queue import (
     SQLiteTaskQueue,
 )
-from mcp_memory.utils.sql_portable_runner import SQLiteManagementQueryAdapter
 
 pytestmark = pytest.mark.small
 
@@ -77,27 +76,6 @@ def _build_management_service(
         ),
         cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
     )
-
-
-def test_management_service_injects_storage_specific_nerd_metrics_adapter(db_manager, monkeypatch) -> None:
-    service = _build_management_service(db_manager, workspace_id="workspace-a")
-    seen: dict[str, object] = {}
-
-    def capture_build_nerd_metrics(**kwargs):
-        seen.update(kwargs)
-        return NerdMetricsPayload(generated_at=0.0, window_hours=24, bucket_minutes=60)
-
-    monkeypatch.setattr("mcp_memory.management.analytics_service.build_nerd_metrics", capture_build_nerd_metrics)
-
-    service.get_nerd_metrics()
-
-    assert isinstance(seen["query_adapter"], SQLiteManagementQueryAdapter)
-
-
-def test_management_service_injects_storage_specific_task_reporting_adapter(db_manager) -> None:
-    service = _build_management_service(db_manager, workspace_id="workspace-a")
-
-    assert isinstance(service._task_reporting_service._dependencies.query_adapter, SQLiteManagementQueryAdapter)
 
 
 def test_management_service_omits_legacy_curation_mode_flags(tmp_path) -> None:
