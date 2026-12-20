@@ -92,6 +92,7 @@ CURATOR_LOW_READ_REVIEW_THRESHOLD = 3
 CURATOR_LOW_CONVERSION_EXPOSURE_THRESHOLD = 3
 CURATOR_LOW_CONVERSION_MAX_RATE = 0.25
 CURATOR_THIN_SPLIT_CHILD_MAX_CHARS = 800
+CURATOR_COLD_RETIREMENT_SECONDS = 60 * 24 * 60 * 60
 _CURATOR_DURABLE_DATE_MARKERS = (
     "deadline",
     "release",
@@ -575,6 +576,12 @@ def select_curator_seed_batch(
     )
 
 
+def _is_cold_retirable(record: Any, cutoff: str) -> bool:
+    return record.created_at < cutoff and all(
+        timestamp is None or timestamp < cutoff for timestamp in (record.last_accessed_at, record.last_surfaced_at)
+    )
+
+
 def _select_curator_seed_batch(
     ctx: ApplicationContext,
     task: Any,
@@ -641,6 +648,9 @@ def _select_curator_seed_batch(
         support_counts=build_support_counts(ctx, candidates),
     )
     sampled_candidates = sampled_batch.records
+    if sampled_batch.strategy_used == COLD_STORAGE_STRATEGY:
+        cold_cutoff = (datetime.now(UTC) - timedelta(seconds=CURATOR_COLD_RETIREMENT_SECONDS)).isoformat()
+        sampled_candidates = [record for record in sampled_candidates if _is_cold_retirable(record, cold_cutoff)]
     quality_feedback_candidates = _quality_feedback_candidates(ctx, candidates)
 
     prioritized_candidates = sorted(
