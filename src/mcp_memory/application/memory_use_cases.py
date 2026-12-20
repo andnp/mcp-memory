@@ -246,6 +246,11 @@ def _resolve_skill_observation(ctx: MemoryMutationDependencies, arguments: dict)
     return {"status": "ok", "record": _observation_payload(updated)}
 
 
+def _counts_as_external_use(caller_kind: str) -> bool:
+    """Only real user traffic moves ranking access and surfacing signals."""
+    return caller_kind == "external"
+
+
 def _search_memory_records(
     ctx: MemoryReadDependencies,
     arguments: dict,
@@ -468,7 +473,7 @@ def _search_memory_records(
     surfaced_memory_ids = [result.memory_id for result in results]
     surface_tracker = ctx.surface_tracker or ctx.repository
     touch_last_surfaced = getattr(surface_tracker, "touch_last_surfaced", None)
-    if surfaced_memory_ids and callable(touch_last_surfaced):
+    if _counts_as_external_use(caller_kind) and surfaced_memory_ids and callable(touch_last_surfaced):
         touch_last_surfaced(
             surfaced_memory_ids,
             datetime.now(UTC).isoformat(),
