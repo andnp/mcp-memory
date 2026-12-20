@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from click.testing import CliRunner
 
 from mcp_memory.cli import main
@@ -19,9 +20,11 @@ from mcp_memory.management.models import (
     SearchHealthPayload,
 )
 from mcp_memory.mcp.runtime import create_runtime
-from mcp_memory.provider_usage_store import ProviderUsageRepository
+from mcp_memory.storage.postgres_provider_usage_store import PostgresProviderUsageRepository
+from tests.support.postgres_queries import execute_postgres, executemany_postgres
 
 pytest_plugins: list[str] = []
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 def test_dashboard_command_autostarts_daemon_and_prints_url(monkeypatch) -> None:
@@ -305,8 +308,9 @@ def test_logs_command_prints_runtime_logs(monkeypatch, tmp_path: Path) -> None:
     try:
         assert runtime.db_manager is not None
         assert runtime.workspace_id is not None
-        runtime.db_manager.get_connection().execute(
-            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
             (
                 runtime.workspace_id,
                 "daemon",
@@ -317,7 +321,6 @@ def test_logs_command_prints_runtime_logs(monkeypatch, tmp_path: Path) -> None:
                 "{}",
             ),
         )
-        runtime.db_manager.get_connection().commit()
     finally:
         runtime.close()
 
@@ -344,8 +347,9 @@ def test_logs_command_supports_json_output(monkeypatch, tmp_path: Path) -> None:
     try:
         assert runtime.db_manager is not None
         assert runtime.workspace_id is not None
-        runtime.db_manager.get_connection().execute(
-            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
             (
                 runtime.workspace_id,
                 "stdio",
@@ -356,7 +360,6 @@ def test_logs_command_supports_json_output(monkeypatch, tmp_path: Path) -> None:
                 "{}",
             ),
         )
-        runtime.db_manager.get_connection().commit()
     finally:
         runtime.close()
 
@@ -386,14 +389,14 @@ def test_logs_command_reads_global_logs_across_workspaces(monkeypatch, tmp_path:
         assert runtime_a.db_manager is not None
         assert runtime_a.workspace_id is not None
         assert runtime_b.workspace_id is not None
-        runtime_a.db_manager.get_connection().executemany(
-            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        executemany_postgres(
+            runtime_a.db_manager,
+            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
             [
                 (runtime_a.workspace_id, "daemon", "mcp_memory.server", "INFO", "workspace-a log", 10.0, "{}"),
                 (runtime_b.workspace_id, "daemon", "mcp_memory.server", "INFO", "workspace-b log", 20.0, "{}"),
             ],
         )
-        runtime_a.db_manager.get_connection().commit()
     finally:
         runtime_a.close()
         runtime_b.close()
@@ -420,14 +423,14 @@ def test_log_summary_command_prints_grouped_counts(monkeypatch, tmp_path: Path) 
     try:
         assert runtime.db_manager is not None
         assert runtime.workspace_id is not None
-        runtime.db_manager.get_connection().executemany(
-            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        executemany_postgres(
+            runtime.db_manager,
+            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
             [
                 (runtime.workspace_id, "daemon", "mcp_memory.server", "INFO", "one", 1.0, "{}"),
                 (runtime.workspace_id, "daemon", "mcp_memory.server", "ERROR", "two", 2.0, "{}"),
             ],
         )
-        runtime.db_manager.get_connection().commit()
     finally:
         runtime.close()
 
@@ -488,7 +491,7 @@ def test_conversation_list_command_reads_global_conversations_across_workspaces(
         assert runtime_a.db_manager is not None
         assert runtime_a.workspace_id is not None
         assert runtime_b.workspace_id is not None
-        ProviderUsageRepository(runtime_a.db_manager, workspace_id=runtime_a.workspace_id).record_conversation(
+        PostgresProviderUsageRepository(runtime_a.db_manager, workspace_id=runtime_a.workspace_id).record_conversation(
             request_id="req-a",
             attempt=1,
             task_name="memory-curator",
@@ -505,7 +508,7 @@ def test_conversation_list_command_reads_global_conversations_across_workspaces(
             started_at=10.0,
             completed_at=12.0,
         )
-        ProviderUsageRepository(runtime_b.db_manager, workspace_id=runtime_b.workspace_id).record_conversation(
+        PostgresProviderUsageRepository(runtime_b.db_manager, workspace_id=runtime_b.workspace_id).record_conversation(
             request_id="req-b",
             attempt=1,
             task_name="deduplicator",
@@ -548,14 +551,14 @@ def test_log_prune_command_supports_json_output(monkeypatch, tmp_path: Path) -> 
     try:
         assert runtime.db_manager is not None
         assert runtime.workspace_id is not None
-        runtime.db_manager.get_connection().executemany(
-            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        executemany_postgres(
+            runtime.db_manager,
+            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
             [
                 (runtime.workspace_id, "daemon", "mcp_memory.server", "INFO", "first", time.time(), "{}"),
                 (runtime.workspace_id, "daemon", "mcp_memory.server", "INFO", "second", time.time() + 1, "{}"),
             ],
         )
-        runtime.db_manager.get_connection().commit()
     finally:
         runtime.close()
 
@@ -758,11 +761,11 @@ def test_stats_command_prints_memory_and_agent_metrics(monkeypatch, tmp_path: Pa
                 "candidate_count": 5,
             },
         )
-        runtime.db_manager.get_connection().execute(
-            "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (runtime.workspace_id, "memory-curator", "gemini-cli", "Gemini CLI", "gemini-3-flash-preview", "success", 0.5, time.time(), None),
         )
-        runtime.db_manager.get_connection().commit()
     finally:
         runtime.close()
 
@@ -837,8 +840,9 @@ def test_health_command_supports_global_json_snapshot(monkeypatch, tmp_path: Pat
             workspace_ids=[runtime_a.workspace_id],
             memory_type="fact",
         )
-        runtime_a.db_manager.get_connection().execute(
-            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime_a.db_manager,
+            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
             (
                 runtime_a.workspace_id,
                 "daemon",
@@ -849,8 +853,9 @@ def test_health_command_supports_global_json_snapshot(monkeypatch, tmp_path: Pat
                 "{}",
             ),
         )
-        runtime_a.db_manager.get_connection().execute(
-            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime_a.db_manager,
+            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
             (
                 runtime_a.workspace_id,
                 "daemon",
@@ -877,8 +882,9 @@ def test_health_command_supports_global_json_snapshot(monkeypatch, tmp_path: Pat
         )
         assert runtime_a.task_queue.claim_next(now=12.0) is not None
         runtime_a.task_queue.fail(retry_task.id, "retry me", retry_delay_seconds=15.0, failed_at=13.0)
-        runtime_a.db_manager.get_connection().execute(
-            "INSERT INTO provider_policy_events (workspace_id, task_name, task_id, event_kind, warning_kind, provider_key, provider_name, model_name, route_key, candidate_routes_json, reason_category, reason_code, retry_delay_seconds, warning_suppressed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime_a.db_manager,
+            "INSERT INTO provider_policy_events (workspace_id, task_name, task_id, event_kind, warning_kind, provider_key, provider_name, model_name, route_key, candidate_routes_json, reason_category, reason_code, retry_delay_seconds, warning_suppressed, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 runtime_a.workspace_id,
                 "memory-curator",
@@ -893,12 +899,13 @@ def test_health_command_supports_global_json_snapshot(monkeypatch, tmp_path: Pat
                 None,
                 None,
                 None,
-                0,
+                False,
                 time.time(),
             ),
         )
-        runtime_a.db_manager.get_connection().execute(
-            "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text, reason_category, reason_code, retry_delay_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime_a.db_manager,
+            "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text, reason_category, reason_code, retry_delay_seconds) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 runtime_a.workspace_id,
                 "memory-curator",
@@ -914,7 +921,7 @@ def test_health_command_supports_global_json_snapshot(monkeypatch, tmp_path: Pat
                 90.0,
             ),
         )
-        ProviderUsageRepository(runtime_a.db_manager, workspace_id=runtime_b.workspace_id).record_conversation(
+        PostgresProviderUsageRepository(runtime_a.db_manager, workspace_id=runtime_b.workspace_id).record_conversation(
             request_id="cli-health-conversation",
             attempt=1,
             task_name="deduplicator",
@@ -931,7 +938,6 @@ def test_health_command_supports_global_json_snapshot(monkeypatch, tmp_path: Pat
             started_at=time.time() - 20.0,
             completed_at=time.time() - 10.0,
         )
-        runtime_a.db_manager.get_connection().commit()
     finally:
         runtime_a.close()
         runtime_b.close()
@@ -984,8 +990,9 @@ def test_health_command_human_output_renders_warning_and_provider_policy_section
         assert runtime.db_manager is not None
         assert runtime.task_queue is not None
         assert runtime.workspace_id is not None
-        runtime.db_manager.get_connection().execute(
-            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO runtime_logs (workspace_id, source, logger_name, level, message, created_at, data_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
             (
                 runtime.workspace_id,
                 "daemon",
@@ -1004,8 +1011,9 @@ def test_health_command_human_output_renders_warning_and_provider_policy_section
         )
         assert runtime.task_queue.claim_next(now=10.0) is not None
         runtime.task_queue.fail(task.id, "retry me", retry_delay_seconds=30.0, failed_at=11.0)
-        runtime.db_manager.get_connection().execute(
-            "INSERT INTO provider_policy_events (workspace_id, task_name, task_id, event_kind, warning_kind, provider_key, provider_name, model_name, route_key, candidate_routes_json, reason_category, reason_code, retry_delay_seconds, warning_suppressed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO provider_policy_events (workspace_id, task_name, task_id, event_kind, warning_kind, provider_key, provider_name, model_name, route_key, candidate_routes_json, reason_category, reason_code, retry_delay_seconds, warning_suppressed, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 runtime.workspace_id,
                 "memory-curator",
@@ -1020,12 +1028,13 @@ def test_health_command_human_output_renders_warning_and_provider_policy_section
                 None,
                 None,
                 None,
-                0,
+                False,
                 time.time(),
             ),
         )
-        runtime.db_manager.get_connection().execute(
-            "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text, reason_category, reason_code, retry_delay_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text, reason_category, reason_code, retry_delay_seconds) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 runtime.workspace_id,
                 "memory-curator",
@@ -1041,7 +1050,6 @@ def test_health_command_human_output_renders_warning_and_provider_policy_section
                 90.0,
             ),
         )
-        runtime.db_manager.get_connection().commit()
     finally:
         runtime.close()
 
@@ -1644,8 +1652,9 @@ def test_conversation_commands_render_and_return_json(monkeypatch, tmp_path: Pat
     try:
         assert runtime.db_manager is not None
         assert runtime.workspace_id is not None
-        runtime.db_manager.get_connection().execute(
-            "INSERT INTO ai_conversations (request_id, attempt, workspace_id, task_name, task_id, provider_key, provider_name, model_name, subprocess_pid, prompt_text, response_text, parsed_json, status, error_text, started_at, completed_at, duration_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO ai_conversations (request_id, attempt, workspace_id, task_name, task_id, provider_key, provider_name, model_name, subprocess_pid, prompt_text, response_text, parsed_json, status, error_text, started_at, completed_at, duration_seconds) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 "req-cli-2",
                 1,
@@ -1666,7 +1675,6 @@ def test_conversation_commands_render_and_return_json(monkeypatch, tmp_path: Pat
                 1.0,
             ),
         )
-        runtime.db_manager.get_connection().commit()
     finally:
         runtime.close()
 
@@ -1708,8 +1716,9 @@ def test_conversation_list_labels_running_rows_as_heartbeat(monkeypatch, tmp_pat
     try:
         assert runtime.db_manager is not None
         assert runtime.workspace_id is not None
-        runtime.db_manager.get_connection().execute(
-            "INSERT INTO ai_conversations (request_id, attempt, workspace_id, task_name, task_id, provider_key, provider_name, model_name, subprocess_pid, prompt_text, response_text, parsed_json, status, error_text, started_at, completed_at, duration_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO ai_conversations (request_id, attempt, workspace_id, task_name, task_id, provider_key, provider_name, model_name, subprocess_pid, prompt_text, response_text, parsed_json, status, error_text, started_at, completed_at, duration_seconds) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 "req-cli-running",
                 1,
@@ -1730,7 +1739,6 @@ def test_conversation_list_labels_running_rows_as_heartbeat(monkeypatch, tmp_pat
                 4.0,
             ),
         )
-        runtime.db_manager.get_connection().commit()
     finally:
         runtime.close()
 
