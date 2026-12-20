@@ -6,7 +6,6 @@ from pathlib import Path
 
 FORBIDDEN = {
     "mcp_memory.curation_store",
-    "mcp_memory.curation_action_store",
     "mcp_memory.relational",
     "mcp_memory.storage",
     "mcp_memory.runtime",

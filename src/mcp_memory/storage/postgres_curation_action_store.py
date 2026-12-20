@@ -1,6 +1,6 @@
 """Transaction-scoped Postgres execution for one curation action.
 
-This is the Postgres counterpart to ``SQLiteCurationActionStore``.  It is an
+This is the curation action store.  It is an
 execution primitive only: callers provide an already validated callback and
 the store owns the transaction, projections, history, repair intent, and
 receipt boundary.

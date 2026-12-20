@@ -1,14 +1,9 @@
-"""Shared dialect-independent unit-of-work pieces for curation actions.
+"""Dialect-independent unit-of-work pieces for curation actions.
 
-``SQLiteCurationActionStore`` and ``PostgresCurationActionStore`` apply one
-curation action atomically on their respective backends.  Both share the
-same error taxonomy, callback protocol, identity/replay rules, and
-record-preparation rules for ``update_memory``/``create_memory``; only the
-SQL bodies that touch the backend connection differ (placeholder style,
-casts, optimistic-concurrency guard shape, and the lexical projection
-table). This module holds every piece that does not touch a connection or
-cursor, so the two backend modules only carry the SQL that is genuinely
-dialect-specific.
+The Postgres action store applies one curation action atomically. This module
+holds every piece that does not touch a connection or cursor: the error
+taxonomy, the callback protocol, identity/replay rules, and record-preparation
+rules for ``update_memory``/``create_memory``.
 """
 
 from __future__ import annotations
