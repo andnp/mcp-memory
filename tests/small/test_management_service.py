@@ -22,8 +22,6 @@ from mcp_memory.management.health_reporting import build_embedding_status
 from mcp_memory.management.models import ExecutionAttemptHealthPayload
 from mcp_memory.management.service import ManagementService
 from mcp_memory.operational_store_rows import EmbeddingIntegrityEventSummary
-from mcp_memory.relational.repository import RelationalMemoryRepository
-from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 
 pytestmark = pytest.mark.small
 
@@ -53,25 +51,6 @@ class _ManagementContextStub:
     embedding_integrity_events: object = None
     embedder: object = None
     vector_store: object = None
-
-
-def _build_management_service(
-    db_manager,
-    *,
-    workspace_id: str | None,
-    repository: RelationalMemoryRepository | None = None,
-    task_queue: PostgresTaskQueue | None = None,
-) -> ManagementService:
-    return ManagementService(
-        ApplicationContext(
-            workspace_id=workspace_id,
-            memory_path=db_manager.db_path.parent,
-            db_manager=db_manager,
-            repository=repository,
-            task_queue=task_queue,
-        ),
-        cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
-    )
 
 
 def test_management_service_omits_legacy_curation_mode_flags(tmp_path) -> None:
