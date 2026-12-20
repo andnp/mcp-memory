@@ -8,7 +8,7 @@ from mcp_memory.core.provider_policy import (
 from mcp_memory.core.task_handlers import SUMMARIZE_MEMORY_TASK_NAME, TRIGGERABLE_BACKGROUND_TASK_NAMES
 from mcp_memory.core.task_handlers.constants import DEDUPLICATOR_TASK_NAME
 from mcp_memory.core.task_policy import DEFAULT_AGENTIC_TASK_NAMES, task_class_for_task
-from mcp_memory.management.models import TaskRouteAuditPayload
+from mcp_memory.management.models import ProviderUsagePayload, TaskRouteAuditPayload
 
 _RUNTIME_PROVIDERLESS_TASK_NAMES = frozenset(
     {
@@ -22,6 +22,7 @@ def build_task_route_audit(
     config,
     workspace_id: str | None,
     provider_usage_repo,
+    provider_usage_rows: list[ProviderUsagePayload],
     ai_json_provider,
     ai_agent_provider,
     ai_provider_registry,
@@ -30,7 +31,7 @@ def build_task_route_audit(
     usage_by_task: dict[str, tuple[int, int]] = {}
     top_provider_by_task: dict[str, tuple[str, str]] = {}
     top_provider_rank_by_task: dict[str, tuple[int, int]] = {}
-    for summary in provider_usage_repo.summarize_usage(workspace_id=workspace_id):
+    for summary in provider_usage_rows:
         task_name = summary.task_name
         if task_name is None:
             continue

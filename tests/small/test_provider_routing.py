@@ -18,6 +18,7 @@ from mcp_memory.core.provider_policy import (
 )
 from mcp_memory.core.providers.interfaces import ProviderAuthenticationRequired
 from mcp_memory.core.tasks import TaskRecord
+from mcp_memory.management.models import ProviderUsagePayload
 from mcp_memory.management.route_audit import build_task_route_audit
 
 
@@ -619,7 +620,6 @@ def test_build_task_route_audit_selects_provider_without_fabricated_task_record(
         ),
     )
     provider_usage_repo = SimpleNamespace(
-        summarize_usage=lambda workspace_id=None: [],
         list_conversations=lambda task_name, limit=1: [],
     )
 
@@ -627,6 +627,7 @@ def test_build_task_route_audit_selects_provider_without_fabricated_task_record(
         config=config,
         workspace_id="workspace-a",
         provider_usage_repo=provider_usage_repo,
+        provider_usage_rows=[],
         ai_json_provider=None,
         ai_agent_provider=None,
         ai_provider_registry={
@@ -698,7 +699,6 @@ def test_build_task_route_audit_suppresses_runtime_only_structural_seeder_provid
         ),
     )
     provider_usage_repo = SimpleNamespace(
-        summarize_usage=lambda workspace_id=None: [],
         list_conversations=lambda task_name, limit=1: [],
     )
 
@@ -706,6 +706,7 @@ def test_build_task_route_audit_suppresses_runtime_only_structural_seeder_provid
         config=config,
         workspace_id="workspace-a",
         provider_usage_repo=provider_usage_repo,
+        provider_usage_rows=[],
         ai_json_provider=None,
         ai_agent_provider=None,
         ai_provider_registry={"gemini-cheap": {"agentic": provider, "json": provider}},
@@ -738,7 +739,6 @@ def test_build_task_route_audit_keeps_providerless_structural_seeders_determinis
         ),
     )
     provider_usage_repo = SimpleNamespace(
-        summarize_usage=lambda workspace_id=None: [],
         list_conversations=lambda task_name, limit=1: [],
     )
 
@@ -746,6 +746,7 @@ def test_build_task_route_audit_keeps_providerless_structural_seeders_determinis
         config=config,
         workspace_id="workspace-a",
         provider_usage_repo=provider_usage_repo,
+        provider_usage_rows=[],
         ai_json_provider=None,
         ai_agent_provider=None,
         ai_provider_registry={"gemini-cheap": {"agentic": provider, "json": provider}},
@@ -848,3 +849,35 @@ async def test_agentic_route_failover_provider_skips_to_next_route_on_auth_requi
     result = await provider.run_agent("continue with fallback")
 
     assert result == {"provider": "fallback", "prompt": "continue with fallback"}
+
+
+def test_build_task_route_audit_counts_recent_usage_from_shared_rows() -> None:
+    """Recent success and failure counts come from the usage rows handed in, so the audit does not rescan the store."""
+    usage_rows = [
+        ProviderUsagePayload(
+            task_name="ingest-system1",
+            provider_key="gemini-cheap",
+            provider_name="Gemini",
+            model_name="gemini-3-flash-preview",
+            calls_last_hour=0,
+            calls_last_day=5,
+            failures_last_hour=0,
+            failures_last_day=2,
+            avg_duration_last_hour=0.0,
+            avg_duration_last_day=0.0,
+        )
+    ]
+
+    audits = build_task_route_audit(
+        config=Config(),
+        workspace_id="workspace-a",
+        provider_usage_repo=SimpleNamespace(list_conversations=lambda task_name, limit=1: []),
+        provider_usage_rows=usage_rows,
+        ai_json_provider=None,
+        ai_agent_provider=None,
+        ai_provider_registry={},
+    )
+
+    audit = next(item for item in audits if item.task_name == "ingest-system1")
+    assert audit.recent_success_count == 3
+    assert audit.recent_failure_count == 2

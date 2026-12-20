@@ -308,10 +308,12 @@ def build_nerd_metrics(
         graph_topology=graph_topology,
         memory_lifecycle=memory_lifecycle,
     )
+    provider_usage = build_provider_usage(provider_usage_repo, workspace_id, model_prices, now=generated_at)
     route_audit = build_task_route_audit(
         config=config,
         workspace_id=workspace_id,
         provider_usage_repo=provider_usage_repo,
+        provider_usage_rows=provider_usage,
         ai_json_provider=ai_json_provider,
         ai_agent_provider=ai_agent_provider,
         ai_provider_registry=ai_provider_registry,
@@ -330,9 +332,7 @@ def build_nerd_metrics(
         now=generated_at,
         query_adapter=query_adapter,
     )
-    token_usage = build_token_usage_summary(
-        build_provider_usage(provider_usage_repo, workspace_id, model_prices, now=generated_at),
-    )
+    token_usage = build_token_usage_summary(provider_usage)
 
     stats = [
         NerdStatPayload(key="queue_oldest_age", label="Oldest runnable age", value=queue_snapshot.oldest_age_seconds, unit="s"),
