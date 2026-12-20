@@ -10,11 +10,9 @@ import pytest
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curation_direct_mcp import (
     _direct_quality_run,
-    _evaluate_direct_quality,
     _persist_direct_quality_run,
 )
-from mcp_memory.core.curation_models import CurationRunOutcome
-from mcp_memory.core.curation_quality import CurationQualityEvidence, CurationQualitySampler
+from mcp_memory.core.curation_quality import CurationQualitySampler
 from mcp_memory.core.curation_quality_clusters import evaluate_cluster_utility
 from mcp_memory.core.curation_quality_consistency import assess_replay_consistency
 from mcp_memory.core.curation_quality_inputs import (
@@ -25,37 +23,18 @@ from mcp_memory.core.curation_quality_inputs import (
 from mcp_memory.core.curation_quality_policy import (
     QualityOutcome,
     classify_quality_outcome,
-    should_escalate_quality,
 )
 from mcp_memory.core.curation_quality_structural import evaluate_structural_mutation
-from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.curation_quality_store import SQLiteCurationQualityStore
-from mcp_memory.curation_store import SQLiteCurationStore
+from tests.support.direct_quality_fixtures import (
+    DirectSearchStub,
+    EvidenceRepository,
+    make_direct_evidence,
+    make_direct_task,
+    make_run_stub,
+)
 
 pytestmark = pytest.mark.small
-
-
-class _Search:
-    def __init__(self, records=(), epochs=None) -> None:
-        self.records = list(records)
-        self.epochs = dict(epochs or {})
-        self.calls: list[str] = []
-
-    def search_memories_for_maintenance(self, query: str, *, limit: int = 50):
-        self.calls.append(query)
-        return self.records[:limit]
-
-    def get_search_epochs(self):
-        return self.epochs
-
-
-class _EvidenceRepository:
-    def __init__(self) -> None:
-        self.values = []
-
-    def put_quality_evidence(self, evidence):
-        self.values.append(evidence)
-        return evidence
 
 
 class _RacingCurationRepository:
@@ -72,149 +51,9 @@ class _RacingCurationRepository:
         raise RuntimeError("simulated concurrent insert")
 
 
-def _run():
-    return SimpleNamespace(
-        run_id=uuid4(),
-        policy_version="test",
-        frontier_key="direct:test",
-        selector_strategy="direct",
-    )
-
-
-def _task() -> TaskRecord:
-    return TaskRecord(
-        id="task-1",
-        task_name="memory_curator",
-        data={},
-        workspace_id=None,
-        status="running",
-        priority=100,
-        retries_count=0,
-        max_retries=3,
-        created_at=0.0,
-        updated_at=0.0,
-        available_at=0.0,
-        claimed_at=None,
-        started_at=None,
-        completed_at=None,
-        last_error=None,
-        execution_epoch=2,
-    )
-
-
-def _direct_evidence() -> SimpleNamespace:
-    memory_id = uuid4()
-    return SimpleNamespace(
-        evidence_id="evidence-1",
-        operation="rewrite_memory",
-        outcome="applied_verified",
-        completed_at=datetime.now(UTC),
-        payload={},
-        deltas=(
-            SimpleNamespace(
-                kind="record",
-                entity_id=str(memory_id),
-                before_exists=True,
-                after_exists=True,
-                transition="updated",
-                before_revision="before",
-                after_revision="after",
-                snapshot={"id": str(memory_id)},
-            ),
-        ),
-    )
-
-
-def test_direct_quality_uses_durable_repository(db_manager) -> None:
-    """Direct quality observations survive through the SQLite repository."""
-    quality_store = SQLiteCurationQualityStore(db_manager)
-    ctx = ApplicationContext(
-        db_manager=db_manager,
-        repository=cast(Any, _Search()),
-        curation=SQLiteCurationStore(db_manager),
-        curation_quality=quality_store,
-    )
-    task = _task()
-    run = _direct_quality_run(task)
-
-    evaluation = _evaluate_direct_quality(
-        ctx,
-        task,
-        [_direct_evidence()],
-        campaign_hypothesis=None,
-    )
-
-    assert evaluation.status == "recorded"
-    assert len(evaluation.evidence) == 1
-    persisted = SQLiteCurationStore(db_manager).get_run(run.run_id)
-    assert persisted is not None
-    assert persisted.state.value == "terminal"
-    stored = quality_store.list_quality_evidence(run_id=_direct_quality_run(task).run_id)
-    assert len(stored) == 1
-    assert stored[0].action_id == evaluation.evidence[0].action_id
-
-
-def test_direct_quality_reports_missing_repository(db_manager) -> None:
-    """Missing quality storage is explicit instead of empty success."""
-    ctx = ApplicationContext(db_manager=db_manager, repository=cast(Any, _Search()))
-
-    evaluation = _evaluate_direct_quality(
-        ctx,
-        _task(),
-        [_direct_evidence()],
-        campaign_hypothesis=None,
-    )
-
-    assert evaluation.evidence == ()
-    assert evaluation.status == "unavailable"
-    assert evaluation.reason == "quality_repository_unavailable"
-    assert evaluation.run_outcome is CurationRunOutcome.APPLIED
-
-
-def test_direct_quality_persists_regression_without_rejecting_run(
-    monkeypatch: pytest.MonkeyPatch,
-    db_manager,
-) -> None:
-    """Keep quality regression evidence separate from curator execution outcome."""
-    task = _task()
-    run = _direct_quality_run(task)
-    evidence = CurationQualityEvidence(
-        run_id=run.run_id,
-        action_id=uuid4(),
-        operation="rewrite_memory",
-        policy_version="direct-quality-v1",
-        status=QualityOutcome.REGRESSED.value,
-        wave_status="rejected",
-        created_at=datetime.now(UTC),
-    )
-    monkeypatch.setattr(
-        CurationQualitySampler,
-        "evaluate",
-        lambda _self, **_kwargs: (evidence,),
-    )
-    ctx = ApplicationContext(
-        db_manager=db_manager,
-        repository=cast(Any, _Search()),
-        curation=SQLiteCurationStore(db_manager),
-        curation_quality=SQLiteCurationQualityStore(db_manager),
-    )
-
-    evaluation = _evaluate_direct_quality(
-        ctx,
-        task,
-        [_direct_evidence()],
-        campaign_hypothesis=None,
-    )
-    stored = SQLiteCurationStore(db_manager).get_run(run.run_id)
-
-    assert evaluation.run_outcome is CurationRunOutcome.APPLIED
-    assert stored is not None
-    assert stored.outcome is CurationRunOutcome.APPLIED
-
-
 def test_direct_quality_run_recovers_from_concurrent_insert() -> None:
     repository = _RacingCurationRepository()
-    run = _direct_quality_run(_task())
+    run = _direct_quality_run(make_direct_task())
     context = ApplicationContext(curation=repository)
 
     persisted = _persist_direct_quality_run(context, run)
@@ -224,7 +63,7 @@ def test_direct_quality_run_recovers_from_concurrent_insert() -> None:
 
 def test_direct_quality_run_preserves_uuid_task_execution_identity() -> None:
     """Carry UUID task identity and execution epoch into the durable quality run."""
-    task = _task()
+    task = make_direct_task()
     task.id = str(uuid4())
 
     run = _direct_quality_run(task)
@@ -235,73 +74,11 @@ def test_direct_quality_run_preserves_uuid_task_execution_identity() -> None:
 
 def test_direct_evidence_bridges_to_stable_action_identity() -> None:
     """Derive one stable action ID from the persisted direct evidence ID."""
-    mutation = mutations_from_direct_evidence(_direct_evidence())
+    mutation = mutations_from_direct_evidence(make_direct_evidence())
 
     assert mutation.action_identity_required is True
     assert mutation.evidence_id == "evidence-1"
     assert mutation.mutation_id == direct_action_id("evidence-1")
-
-
-def test_action_identity_mismatch_is_unobserved(db_manager) -> None:
-    """Reject quality credit when an action claims the wrong direct evidence ID."""
-    memory_id = uuid4()
-    mutation = CurationQualityMutation(
-        mutation_id=uuid4(),
-        operation="rewrite_memory",
-        affected_memory_ids=(memory_id,),
-        applied=True,
-        verified=True,
-        evidence_id="evidence-1",
-        action_identity_required=True,
-    )
-    repository = _EvidenceRepository()
-    evidence = CurationQualitySampler(
-        quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search(),
-        repository=cast(Any, repository),
-        sample_rate=1.0,
-    ).evaluate(run=cast(Any, _run()), mutations=[mutation])
-
-    assert evidence[0].status == QualityOutcome.UNOBSERVED.value
-    assert evidence[0].neutral_reason == "action_identity_mismatch"
-    assert evidence[0].productive_mutation_count == 0
-
-
-def test_missing_action_identity_is_unobserved(db_manager) -> None:
-    """Reject quality credit when direct evidence has no durable identity."""
-    memory_id = uuid4()
-    mutation = CurationQualityMutation(
-        mutation_id=uuid4(),
-        operation="rewrite_memory",
-        affected_memory_ids=(memory_id,),
-        applied=True,
-        verified=True,
-        action_identity_required=True,
-    )
-    repository = _EvidenceRepository()
-    evidence = CurationQualitySampler(
-        quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search(),
-        repository=cast(Any, repository),
-        sample_rate=1.0,
-    ).evaluate(run=cast(Any, _run()), mutations=[mutation])
-
-    assert evidence[0].status == QualityOutcome.UNOBSERVED.value
-    assert evidence[0].neutral_reason == "action_identity_missing"
-    assert evidence[0].productive_mutation_count == 0
-
-
-def _mutation(*, outcome: str = "applied_verified", operation: str = "rewrite_memory"):
-    memory_id = uuid4()
-    return CurationQualityMutation(
-        mutation_id=uuid4(),
-        operation=operation,
-        affected_memory_ids=(memory_id,),
-        applied=True,
-        verified=outcome == "applied_verified",
-        evidence_id="direct-evidence",
-        applied_at=datetime.now(UTC),
-    )
 
 
 @pytest.mark.parametrize(
@@ -355,123 +132,6 @@ def test_cluster_utility_rewards_duplicate_removal() -> None:
 )
 def test_structural_postconditions(operation, deltas, verified) -> None:
     assert evaluate_structural_mutation(operation, deltas).verified is verified
-
-
-def test_missing_trusted_query_is_neutral_without_productive_credit(db_manager) -> None:
-    mutation = _mutation()
-    repository = _EvidenceRepository()
-    sampler = CurationQualitySampler(
-        quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search(),
-        repository=cast(Any, repository),
-        sample_rate=1.0,
-    )
-
-    evidence = sampler.evaluate(run=cast(Any, _run()), mutations=[mutation])
-
-    assert evidence[0].status == QualityOutcome.UNOBSERVED.value
-    assert evidence[0].neutral_reason in {"incomplete_replay", "no_trusted_query"}
-    assert evidence[0].productive_mutation_count == 0
-    assert repository.values == list(evidence)
-
-
-def test_unverified_direct_evidence_cannot_escalate(db_manager) -> None:
-    mutation = _mutation(outcome="applied_unverified")
-    candidate_repository = SimpleNamespace(
-        get_candidate_state=lambda _memory_id: None,
-        put_candidate_state=lambda _state: pytest.fail("unverified evidence escalated"),
-    )
-    sampler = CurationQualitySampler(
-        quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search(),
-        repository=cast(Any, _EvidenceRepository()),
-        candidate_repository=cast(Any, candidate_repository),
-        sample_rate=1.0,
-    )
-
-    evidence = sampler.evaluate(run=cast(Any, _run()), mutations=[mutation])
-
-    assert evidence[0].status == QualityOutcome.UNVERIFIED.value
-    assert evidence[0].productive_mutation_count == 0
-    assert should_escalate_quality(QualityOutcome.UNVERIFIED, mutation_verified=False) is False
-
-
-def test_synthetic_incomplete_replay_is_unobserved_without_retrieval_credit(db_manager) -> None:
-    """Keep synthetic probes from turning incomplete replay into productive quality."""
-    memory_id = uuid4()
-    mutation = CurationQualityMutation(
-        mutation_id=uuid4(),
-        operation="rewrite_memory",
-        affected_memory_ids=(memory_id,),
-        verified=True,
-        evidence_id="direct-evidence",
-        after_entities={
-            str(memory_id): {
-                "title": "Synthetic probe target",
-                "summary": "A replay-free quality target.",
-            }
-        },
-    )
-    repository = _EvidenceRepository()
-    evidence = CurationQualitySampler(
-        quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search(),
-        repository=cast(Any, repository),
-        sample_rate=1.0,
-    ).evaluate(run=cast(Any, _run()), mutations=[mutation])
-
-    assert evidence[0].status == QualityOutcome.UNOBSERVED.value
-    assert evidence[0].neutral_reason == "incomplete_replay"
-    assert evidence[0].retrieval_utility_delta is None
-    assert evidence[0].productive_mutation_count == 0
-
-
-def test_quality_evidence_persists_advisory_writing_diagnostics(db_manager) -> None:
-    """Persist bounded writing signals without changing the quality outcome."""
-    memory_id = uuid4()
-    mutation = CurationQualityMutation(
-        mutation_id=uuid4(),
-        operation="rewrite_memory",
-        affected_memory_ids=(memory_id,),
-        verified=True,
-        evidence_id="diagnostics-evidence",
-        before_entities={
-            str(memory_id): {
-                "title": "Auth",
-                "summary": "Auth note.",
-                "content": "See src/auth.py for ENG-741.",
-            }
-        },
-        after_entities={
-            str(memory_id): {
-                "title": "JWT client authentication",
-                "summary": "JWT authentication uses src/auth.py for ENG-742.",
-                "content": "See src/auth.py for ENG-742.",
-            }
-        },
-    )
-    run = _direct_quality_run(_task())
-    SQLiteCurationStore(db_manager).create_run(run)
-    store = SQLiteCurationQualityStore(db_manager)
-    evidence = CurationQualitySampler(
-        quality_query=store,
-        search=_Search(),
-        repository=store,
-        sample_rate=1.0,
-    ).evaluate(run=run, mutations=[mutation])
-
-    diagnostics = evidence[0].engagement_evidence["retrieval_diagnostics"]
-    assert isinstance(diagnostics, dict)
-    assert diagnostics["records_compared"] == 1
-    assert diagnostics["before_anchor_count"] == 2
-    assert diagnostics["after_anchor_count"] == 2
-    assert diagnostics["preserved_anchor_count"] == 1
-    assert diagnostics["advisory_reasons"] == ["concrete_anchors_not_preserved"]
-    assert evidence[0].status == QualityOutcome.UNOBSERVED.value
-
-    stored = store.list_quality_evidence(run_id=evidence[0].run_id)
-    stored_diagnostics = stored[0].engagement_evidence["retrieval_diagnostics"]
-    assert stored_diagnostics == diagnostics
 
 
 @pytest.mark.parametrize(
@@ -560,15 +220,15 @@ def test_trusted_direct_query_can_be_productive(db_manager) -> None:
         evidence_id="direct-evidence",
         applied_at=now,
     )
-    repository = _EvidenceRepository()
+    repository = EvidenceRepository()
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([SimpleNamespace(record=SimpleNamespace(id=memory_id))]),
+        search=DirectSearchStub([SimpleNamespace(record=SimpleNamespace(id=memory_id))]),
         repository=cast(Any, repository),
         sample_rate=1.0,
     )
 
-    evidence = sampler.evaluate(run=cast(Any, _run()), mutations=[mutation])
+    evidence = sampler.evaluate(run=cast(Any, make_run_stub()), mutations=[mutation])
 
     assert evidence[0].status == QualityOutcome.PRODUCTIVE.value
     assert evidence[0].engagement_evidence["query_provenance"] == "real_user_search"
