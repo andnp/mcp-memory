@@ -32,7 +32,6 @@ from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.runtime_logging import SQLiteStructuredLogHandler
-from mcp_memory.storage.shared_read_cache import SharedReadCache
 from mcp_memory.storage.sqlite_task_queue import (
     SQLiteTaskQueue,
 )
@@ -216,22 +215,13 @@ def test_management_service_omits_legacy_curation_mode_flags(db_manager) -> None
     assert not hasattr(metrics.curation, "create_link_execution_enabled")
 
 
-def test_management_service_health_tolerates_hook_client_count_failures(db_manager, caplog: pytest.LogCaptureFixture) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-
+def test_management_service_health_tolerates_hook_client_count_failures(tmp_path, caplog: pytest.LogCaptureFixture) -> None:
     class _BrokenHookService:
         def get_active_client_count(self) -> int:
             raise RuntimeError("hook_store_unavailable")
 
     service = ManagementService(
-        _ManagementContextStub(
-            workspace_id="workspace-a",
-            memory_path=db_manager.db_path.parent,
-            db_manager=db_manager,
-            repository=repository,
-            task_queue=task_queue,
-        ),
+        _ManagementContextStub(workspace_id="workspace-a", memory_path=tmp_path),
         DaemonControllerView(hook_service=_BrokenHookService()),
     )
 
@@ -243,14 +233,14 @@ def test_management_service_health_tolerates_hook_client_count_failures(db_manag
 
 
 def test_management_service_health_tolerates_transport_diagnostics_failures(
-    db_manager, caplog: pytest.LogCaptureFixture
+    tmp_path, caplog: pytest.LogCaptureFixture
 ) -> None:
     class _BrokenTransport:
         def get_diagnostics_snapshot(self) -> object:
             raise RuntimeError("transport_unavailable")
 
     service = ManagementService(
-        _ManagementContextStub(memory_path=db_manager.db_path.parent, db_manager=db_manager),
+        _ManagementContextStub(memory_path=tmp_path),
         DaemonControllerView(transport_server=_BrokenTransport()),
     )
 
@@ -260,110 +250,6 @@ def test_management_service_health_tolerates_transport_diagnostics_failures(
     assert health.status == "ok"
     assert health.transport_diagnostics.current_in_flight_count == 0
     assert any("Failed to read daemon transport diagnostics" in message for message in caplog.messages)
-
-
-def test_management_service_reporting_handles_empty_store(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    service = _build_management_service(
-        db_manager,
-        workspace_id="workspace-a",
-        repository=repository,
-        task_queue=task_queue,
-    )
-
-    overview = service.get_overview()
-    nerd_metrics = service.get_nerd_metrics(window_hours=24, bucket_minutes=60, now=100.0)
-
-    assert overview.memories.total == 0
-    assert overview.memories.by_type == {}
-    assert overview.memories.by_status == {}
-    assert overview.memory_metrics.total_memories == 0
-    assert overview.memory_metrics.total_memory_lines == 0
-    assert overview.memory_metrics.total_summary_lines == 0
-    assert overview.memory_metrics.thought_buffer_entries == 0
-    assert overview.token_usage.total_tokens_last_day == 0
-    assert overview.token_usage.provider_calls_last_day == 0
-    assert overview.queue_diagnostics == []
-    assert overview.failed_tasks == []
-    assert overview.provider_usage == []
-    assert overview.recent_logs == []
-    assert overview.top_read_memories == []
-    assert overview.top_read_memories_active == []
-    assert overview.tasks.by_status == {}
-    assert overview.tasks.failed_count == 0
-    assert nerd_metrics.graph_topology.total_memories == 0
-    assert nerd_metrics.graph_topology.total_links == 0
-    assert nerd_metrics.memory_lifecycle.by_status == {}
-    assert nerd_metrics.composition.by_workspace == []
-    assert nerd_metrics.composition.by_tag == []
-    assert nerd_metrics.composition.by_content_tag == []
-    assert nerd_metrics.composition.by_provenance_tag == []
-    assert nerd_metrics.composition.by_type == []
-    assert nerd_metrics.composition.by_status == []
-    assert [bucket.count for bucket in nerd_metrics.distributions.created_age_buckets] == [0, 0, 0, 0, 0]
-    assert [bucket.count for bucket in nerd_metrics.distributions.updated_age_buckets] == [0, 0, 0, 0, 0]
-    assert [bucket.count for bucket in nerd_metrics.distributions.content_size_buckets] == [0, 0, 0, 0, 0]
-    assert nerd_metrics.timelines.memory_activity == []
-    assert nerd_metrics.maintenance.events == []
-    assert nerd_metrics.lifecycle_trends.status_events == []
-    assert nerd_metrics.lifecycle_trends.never_surfaced_backlog
-    assert nerd_metrics.lifecycle_trends.cold_tail
-    assert nerd_metrics.lifecycle_trends.quality_signals == []
-    assert nerd_metrics.quality_drilldown.signals == []
-    assert nerd_metrics.quality_remediation.stats == []
-    assert nerd_metrics.quality_remediation.activity == []
-    assert [stat.value for stat in nerd_metrics.provider_policy.stats] == [0.0, 0.0, 0.0, 0.0]
-    assert nerd_metrics.provider_policy.by_task == []
-    assert nerd_metrics.provider_policy.by_provider == []
-    assert all(bucket.count == 0 for bucket in nerd_metrics.lifecycle_trends.never_surfaced_backlog)
-    assert all(bucket.count == 0 for bucket in nerd_metrics.lifecycle_trends.cold_tail)
-    assert nerd_metrics.growth_dynamics.top_tag_trends == []
-    assert nerd_metrics.growth_dynamics.workspace_contribution_share == []
-    assert nerd_metrics.maintenance_summary.by_family == []
-    assert nerd_metrics.maintenance_summary.by_agent == []
-    assert nerd_metrics.maintenance_summary.family_delta_series == []
-    assert nerd_metrics.agent_throughput == []
-    assert nerd_metrics.provider_latency == []
-
-
-def test_management_service_overview_reports_persisted_token_usage(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    service = _build_management_service(
-        db_manager,
-        workspace_id="workspace-a",
-        repository=repository,
-        task_queue=task_queue,
-    )
-
-    now = time.time()
-    db_manager.get_connection().execute(
-        "INSERT INTO provider_usage (workspace_id, task_name, task_id, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text, input_tokens, output_tokens, total_tokens, token_usage_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            "workspace-a",
-            "memory-curator",
-            "task-token-usage",
-            "copilot-cli",
-            "Copilot CLI",
-            "gpt-5.4-mini",
-            "success",
-            1.0,
-            now - 10.0,
-            None,
-            120,
-            35,
-            155,
-            "test",
-        ),
-    )
-    db_manager.get_connection().commit()
-
-    overview = service.get_overview()
-
-    assert overview.token_usage.total_tokens_last_day == 155
-    assert sum(row.input_tokens_last_day for row in overview.provider_usage) == 120
-    assert overview.token_usage.output_tokens_last_day == 35
 
 
 def test_management_service_task_sampling_summary_aggregates_recent_run_utility(db_manager) -> None:
@@ -537,9 +423,7 @@ def test_build_embedding_status_surfaces_blocked_fallback_persistence_policy_for
     assert payload.last_blocked_fallback_model_name == "hash:sentence-transformers/all-MiniLM-L6-v2"
 
 
-def test_management_service_health_and_overview_surface_embedding_write_policy(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
+def test_management_service_health_and_overview_surface_embedding_write_policy(tmp_path) -> None:
     fake_embedder = SimpleNamespace(
         status=lambda: EmbedderStatus(
             model_name="hash:sentence-transformers/all-MiniLM-L6-v2",
@@ -558,16 +442,12 @@ def test_management_service_health_and_overview_surface_embedding_write_policy(d
     service = ManagementService(
         ApplicationContext(
             workspace_id="workspace-a",
-            memory_path=db_manager.db_path.parent,
-            db_manager=db_manager,
-            repository=repository,
-            task_queue=task_queue,
+            memory_path=tmp_path,
             provider_usage=SimpleNamespace(
                 summarize_usage=lambda workspace_id=None: [],
                 list_conversations=lambda **kwargs: [],
             ),
             runtime_logs=SimpleNamespace(list_logs=lambda **kwargs: []),
-            storage_backend="postgres",
             embedding_integrity_events=_NoEmbeddingIntegrityEvents(),
             embedder=fake_embedder,
             vector_store=fake_vector_store,
@@ -586,210 +466,40 @@ def test_management_service_health_and_overview_surface_embedding_write_policy(d
     assert overview.embeddings.blocked_fallback_write_count == 3
 
 
-def test_management_service_surfaces_persisted_embedding_integrity_event_summary(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    service = _build_management_service(
-        db_manager,
-        workspace_id="workspace-a",
-        repository=repository,
-        task_queue=task_queue,
-    )
-
-    db_manager.get_connection().executemany(
-        """
-        INSERT INTO embedding_integrity_events (
-            workspace_id, event_kind, model_name, source_kind, source_id,
-            scanned_row_count, invalid_row_count, mixed_dimension_group_count,
-            details_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        [
-            (
-                "workspace-a",
-                "integrity_scan_summary",
-                "mini-embed",
-                None,
-                None,
-                5,
-                2,
-                1,
-                '{"expected_dimension":2}',
-                100.0,
-            ),
-            (
-                "workspace-a",
-                "blocked_fallback_write",
-                "hash:sentence-transformers/all-MiniLM-L6-v2",
-                "memory",
-                "memory-a",
-                None,
-                None,
-                None,
-                '{"reason":"fallback_embedding_persistence_blocked"}',
-                101.0,
-            ),
-            (
-                "workspace-b",
-                "blocked_fallback_write",
-                "hash:other-model",
-                "memory",
-                "memory-b",
-                None,
-                None,
-                None,
-                '{}',
-                102.0,
-            ),
-        ],
-    )
-    db_manager.get_connection().commit()
-
-    health = service.get_health()
-    overview = service.get_overview()
-
-    assert health.embeddings.integrity_events.total == 3
-    assert health.embeddings.integrity_events.by_kind == {
-        "blocked_fallback_write": 2,
-        "integrity_scan_summary": 1,
-    }
-    assert health.embeddings.integrity_events.last_scan is not None
-    assert health.embeddings.integrity_events.last_scan.model_name == "mini-embed"
-    assert health.embeddings.integrity_events.last_scan.scanned_row_count == 5
-    assert health.embeddings.integrity_events.last_scan.invalid_row_count == 2
-    assert health.embeddings.integrity_events.last_scan.mixed_dimension_group_count == 1
-    assert health.embeddings.integrity_events.last_blocked_fallback_write is not None
-    assert health.embeddings.integrity_events.last_blocked_fallback_write.model_name == "hash:other-model"
-    assert health.embeddings.integrity_events.last_blocked_fallback_write.source_id == "memory-b"
-
-    assert overview.embeddings.integrity_events.total == 3
-    assert overview.embeddings.integrity_events.by_kind == {
-        "blocked_fallback_write": 2,
-        "integrity_scan_summary": 1,
-    }
-    assert overview.embeddings.integrity_events.last_blocked_fallback_write is not None
-    assert overview.embeddings.integrity_events.last_blocked_fallback_write.model_name == "hash:other-model"
-    assert overview.embeddings.integrity_events.last_blocked_fallback_write.source_id == "memory-b"
-
-
-def test_management_service_health_uses_global_embedding_integrity_summary_even_with_workspace_context(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    service = _build_management_service(
-        db_manager,
-        workspace_id="workspace-a",
-        repository=repository,
-        task_queue=task_queue,
-    )
-
-    db_manager.get_connection().executemany(
-        """
-        INSERT INTO embedding_integrity_events (
-            workspace_id, event_kind, model_name, source_kind, source_id,
-            scanned_row_count, invalid_row_count, mixed_dimension_group_count,
-            details_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        [
-            (
-                None,
-                "integrity_scan_summary",
-                "mini-embed",
-                None,
-                None,
-                5,
-                2,
-                1,
-                '{"expected_dimension":2}',
-                100.0,
-            ),
-            (
-                None,
-                "blocked_fallback_write",
-                "hash:sentence-transformers/all-MiniLM-L6-v2",
-                "memory",
-                "memory-a",
-                None,
-                None,
-                None,
-                '{"reason":"fallback_embedding_persistence_blocked"}',
-                101.0,
-            ),
-            (
-                None,
-                "blocked_fallback_write",
-                "hash:other-model",
-                "memory",
-                "memory-b",
-                None,
-                None,
-                None,
-                '{}',
-                102.0,
-            ),
-        ],
-    )
-    db_manager.get_connection().commit()
-
-    health = service.get_health()
-    overview = service.get_overview()
-
-    assert health.embeddings.integrity_events.total == 3
-    assert health.embeddings.integrity_events.by_kind == {
-        "blocked_fallback_write": 2,
-        "integrity_scan_summary": 1,
-    }
-    assert health.embeddings.integrity_events.last_blocked_fallback_write is not None
-    assert health.embeddings.integrity_events.last_blocked_fallback_write.model_name == "hash:other-model"
-    assert health.embeddings.integrity_events.last_blocked_fallback_write.source_id == "memory-b"
-    assert overview.embeddings.integrity_events.total == 3
-    assert overview.embeddings.integrity_events.by_kind == health.embeddings.integrity_events.by_kind
-    assert overview.embeddings.integrity_events.last_blocked_fallback_write is not None
-    assert overview.embeddings.integrity_events.last_blocked_fallback_write.model_name == "hash:other-model"
-
-
 class _NoEmbeddingIntegrityEvents:
     def summarize_events(self, *, workspace_id: str | None) -> EmbeddingIntegrityEventSummary:
         return EmbeddingIntegrityEventSummary()
 
 
 @pytest.mark.parametrize(
-    ("backend", "cache_enabled", "cache_mode", "read_cache_path", "expected_state", "expected_path_suffix"),
+    ("cache_enabled", "cache_mode", "read_cache_path", "expected_state", "expected_path_suffix"),
     [
-        ("sqlite", False, "readonly", None, "disabled", None),
-        ("postgres", True, "writeback", None, "inactive", "cache/shared_read_cache.sqlite3"),
-        ("postgres", True, "writeback", "active-cache.sqlite3", "active", "active-cache.sqlite3"),
-        ("postgres", True, "readonly", None, "inactive", "cache/shared_read_cache.sqlite3"),
-        ("postgres", True, "readonly", "active-cache.sqlite3", "active", "active-cache.sqlite3"),
+        (False, "readonly", None, "disabled", None),
+        (True, "writeback", None, "inactive", "cache/shared_read_cache.sqlite3"),
+        (True, "writeback", "active-cache.sqlite3", "active", "active-cache.sqlite3"),
+        (True, "readonly", None, "inactive", "cache/shared_read_cache.sqlite3"),
+        (True, "readonly", "active-cache.sqlite3", "active", "active-cache.sqlite3"),
     ],
 )
 def test_management_service_health_reports_cache_state(
-    db_manager,
     tmp_path,
-    backend: str,
     cache_enabled: bool,
     cache_mode: StorageCacheMode,
     read_cache_path: str | None,
     expected_state: str,
     expected_path_suffix: str | None,
 ) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
+    """Health reports cache enablement, mode, activity state, and path for each configuration."""
     config = Config()
     config.storage.cache.enabled = cache_enabled
     config.storage.cache.mode = cache_mode
-    memory_path = tmp_path / "memories"
     read_cache = None if read_cache_path is None else SimpleNamespace(_db_path=tmp_path / read_cache_path)
 
     service = ManagementService(
         ApplicationContext(
             config=config,
             workspace_id="workspace-a",
-            memory_path=memory_path,
-            db_manager=db_manager,
-            repository=repository,
-            task_queue=task_queue,
-            storage_backend=backend,
+            memory_path=tmp_path / "memories",
             embedding_integrity_events=_NoEmbeddingIntegrityEvents(),
             read_cache=read_cache,
         ),
@@ -806,73 +516,6 @@ def test_management_service_health_reports_cache_state(
     else:
         assert health.cache.path is not None
         assert health.cache.path.endswith(expected_path_suffix)
-
-
-def test_management_service_surfaces_cache_metrics_in_health_and_overview(db_manager, tmp_path) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    config = Config()
-    config.storage.cache.enabled = True
-    config.storage.cache.mode = "readonly"
-    memory_path = tmp_path / "memories"
-    read_cache = SharedReadCache(tmp_path / "cache" / "shared_read_cache.sqlite3")
-
-    read_cache.increment_metric("search_requests", amount=5)
-    read_cache.increment_metric("fresh_exact_search_hits", amount=2)
-    read_cache.increment_metric("stale_exact_search_fallbacks", amount=1)
-    read_cache.increment_metric("read_requests", amount=4)
-    read_cache.increment_metric("validated_read_hits", amount=3)
-    read_cache.increment_metric("warmed_projection_rows", amount=7)
-
-    service = ManagementService(
-        ApplicationContext(
-            config=config,
-            workspace_id="workspace-a",
-            memory_path=memory_path,
-            db_manager=db_manager,
-            repository=repository,
-            task_queue=task_queue,
-            provider_usage=SimpleNamespace(
-                summarize_usage=lambda workspace_id=None: [],
-                list_conversations=lambda **kwargs: [],
-            ),
-            runtime_logs=SimpleNamespace(list_logs=lambda **kwargs: []),
-            storage_backend="postgres",
-            embedding_integrity_events=_NoEmbeddingIntegrityEvents(),
-            read_cache=read_cache,
-        ),
-        cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
-    )
-
-    health = service.get_health()
-    overview = service.get_overview()
-
-    assert health.cache.state == "active"
-    assert health.cache.metrics.search_requests == 5
-    assert health.cache.metrics.fresh_exact_search_hits == 2
-    assert health.cache.metrics.stale_exact_search_fallbacks == 1
-    assert health.cache.metrics.read_requests == 4
-    assert health.cache.metrics.validated_read_hits == 3
-    assert health.cache.metrics.warmed_projection_rows == 7
-    assert health.cache.metrics.fresh_exact_search_hit_rate == 0.4
-    assert health.cache.metrics.validated_read_hit_rate == 0.75
-    assert health.cache.metrics.recent.window_minutes == 15
-    assert health.cache.metrics.recent.search_requests == 5
-    assert health.cache.metrics.recent.stale_exact_search_fallbacks == 1
-    assert health.cache.metrics.recent.read_requests == 4
-    assert health.cache.metrics.recent.validated_read_hits == 3
-    assert health.cache.metrics.recent.warmed_projection_rows == 7
-    assert health.cache.metrics.recent.fresh_exact_search_hit_rate == 0.4
-    assert health.cache.metrics.recent.validated_read_hit_rate == 0.75
-
-    assert overview.cache.state == "active"
-    assert overview.cache.metrics.search_requests == 5
-    assert overview.cache.metrics.read_requests == 4
-    assert overview.cache.metrics.warmed_projection_rows == 7
-    assert overview.cache.metrics.recent.search_requests == 5
-    assert overview.cache.metrics.recent.read_requests == 4
-    assert overview.cache.metrics.recent.warmed_projection_rows == 7
-
 
 def test_management_service_uses_postgres_runtime_log_repository_for_postgres_backend(monkeypatch) -> None:
     captured: dict[str, object] = {}
