@@ -21,7 +21,7 @@ from mcp_memory.config import PostgresStorageConfig, resolve_default_config_path
 from mcp_memory.embeddings import HashingEmbedder
 from mcp_memory.mcp import runtime as runtime_module
 from mcp_memory.storage.postgres import ensure_postgres_schema
-from mcp_memory.storage.postgres_connection import load_postgres_driver_modules
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager, load_postgres_driver_modules
 
 POSTGRES_IMAGE = os.getenv("MCP_MEMORY_TEST_POSTGRES_IMAGE", "postgres")
 POSTGRES_TAG = os.getenv("MCP_MEMORY_TEST_POSTGRES_TAG", "17")
@@ -189,6 +189,12 @@ def postgres_storage_config(
             with connection.cursor() as cursor:
                 _terminate_connections(cursor, postgres_test_db_name)
                 cursor.execute(f'DROP DATABASE IF EXISTS "{postgres_test_db_name}"')
+
+
+@pytest.fixture
+def postgres_manager(postgres_storage_config: PostgresStorageConfig) -> Generator[PostgresConnectionManager]:
+    with PostgresConnectionManager(postgres_storage_config) as manager:
+        yield manager
 
 
 @pytest.fixture
