@@ -554,14 +554,7 @@ class DaemonZmqServer:
             if normalized_path == "/internal/health":
                 return self._build_health_payload()
             if normalized_path == "/internal/tools":
-                raw_tool_scope = request_payload.get("__tool_scope")
-                tool_scope = raw_tool_scope if isinstance(raw_tool_scope, str) else None
-                return {
-                    "tools": [
-                        serialize_tool(tool)
-                        for tool in get_memory_tools(tool_scope=tool_scope)
-                    ]
-                }
+                return {"tools": [serialize_tool(tool) for tool in get_memory_tools()]}
             if normalized_path == "/internal/maintenance/tools":
                 return {"tools": [serialize_tool(tool) for tool in get_internal_maintenance_tools()]}
             if normalized_path.startswith("/internal/tools/"):

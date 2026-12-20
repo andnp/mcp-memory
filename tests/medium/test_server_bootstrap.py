@@ -18,12 +18,7 @@ from mcp_memory.mcp.internal_tools import (
     get_internal_maintenance_tools,
 )
 from mcp_memory.mcp.runtime import create_runtime
-from mcp_memory.mcp.tools import (
-    SKILL_REVIEW_READ_ONLY_SCOPE,
-    SKILL_REVIEW_WRITER_SCOPE,
-    allowed_memory_tool_names,
-    get_memory_tools,
-)
+from mcp_memory.mcp.tools import get_memory_tools
 from mcp_memory.server import MCPServer
 from tests.sdk.mcp import FakeAsyncContextManager
 
@@ -51,7 +46,6 @@ def test_get_memory_tools_returns_expected_names() -> None:
         "record_skill_observation",
         "resolve_skill_observation",
         "update_memory_record",
-        "get_skill_review_ledger",
         "search_memory_records",
         "read_memory_records",
     ]
@@ -78,43 +72,6 @@ def test_get_memory_tools_returns_expected_names() -> None:
         },
         "required": ["memory_refs"],
     }
-
-
-def test_skill_review_scope_advertises_only_read_tools() -> None:
-    """Expose only memory search and read tools to isolated skill reviews."""
-    names = [tool.name for tool in get_memory_tools(SKILL_REVIEW_READ_ONLY_SCOPE)]
-
-    assert names == [
-        "get_skill_review_ledger",
-        "search_memory_records",
-        "read_memory_records",
-    ]
-    assert allowed_memory_tool_names(SKILL_REVIEW_READ_ONLY_SCOPE) == frozenset(names)
-
-
-def test_unknown_memory_tool_scope_is_rejected() -> None:
-    """Reject unrecognized scopes instead of silently widening permissions."""
-    with pytest.raises(ValueError, match="unknown_memory_tool_scope"):
-        get_memory_tools("untrusted")
-
-
-def test_skill_review_writer_scope_advertises_skill_writers() -> None:
-    """Keep skill observation mutations behind the explicit writer scope."""
-    names = [tool.name for tool in get_memory_tools(SKILL_REVIEW_WRITER_SCOPE)]
-
-    assert names == [
-        "record_skill_observation",
-        "resolve_skill_observation",
-        "commit_skill_review",
-    ]
-    assert allowed_memory_tool_names(SKILL_REVIEW_WRITER_SCOPE) == frozenset(names)
-    tool = next(tool for tool in get_memory_tools(SKILL_REVIEW_WRITER_SCOPE) if tool.name == "commit_skill_review")
-    assert tool.input_schema["properties"]["protocol_version"] == {"type": "integer", "const": 2}
-
-
-def test_default_tools_do_not_advertise_the_writer() -> None:
-    """Keep the mutating review tool behind its explicit writer scope."""
-    assert "commit_skill_review" not in {tool.name for tool in get_memory_tools()}
 
 
 def test_get_internal_maintenance_tools_returns_expected_names() -> None:

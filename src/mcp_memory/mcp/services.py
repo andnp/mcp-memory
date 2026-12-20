@@ -14,9 +14,7 @@ from mcp_memory.application.cache_policy import (
     _load_validated_cached_projection_entries,
 )
 from mcp_memory.application.memory_use_cases import (
-    CommitSkillReviewUseCase,
     ReadMemoryRecordUseCase,
-    ReadSkillReviewLedgerUseCase,
     RecordSkillObservationUseCase,
     RecordThoughtUseCase,
     ResolveSkillObservationUseCase,
@@ -27,13 +25,11 @@ from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ports.memory import parse_memory_ref
 from mcp_memory.mcp.adapters import (
     parse_batch_read_arguments,
-    parse_commit_skill_review_arguments,
     parse_read_arguments,
     parse_record_thought_arguments,
     parse_resolve_skill_observation_arguments,
     parse_search_arguments,
     parse_skill_observation_arguments,
-    parse_skill_review_ledger_arguments,
 )
 from mcp_memory.mcp.telemetry import (
     McpRetrievalTelemetryAdapter,
@@ -135,16 +131,6 @@ def resolve_skill_observation_service(ctx: ApplicationContext, arguments: dict) 
     return ResolveSkillObservationUseCase(ctx).execute(parse_resolve_skill_observation_arguments(arguments))
 
 
-def commit_skill_review_service(ctx: ApplicationContext, arguments: dict) -> dict:
-    return CommitSkillReviewUseCase(ctx).execute(parse_commit_skill_review_arguments(arguments))
-
-
-def skill_review_ledger_service(ctx: MemoryReadContext, arguments: dict) -> dict:
-    return ReadSkillReviewLedgerUseCase(_memory_read_dependencies(ctx)).execute(
-        parse_skill_review_ledger_arguments(arguments)
-    )
-
-
 def search_memory_records_service(
     ctx: MemoryReadContext,
     arguments: dict,
@@ -232,7 +218,6 @@ __all__ = [
     "_record_read_invocation",
     "_record_search_invocation",
     "_retrieval_telemetry_repository",
-    "commit_skill_review_service",
     "read_memory_record_service",
     "read_memory_records_service",
     "record_skill_observation_service",
@@ -241,5 +226,4 @@ __all__ = [
     "resolve_skill_observation_service",
     "search_memory_records_async_service",
     "search_memory_records_service",
-    "skill_review_ledger_service",
 ]

@@ -23,7 +23,7 @@ from mcp_memory.mcp.internal_tools import (
     INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX,
     internal_maintenance_tool_names,
 )
-from mcp_memory.mcp.tools import allowed_memory_tool_names
+from mcp_memory.mcp.tools import get_memory_tools
 
 
 def request_daemon_json(*args, **kwargs):
@@ -51,7 +51,6 @@ os.environ.setdefault("TQDM_DISABLE", "1")
 logger = logging.getLogger(__name__)
 _REQUEST_WORKSPACE_ROOT_KEY = "__workspace_root"
 _REQUEST_SESSION_ID_KEY = "__session_id"
-_REQUEST_TOOL_SCOPE_KEY = "__tool_scope"
 _DAEMON_BACKED_MCP_CLIENT_TIMEOUT_SECONDS = 60.0
 _DAEMON_BACKED_MCP_CLIENT_TIMEOUT_POLL_SLICE_SECONDS = 0.1
 _HOOK_TRANSPORT_HEALTH_PROBE_TIMEOUT_SECONDS = 0.2
@@ -77,7 +76,6 @@ class MCPServer:
         *,
         server_name: str = "mcp-memory",
         tool_path_prefix: str = "/internal/tools",
-        tool_scope: str | None = None,
     ):
         self.workspace_root = workspace_root or str(resolve_workspace_root())
         self.server = Server(
@@ -88,11 +86,10 @@ class MCPServer:
         self._daemon: object | None = None
         self._daemon_recovery_task: asyncio.Task[None] | None = None
         self._tool_path_prefix = tool_path_prefix
-        self._tool_scope = tool_scope or os.environ.get("MCP_MEMORY_TOOL_SCOPE")
         self._allowed_tool_names = (
             internal_maintenance_tool_names()
             if tool_path_prefix == INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX
-            else allowed_memory_tool_names(self._tool_scope)
+            else frozenset(tool.name for tool in get_memory_tools())
         )
         self._session_id: str | None = None
         self._session_started = False
@@ -118,7 +115,7 @@ class MCPServer:
                 )
                 for tool in tools
                 if isinstance(tool, dict)
-                and (self._allowed_tool_names is None or tool.get("name") in self._allowed_tool_names)
+                and tool.get("name") in self._allowed_tool_names
             ]
         )
 
@@ -128,7 +125,7 @@ class MCPServer:
         params: CallToolRequestParams,
     ) -> CallToolResult:
         try:
-            if self._allowed_tool_names is not None and params.name not in self._allowed_tool_names:
+            if params.name not in self._allowed_tool_names:
                 raise ValueError(f"memory_tool_not_allowed: {params.name}")
             payload = await self._request_daemon_json_with_client_timeout(
                 f"{self._tool_path_prefix}/{params.name}",
@@ -355,8 +352,6 @@ class MCPServer:
             request_payload.setdefault(_REQUEST_WORKSPACE_ROOT_KEY, self.workspace_root)
         if self._session_id is not None:
             request_payload.setdefault(_REQUEST_SESSION_ID_KEY, self._session_id)
-        if self._tool_scope is not None:
-            request_payload.setdefault(_REQUEST_TOOL_SCOPE_KEY, self._tool_scope)
         return request_payload or None
 
     def _request_json_with_recovery(

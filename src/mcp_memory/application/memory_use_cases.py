@@ -38,15 +38,6 @@ from mcp_memory.application.ports import (
     MemoryReadDependencies,
     RetrievalTelemetryPort,
 )
-from mcp_memory.application.skill_review_contract import (
-    LEDGER_ID,
-    LEDGER_PROTOCOL_VERSION,
-    SkillReviewCommitRequest,
-    SkillReviewLedgerRequest,
-    ledger_token_parts,
-    skill_review_ledger_entry,
-    skill_review_ledger_snapshot_id,
-)
 from mcp_memory.core.journal_operations import RecordThoughtOperation
 from mcp_memory.core.ports import SearchHealthPort
 from mcp_memory.core.retrieval import RetrievalRequest
@@ -63,12 +54,6 @@ from mcp_memory.integrations.searchkernel_record_pipeline import (
 )
 from mcp_memory.relational.search import (
     _to_relational_search_result,
-)
-from mcp_memory.storage.skill_review import (
-    PostgresSkillReviewCommitStore,
-    SkillReviewCommitConflict,
-    SkillReviewCommitRejected,
-    SQLiteSkillReviewCommitStore,
 )
 
 logger = logging.getLogger(__name__)
@@ -846,60 +831,6 @@ class ResolveSkillObservationUseCase:
 
     def execute(self, arguments: dict) -> dict:
         return _resolve_skill_observation(self._ctx, arguments)
-
-
-class ReadSkillReviewLedgerUseCase:
-    def __init__(self, ctx: MemoryReadDependencies) -> None:
-        self._ctx = ctx
-
-    def execute(self, request: SkillReviewLedgerRequest) -> dict[str, object]:
-        repository = self._ctx.repository
-        if repository is None:
-            return {"status": "error", "error": "repository_not_initialized"}
-        records = repository.list_skill_review_observations(limit=100_000, offset=0)
-        entries = [skill_review_ledger_entry(record) for record in records]
-        snapshot_id = skill_review_ledger_snapshot_id(entries)
-        token_snapshot, offset = ledger_token_parts(request.page_token)
-        if token_snapshot is not None and token_snapshot != snapshot_id:
-            return {"status": "error", "error": "ledger_snapshot_changed"}
-        page = entries[offset : offset + request.page_size]
-        next_offset = offset + len(page)
-        next_page_token = (
-            f"{snapshot_id}:{next_offset}" if next_offset < len(entries) else None
-        )
-        return {
-            "status": "ok",
-            "protocol_version": LEDGER_PROTOCOL_VERSION,
-            "ledger_id": LEDGER_ID,
-            "workspace_id": request.workspace_id,
-            "snapshot_id": snapshot_id,
-            "total_count": len(entries),
-            "records": page,
-            "next_page_token": next_page_token,
-        }
-
-
-class CommitSkillReviewUseCase:
-    def __init__(self, ctx: MemoryMutationDependencies) -> None:
-        self._ctx = ctx
-
-    def execute(self, request: SkillReviewCommitRequest) -> dict[str, object]:
-        repository = getattr(self._ctx, "repository", None)
-        db_manager = getattr(self._ctx, "db_manager", None)
-        if repository is None or db_manager is None:
-            return {"status": "error", "error": "repository_not_initialized"}
-        try:
-            store = (
-                PostgresSkillReviewCommitStore(db_manager, repository)
-                if getattr(self._ctx, "storage_backend", None) == "postgres"
-                else SQLiteSkillReviewCommitStore(db_manager, repository)
-            )
-            response = store.commit(request)
-        except SkillReviewCommitConflict as error:
-            return {"status": "error", "error": str(error)}
-        except SkillReviewCommitRejected as error:
-            return {"status": "error", "error": error.code}
-        return response.as_dict()
 
 
 class SearchMemoryRecordsUseCase:
