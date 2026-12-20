@@ -114,22 +114,9 @@ export interface OverviewResponse {
     thought_buffer_entries: number;
   };
   token_usage: {
-    provider_calls_last_hour: number;
     provider_calls_last_day: number;
-    input_tokens_last_hour: number;
-    input_tokens_last_day: number;
-    output_tokens_last_hour: number;
     output_tokens_last_day: number;
-    cached_input_tokens_last_hour: number;
-    cached_input_tokens_last_day: number;
-    cache_write_tokens_last_hour: number;
-    cache_write_tokens_last_day: number;
-    reasoning_tokens_last_hour: number;
-    reasoning_tokens_last_day: number;
-    total_tokens_last_hour: number;
     total_tokens_last_day: number;
-    token_usage_source: string | null;
-    cost_last_hour: number;
     cost_last_day: number;
     unpriced_calls_last_day: number;
   };

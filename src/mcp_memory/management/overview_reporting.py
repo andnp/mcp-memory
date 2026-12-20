@@ -120,25 +120,11 @@ def build_provider_usage(
 
 
 def build_token_usage_summary(provider_usage: list[ProviderUsagePayload]) -> TokenUsageSummaryPayload:
-    cost_last_hour, cost_last_day, unpriced_calls_last_day = build_cost_totals(provider_usage)
-    source_values = {row.token_usage_source for row in provider_usage if row.token_usage_source}
+    _, cost_last_day, unpriced_calls_last_day = build_cost_totals(provider_usage)
     return TokenUsageSummaryPayload(
-        provider_calls_last_hour=sum(row.calls_last_hour for row in provider_usage),
         provider_calls_last_day=sum(row.calls_last_day for row in provider_usage),
-        input_tokens_last_hour=sum(row.input_tokens_last_hour for row in provider_usage),
-        input_tokens_last_day=sum(row.input_tokens_last_day for row in provider_usage),
-        output_tokens_last_hour=sum(row.output_tokens_last_hour for row in provider_usage),
         output_tokens_last_day=sum(row.output_tokens_last_day for row in provider_usage),
-        cached_input_tokens_last_hour=sum(row.cached_input_tokens_last_hour for row in provider_usage),
-        cached_input_tokens_last_day=sum(row.cached_input_tokens_last_day for row in provider_usage),
-        cache_write_tokens_last_hour=sum(row.cache_write_tokens_last_hour for row in provider_usage),
-        cache_write_tokens_last_day=sum(row.cache_write_tokens_last_day for row in provider_usage),
-        reasoning_tokens_last_hour=sum(row.reasoning_tokens_last_hour for row in provider_usage),
-        reasoning_tokens_last_day=sum(row.reasoning_tokens_last_day for row in provider_usage),
-        total_tokens_last_hour=sum(row.total_tokens_last_hour for row in provider_usage),
         total_tokens_last_day=sum(row.total_tokens_last_day for row in provider_usage),
-        token_usage_source=next(iter(source_values)) if len(source_values) == 1 else ("mixed" if source_values else None),
-        cost_last_hour=cost_last_hour,
         cost_last_day=cost_last_day,
         unpriced_calls_last_day=unpriced_calls_last_day,
     )

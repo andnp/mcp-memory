@@ -289,22 +289,9 @@ class JournalSummary(BaseModel):
 
 
 class TokenUsageSummaryPayload(BaseModel):
-    provider_calls_last_hour: int = 0
     provider_calls_last_day: int = 0
-    input_tokens_last_hour: int = 0
-    input_tokens_last_day: int = 0
-    output_tokens_last_hour: int = 0
     output_tokens_last_day: int = 0
-    cached_input_tokens_last_hour: int = 0
-    cached_input_tokens_last_day: int = 0
-    cache_write_tokens_last_hour: int = 0
-    cache_write_tokens_last_day: int = 0
-    reasoning_tokens_last_hour: int = 0
-    reasoning_tokens_last_day: int = 0
-    total_tokens_last_hour: int = 0
     total_tokens_last_day: int = 0
-    token_usage_source: str | None = None
-    cost_last_hour: float = 0.0
     cost_last_day: float = 0.0
     unpriced_calls_last_day: int = 0
 

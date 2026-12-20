@@ -358,9 +358,8 @@ def test_management_service_overview_reports_persisted_token_usage(db_manager) -
     overview = service.get_overview()
 
     assert overview.token_usage.total_tokens_last_day == 155
-    assert overview.token_usage.input_tokens_last_day == 120
+    assert sum(row.input_tokens_last_day for row in overview.provider_usage) == 120
     assert overview.token_usage.output_tokens_last_day == 35
-    assert overview.token_usage.token_usage_source == "test"
 
 
 def test_management_service_task_sampling_summary_aggregates_recent_run_utility(db_manager) -> None:
@@ -2308,7 +2307,7 @@ def test_management_service_overview_and_memory_detail(db_manager) -> None:
     assert overview.memory_metrics.total_memories == 2
     assert overview.memory_metrics.thought_buffer_entries == 0
     assert overview.token_usage.total_tokens_last_day == 13
-    assert overview.token_usage.input_tokens_last_day == 8
+    assert sum(row.input_tokens_last_day for row in overview.provider_usage) == 8
     assert overview.token_usage.output_tokens_last_day == 5
     assert overview.agent_runs[0].task_name == "ingest-system1"
     assert overview.provider_usage[0].provider_key == "gemini-cli"

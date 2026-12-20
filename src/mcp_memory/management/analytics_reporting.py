@@ -46,7 +46,7 @@ from mcp_memory.management.models import (
     QueueSnapshotPayload,
     SearchQualityPayload,
 )
-from mcp_memory.management.overview_reporting import build_provider_usage, build_token_usage_summary
+from mcp_memory.management.overview_reporting import build_provider_usage
 from mcp_memory.management.reporting_rows import (
     MaintenanceTaskRunRow,
     MemoryToolEventRow,
@@ -332,7 +332,9 @@ def build_nerd_metrics(
         now=generated_at,
         query_adapter=query_adapter,
     )
-    token_usage = build_token_usage_summary(provider_usage)
+    input_tokens_last_day = sum(row.input_tokens_last_day for row in provider_usage)
+    output_tokens_last_day = sum(row.output_tokens_last_day for row in provider_usage)
+    total_tokens_last_day = sum(row.total_tokens_last_day for row in provider_usage)
 
     stats = [
         NerdStatPayload(key="queue_oldest_age", label="Oldest runnable age", value=queue_snapshot.oldest_age_seconds, unit="s"),
@@ -354,19 +356,19 @@ def build_nerd_metrics(
         NerdStatPayload(
             key="input_tokens_last_day",
             label="Input tokens last 24h",
-            value=float(token_usage.input_tokens_last_day),
+            value=float(input_tokens_last_day),
             unit="tokens",
         ),
         NerdStatPayload(
             key="output_tokens_last_day",
             label="Output tokens last 24h",
-            value=float(token_usage.output_tokens_last_day),
+            value=float(output_tokens_last_day),
             unit="tokens",
         ),
         NerdStatPayload(
             key="total_tokens_last_day",
             label="Total tokens last 24h",
-            value=float(token_usage.total_tokens_last_day),
+            value=float(total_tokens_last_day),
             unit="tokens",
         ),
         NerdStatPayload(key="compatible_batch_calls", label="Compatible batch calls", value=float(throughput_rollups.compatible_batch_calls), unit="calls"),

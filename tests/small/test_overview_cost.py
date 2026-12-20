@@ -17,13 +17,7 @@ class _UsageRepo:
         return self._summaries
 
 
-def _summary(
-    model_name: str,
-    *,
-    calls_last_day: int = 1,
-    token_usage_source: str | None = None,
-    **tokens: int,
-) -> ProviderUsageSummary:
+def _summary(model_name: str, *, calls_last_day: int = 1, **tokens: int) -> ProviderUsageSummary:
     base = ProviderUsageSummary(
         task_name="curate",
         provider_key="copilot-sdk",
@@ -37,7 +31,6 @@ def _summary(
         skips_last_day=0,
         avg_duration_last_hour=0.0,
         avg_duration_last_day=0.0,
-        token_usage_source=token_usage_source,
     )
     return replace(base, **tokens)
 
@@ -94,12 +87,12 @@ def test_cost_totals_sum_priced_rows_and_count_unpriced_calls() -> None:
     assert unpriced_calls_last_day == 4
 
 
-def test_token_usage_totals_sum_rows_and_report_mixed_sources() -> None:
-    """Totals add every row, and differing token sources collapse to "mixed" rather than picking one."""
+def test_token_usage_totals_add_up_every_provider_row() -> None:
+    """Overview token totals sum all rows, so a second provider is not dropped from the headline numbers."""
     repo = _UsageRepo(
         [
-            _summary("gpt-6-luna", calls_last_day=2, input_tokens_last_day=1000, token_usage_source="provider"),
-            _summary("gpt-5.6-luna", calls_last_day=1, input_tokens_last_day=500, token_usage_source="estimated"),
+            _summary("gpt-6-luna", calls_last_day=2, output_tokens_last_day=300, total_tokens_last_day=1000),
+            _summary("gpt-5.6-luna", calls_last_day=1, output_tokens_last_day=200, total_tokens_last_day=500),
         ]
     )
 
@@ -107,20 +100,5 @@ def test_token_usage_totals_sum_rows_and_report_mixed_sources() -> None:
     token_usage = build_token_usage_summary(rows)
 
     assert token_usage.provider_calls_last_day == 3
-    assert token_usage.input_tokens_last_day == 1500
-    assert token_usage.token_usage_source == "mixed"
-
-
-def test_token_usage_source_is_kept_when_all_rows_agree() -> None:
-    """A single shared token source is reported as-is."""
-    repo = _UsageRepo(
-        [
-            _summary("gpt-6-luna", input_tokens_last_day=1000, token_usage_source="provider"),
-            _summary("gpt-5.6-luna", input_tokens_last_day=500, token_usage_source="provider"),
-        ]
-    )
-
-    rows = build_provider_usage(repo.summarize_usage(workspace_id=None), DEFAULT_MODEL_PRICES)
-    token_usage = build_token_usage_summary(rows)
-
-    assert token_usage.token_usage_source == "provider"
+    assert token_usage.output_tokens_last_day == 500
+    assert token_usage.total_tokens_last_day == 1500

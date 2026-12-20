@@ -12,7 +12,6 @@ function overviewWithCost(costLastDay: number, unpricedCallsLastDay: number): Ov
       provider_calls_last_day: 4,
       output_tokens_last_day: 900,
       total_tokens_last_day: 5000,
-      cost_last_hour: 0,
       cost_last_day: costLastDay,
       unpriced_calls_last_day: unpricedCallsLastDay,
     },
