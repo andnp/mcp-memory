@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from mcp_memory.core.ports.memory import MemoryRecord
 from mcp_memory.core.task_handlers.constants import CURATOR_TASK_NAME
 from mcp_memory.core.tasks import TaskRecord
-from mcp_memory.relational.repository import MemoryRecord
 
 
 def make_record(
