@@ -6,6 +6,8 @@ import json
 from contextlib import contextmanager
 from typing import Any, Iterator, cast
 
+import psycopg
+
 from mcp_memory.core.direct_mutation_evidence import DirectMutationEntityDelta, DirectMutationEvidence
 from mcp_memory.storage.session import DbConnectionLike, SessionManager
 
@@ -16,7 +18,16 @@ class PostgresDirectMutationEvidenceStore:
 
     def append(self, evidence: DirectMutationEvidence) -> DirectMutationEvidence:
         existing = self.get_by_idempotency_key(evidence.idempotency_key)
-        return existing if existing is not None else self.save(evidence)
+        if existing is not None:
+            return existing
+        try:
+            return self.save(evidence)
+        except psycopg.errors.UniqueViolation:
+            # A concurrent append with the same idempotency key won the insert.
+            winner = self.get_by_idempotency_key(evidence.idempotency_key)
+            if winner is None:
+                raise
+            return winner
 
     def save(self, evidence: DirectMutationEvidence) -> DirectMutationEvidence:
         with self._open_connection() as connection:

@@ -234,6 +234,31 @@ def test_postgres_integration_persists_direct_mutation_evidence(postgres_storage
     assert [delta.after_exists for delta in evidence.deltas] == [True, False]
 
 
+def test_postgres_direct_evidence_append_returns_winner_of_idempotency_race(postgres_storage_config) -> None:
+    def started(sequence: int) -> DirectMutationEvidence:
+        return DirectMutationEvidence.start(
+            task_id="race-task", execution_epoch=1, session_id="session-1", call_id="call-race",
+            sequence=sequence, tool_name="internal_update_memory_record", arguments={"memory_id": "memory-1"},
+        )
+
+    winner, loser = started(1), started(2)
+
+    class RacingStore(PostgresDirectMutationEvidenceStore):
+        """Misses the winner on the pre-insert lookup, as a concurrent append would."""
+
+        lookups = 0
+
+        def get_by_idempotency_key(self, idempotency_key: str) -> DirectMutationEvidence | None:
+            self.lookups += 1
+            return None if self.lookups == 1 else super().get_by_idempotency_key(idempotency_key)
+
+    with PostgresConnectionManager(postgres_storage_config) as manager:
+        PostgresDirectMutationEvidenceStore(manager).save(winner)
+
+        assert RacingStore(manager).append(loser) == winner
+        assert PostgresDirectMutationEvidenceStore(manager).get(loser.evidence_id) is None
+
+
 def test_postgres_integration_work_item_repository_matches_shared_contract(postgres_storage_config) -> None:
     ensure_postgres_schema(postgres_storage_config)
 
