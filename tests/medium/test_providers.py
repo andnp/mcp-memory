@@ -104,7 +104,7 @@ async def test_copilot_sdk_provider_disables_builtin_tools_and_custom_instructio
 
 
 @pytest.mark.asyncio
-async def test_copilot_sdk_provider_captures_usage_events_and_persists_them(monkeypatch, db_manager) -> None:
+async def test_copilot_sdk_provider_captures_usage_events_and_persists_them(monkeypatch) -> None:
     usage_event = FakeCopilotSessionEvent(
         data=AssistantUsageData(
             model="gpt-5.4-mini",
@@ -283,7 +283,7 @@ async def test_copilot_sdk_agentic_provider_keeps_session_for_multiple_turns(mon
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_records_task_name_with_usage_context(db_manager) -> None:
+async def test_instrumented_provider_records_task_name_with_usage_context() -> None:
     class _Provider:
         async def ask(self, prompt: str) -> dict[str, object]:
             return {"ok": True, "prompt": prompt}
@@ -307,7 +307,7 @@ async def test_instrumented_provider_records_task_name_with_usage_context(db_man
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_prefers_ask_json_when_available(db_manager) -> None:
+async def test_instrumented_provider_prefers_ask_json_when_available() -> None:
     class _Provider:
         def __init__(self) -> None:
             self.ask_calls = 0
@@ -338,7 +338,7 @@ async def test_instrumented_provider_prefers_ask_json_when_available(db_manager)
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_can_forward_agentic_runs(db_manager) -> None:
+async def test_instrumented_provider_can_forward_agentic_runs() -> None:
     class _Provider:
         async def run_agent(self, prompt: str) -> AgenticRunResult:
             return AgenticRunResult(status="success", summary=prompt)
@@ -358,7 +358,7 @@ async def test_instrumented_provider_can_forward_agentic_runs(db_manager) -> Non
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_records_each_persistent_session_turn(db_manager) -> None:
+async def test_instrumented_provider_records_each_persistent_session_turn() -> None:
     class _Session:
         def __init__(self) -> None:
             self.prompts: list[str] = []
@@ -395,7 +395,7 @@ async def test_instrumented_provider_records_each_persistent_session_turn(db_man
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_forwards_native_session_tools(db_manager) -> None:
+async def test_instrumented_provider_forwards_native_session_tools() -> None:
     class _Session:
         async def close(self) -> None:
             return None
@@ -426,7 +426,7 @@ async def test_instrumented_provider_forwards_native_session_tools(db_manager) -
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_reports_agentic_capability_from_wrapped_provider(db_manager) -> None:
+async def test_instrumented_provider_reports_agentic_capability_from_wrapped_provider() -> None:
     class _JsonOnlyProvider:
         async def ask(self, prompt: str) -> dict[str, object]:
             return {"ok": True, "prompt": prompt}
@@ -455,7 +455,7 @@ async def test_instrumented_provider_reports_agentic_capability_from_wrapped_pro
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_enforces_daily_budget_before_call(db_manager) -> None:
+async def test_instrumented_provider_enforces_daily_budget_before_call() -> None:
     class _Provider:
         async def ask(self, prompt: str) -> dict[str, object]:
             return {"ok": True, "prompt": prompt}
@@ -491,7 +491,7 @@ async def test_instrumented_provider_enforces_daily_budget_before_call(db_manage
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_enforces_model_burst_limit_before_call(db_manager) -> None:
+async def test_instrumented_provider_enforces_model_burst_limit_before_call() -> None:
     class _Provider:
         async def ask(self, prompt: str) -> dict[str, object]:
             return {"ok": True, "prompt": prompt}
@@ -530,7 +530,7 @@ async def test_instrumented_provider_enforces_model_burst_limit_before_call(db_m
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_exposes_structured_admission_decision(db_manager) -> None:
+async def test_instrumented_provider_exposes_structured_admission_decision() -> None:
     class _Provider:
         async def ask(self, prompt: str) -> dict[str, object]:
             return {"ok": True, "prompt": prompt}
@@ -567,7 +567,7 @@ async def test_instrumented_provider_exposes_structured_admission_decision(db_ma
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_persists_upstream_backoff_and_later_reports_admission_denial(db_manager) -> None:
+async def test_instrumented_provider_persists_upstream_backoff_and_later_reports_admission_denial() -> None:
     class _Provider:
         async def ask(self, prompt: str) -> dict[str, object]:
             raise ProviderBackoffError("quota will reset after 1m", retry_delay_seconds=60.0)
@@ -678,7 +678,7 @@ async def test_instrumented_provider_records_subprocess_and_conversation(
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_persists_running_conversation_before_finish(db_manager) -> None:
+async def test_instrumented_provider_persists_running_conversation_before_finish() -> None:
     started = asyncio.Event()
     release = asyncio.Event()
 
@@ -936,9 +936,7 @@ async def test_instrumented_provider_records_attempt_telemetry_after_recovery_te
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_reopens_attempt_for_later_provider_call_in_same_execution_epoch(
-    db_manager,
-) -> None:
+async def test_instrumented_provider_reopens_attempt_for_later_provider_call_in_same_execution_epoch() -> None:
     call_count = 0
 
     class _Provider:
@@ -1016,7 +1014,7 @@ async def test_instrumented_provider_reopens_attempt_for_later_provider_call_in_
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_finalizes_running_conversation_on_success_without_finished_event(db_manager) -> None:
+async def test_instrumented_provider_finalizes_running_conversation_on_success_without_finished_event() -> None:
     class _Provider:
         def __init__(self, observer=None) -> None:
             self._observer = observer
@@ -1056,7 +1054,7 @@ async def test_instrumented_provider_finalizes_running_conversation_on_success_w
 
 
 @pytest.mark.asyncio
-async def test_instrumented_agentic_provider_finalizes_running_conversation_on_success_without_finished_event(db_manager) -> None:
+async def test_instrumented_agentic_provider_finalizes_running_conversation_on_success_without_finished_event() -> None:
     class _AgenticProvider:
         def __init__(self, observer=None) -> None:
             self._observer = observer
@@ -1101,7 +1099,7 @@ async def test_instrumented_agentic_provider_finalizes_running_conversation_on_s
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_finalizes_running_conversation_on_error(db_manager) -> None:
+async def test_instrumented_provider_finalizes_running_conversation_on_error() -> None:
     class _Provider:
         def __init__(self, observer=None) -> None:
             self._observer = observer
@@ -1142,9 +1140,7 @@ async def test_instrumented_provider_finalizes_running_conversation_on_error(db_
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_records_auth_required_reason_for_browser_auth_prompt(
-    db_manager,
-) -> None:
+async def test_instrumented_provider_records_auth_required_reason_for_browser_auth_prompt() -> None:
     class _AuthRequiredProvider:
         def __init__(self, observer=None) -> None:
             self._observer = observer
@@ -1204,7 +1200,7 @@ async def test_instrumented_provider_records_auth_required_reason_for_browser_au
 
 
 @pytest.mark.asyncio
-async def test_instrumented_provider_finalizes_running_conversation_on_cancellation(db_manager) -> None:
+async def test_instrumented_provider_finalizes_running_conversation_on_cancellation() -> None:
     started = asyncio.Event()
 
     class _Provider:
