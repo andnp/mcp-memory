@@ -116,7 +116,6 @@ class ManagementService:
         )
         self._controller = controller
         self._db_manager = cast(Any, memory.db_manager)
-        self._storage_backend = capabilities.storage_backend or "sqlite"
         query_adapter = PostgresManagementQueryAdapter()
         self._workspace_id = memory.workspace_id
         self._config = memory.config
@@ -186,7 +185,6 @@ class ManagementService:
             AnalyticsServiceDependencies(
                 db_manager=self._db_manager,
                 workspace_id=self._workspace_id,
-                storage_backend=self._storage_backend,
                 task_queue=self._task_queue,
                 provider_usage_repo=self._provider_usage,
                 config=self._config,
@@ -221,7 +219,6 @@ class ManagementService:
                 journal=self._journal,
                 task_queue=self._task_queue,
                 config=self._config,
-                storage_backend=self._storage_backend,
                 read_cache=self._read_cache,
                 memory_queries=self._memory_queries,
                 repository=self._repository,
@@ -250,7 +247,6 @@ class ManagementService:
                 runtime_info=self._runtime_info,
                 controller=cast(_RuntimeController, self._controller),
                 db_manager=self._db_manager,
-                storage_backend=self._storage_backend,
                 config=self._config,
                 read_cache=self._read_cache,
                 embedder=self._embedder,
@@ -344,7 +340,6 @@ class ManagementService:
 
     def _refresh_runtime_health_service(self) -> None:
         self._runtime_health_service.update_runtime_state(
-            storage_backend=self._storage_backend,
             config=self._config,
             read_cache=self._read_cache,
         )

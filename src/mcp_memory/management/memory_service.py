@@ -60,7 +60,6 @@ class MemoryServiceDependencies:
     journal: Any
     task_queue: Any
     config: Any
-    storage_backend: str
     read_cache: Any
     memory_queries: Any
     repository: Any
@@ -181,7 +180,6 @@ class MemoryService:
             data={
                 "query": query,
                 "result_count": len(results),
-                "storage_backend": dependencies.storage_backend,
                 "workspace_id": workspace_id,
             },
         )

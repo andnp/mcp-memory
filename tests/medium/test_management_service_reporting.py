@@ -2349,13 +2349,10 @@ def test_management_service_groups_manual_cleanup_aliases_in_run_all(monkeypatch
     ]
 
 
-def test_management_service_reports_postgres_storage_for_runtime_context(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_management_service_scopes_runtime_context_to_workspace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     runtime = _runtime(monkeypatch, tmp_path)
     service = ManagementService(replace(runtime, workspace_id="workspace-a"), _controller())
 
-    health = service.get_health()
-
-    assert health.storage_backend == "postgres"
     assert service.workspace_id == "workspace-a"
 
 

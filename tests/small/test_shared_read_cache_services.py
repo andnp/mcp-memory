@@ -498,7 +498,6 @@ def _build_context(
     context = ApplicationContext(
         config=config,
         workspace_id="workspace-123",
-        storage_backend="postgres",
         repository=search_epoch_repository,
         relational_search=cast(MemorySearchPort, relational_search),
         read_cache=read_cache,
@@ -974,7 +973,6 @@ def test_record_thought_service_queues_writeback_entry_on_authoritative_failure(
     ctx = ApplicationContext(
         config=config,
         workspace_id="workspace-123",
-        storage_backend="postgres",
         journal=journal,
         read_cache=cache,
     )
@@ -997,7 +995,6 @@ def test_record_thought_service_leaves_writeback_queue_for_background_flush(tmp_
     ctx = ApplicationContext(
         config=config,
         workspace_id="workspace-123",
-        storage_backend="postgres",
         journal=journal,
         read_cache=cache,
     )
@@ -1028,7 +1025,6 @@ def test_record_thought_service_queues_writeback_entry_on_authoritative_timeout(
     ctx = ApplicationContext(
         config=config,
         workspace_id="workspace-123",
-        storage_backend="postgres",
         journal=journal,
         read_cache=cache,
     )

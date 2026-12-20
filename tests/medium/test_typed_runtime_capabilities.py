@@ -42,7 +42,6 @@ def test_runtime_composition_routes_typed_capabilities_to_consumers(tmp_path: Pa
         assert capabilities.mutation.repository is composition.context.repository
         assert capabilities.provider.ai_provider_registry is composition.context.ai_provider_registry
         assert capabilities.task.as_context().repository is composition.context.repository
-        assert capabilities.management.storage_backend == composition.context.storage_backend
 
         bootstrap_background_tasks(capabilities.background)
         worker = build_runtime_task_worker(capabilities.task)

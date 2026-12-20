@@ -1071,7 +1071,6 @@ def test_health_command_human_output_renders_cache_section(monkeypatch) -> None:
         generated_at=100.0,
         health=HealthPayload(
             status="ok",
-            storage_backend="postgres",
             runtime_active=True,
             client_count=1,
             task_queue_enabled=True,

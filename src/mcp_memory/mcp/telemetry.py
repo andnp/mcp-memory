@@ -322,7 +322,6 @@ def _record_search_invocation(
             "caller_kind": caller_kind,
             "query": query,
             "result_count": len(surfaced_memory_ids),
-            "storage_backend": ctx.storage_backend or "sqlite",
         },
     )
 
@@ -355,7 +354,6 @@ def _record_read_invocation(
         data={
             "caller_kind": caller_kind,
             "memory_id": memory_id,
-            "storage_backend": ctx.storage_backend or "sqlite",
         },
     )
 

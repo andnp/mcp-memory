@@ -571,8 +571,6 @@ async def test_management_api_health_and_overview_include_cache_metrics(monkeypa
         cache.increment_metric("read_requests", amount=4)
         cache.increment_metric("validated_read_hits", amount=2)
         cache.increment_metric("warmed_projection_rows", amount=9)
-
-        service._storage_backend = "postgres"
         service._config = config
         service._read_cache = cache
 

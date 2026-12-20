@@ -36,7 +36,6 @@ class _ManagementContextStub:
     workspace_id: str | None = None
     workspace_root: Path | None = None
     memory_path: Path | None = None
-    storage_backend: str | None = None
     db_manager: object = None
     journal: object = None
     repository: object = None
@@ -72,7 +71,6 @@ def _build_management_service(
             db_manager=db_manager,
             repository=repository,
             task_queue=task_queue,
-            storage_backend="sqlite",
         ),
         cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
     )
@@ -287,15 +285,12 @@ def test_management_service_uses_postgres_runtime_log_repository_for_postgres_ba
         ApplicationContext(
             workspace_id="workspace-a",
             db_manager=db_manager,
-            storage_backend="postgres",
             embedding_integrity_events=_NoEmbeddingIntegrityEvents(),
             runtime_logs=FakeRuntimeLogs(),
             provider_usage=SimpleNamespace(list_conversations=lambda **kwargs: []),
         ),
         cast(ManagementControllerPort, SimpleNamespace(has_runtime=False, client_count=0)),
     )
-
-    assert service.get_health().storage_backend == "postgres"
     assert service.list_logs().logs == []
     assert service.summarize_logs().total == 0
     assert service.prune_logs().deleted == 0

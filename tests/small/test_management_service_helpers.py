@@ -34,7 +34,6 @@ class _PostgresSessionManagerStub:
 def _make_context_stub(**overrides: object) -> Any:
     values: dict[str, object] = {
         "workspace_id": "workspace-a",
-        "storage_backend": None,
         "db_manager": _SQLiteDbManagerStub(),
         "config": None,
     }

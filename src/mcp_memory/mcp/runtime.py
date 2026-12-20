@@ -276,7 +276,6 @@ def create_runtime_composition(
         workspace_id=workspace_id,
         workspace_root=workspace_root,
         memory_path=spec.memory_path,
-        storage_backend=storage.backend,
         db_manager=storage.db_manager,
         journal=storage.journal,
         repository=storage.repository,
@@ -346,7 +345,7 @@ def _runtime_resources_from_context(context: ApplicationContext) -> RuntimeResou
 
     return RuntimeResources(
         storage=StorageBackendResources(
-            backend=cast(str, context.storage_backend),
+            backend="postgres",
             db_manager=context.db_manager,
             journal=context.journal,
             repository=context.repository,

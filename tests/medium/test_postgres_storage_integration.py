@@ -471,7 +471,6 @@ def test_postgres_integration_create_runtime_uses_default_postgres_config(
 
     runtime = create_runtime(workspace_root_override=None, cwd=workspace)
     try:
-        assert runtime.storage_backend == "postgres"
         assert isinstance(runtime.db_manager, PostgresConnectionManager)
         assert isinstance(runtime.task_queue, PostgresTaskQueue)
         assert isinstance(runtime.provider_usage, PostgresProviderUsageRepository)
@@ -653,7 +652,6 @@ def test_postgres_integration_daemon_app_health_overview_and_search_use_real_run
         conversations = client.post("/api/ai-conversations", json={"limit": 10})
 
     assert health.status_code == 200
-    assert health.json()["storage_backend"] == "postgres"
     assert health.json()["status"] == "ready"
     assert health.json()["search"]["semantic_enabled"] is False
 
@@ -1839,7 +1837,7 @@ async def test_postgres_integration_runtime_worker_requests_shutdown_cancellatio
         assert task_runs[0].result == {"cancelled_by": "daemon", "reason": "daemon_shutdown"}
 
 
-def test_postgres_management_service_uses_backend_safe_noop_provider_usage_fallback_when_storage_backend_hint_is_missing(
+def test_postgres_management_service_uses_noop_provider_usage_fallback_without_provider_usage(
     postgres_storage_config,
 ) -> None:
     ensure_postgres_schema(postgres_storage_config)

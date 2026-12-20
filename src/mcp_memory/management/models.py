@@ -162,7 +162,6 @@ class TransportDiagnosticsPayload(BaseModel):
 
 class HealthPayload(BaseModel):
     status: str
-    storage_backend: str | None = None
     workspace_root: str | None = None
     memory_path: str | None = None
     db_path: str | None = None

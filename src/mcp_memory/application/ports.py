@@ -160,7 +160,6 @@ class MemoryReadContext(Protocol):
     repository: Any
     relational_search: MemorySearchPort | None
     read_cache: ReadCachePort | None
-    storage_backend: str | None
     runtime_logs: Any
     retrieval_telemetry: Any
     embedder: Any

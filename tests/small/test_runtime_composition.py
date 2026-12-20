@@ -234,7 +234,6 @@ def test_runtime_resources_do_not_close_aliased_storage_resources_twice() -> Non
 def test_runtime_composition_closes_lazy_telemetry_and_wraps_legacy_context() -> None:
     calls: list[str] = []
     context = ApplicationContext(
-        storage_backend="sqlite",
         db_manager=_Closeable("db", calls),
         read_cache=_Closeable("cache", calls),
         runtime_logs=_Closeable("logs", calls),

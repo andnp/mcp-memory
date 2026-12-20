@@ -77,7 +77,6 @@ _QUALITY_CLEANUP_RECOMMENDATIONS: dict[str, tuple[str, str, int]] = {
 class AnalyticsServiceDependencies:
     db_manager: Any
     workspace_id: str | None
-    storage_backend: str | None
     task_queue: Any
     provider_usage_repo: Any
     config: Any

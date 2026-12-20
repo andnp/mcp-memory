@@ -50,7 +50,6 @@ class RuntimeHealthServiceDependencies:
     runtime_info: Any
     controller: _RuntimeController
     db_manager: Any
-    storage_backend: str | None
     config: Any
     read_cache: Any
     embedder: Any
@@ -81,8 +80,7 @@ class RuntimeHealthService:
     def __init__(self, dependencies: RuntimeHealthServiceDependencies) -> None:
         self._dependencies = dependencies
 
-    def update_runtime_state(self, *, storage_backend: str | None, config: Any, read_cache: Any) -> None:
-        self._dependencies.storage_backend = storage_backend
+    def update_runtime_state(self, *, config: Any, read_cache: Any) -> None:
         self._dependencies.config = config
         self._dependencies.read_cache = read_cache
 
@@ -96,7 +94,6 @@ class RuntimeHealthService:
         )
         return HealthPayload(
             status="ok",
-            storage_backend=dependencies.storage_backend,
             workspace_root=(
                 str(dependencies.runtime_info.workspace_root)
                 if dependencies.runtime_info.workspace_root is not None

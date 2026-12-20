@@ -2668,7 +2668,12 @@ async def test_runtime_task_worker_periodic_reconciliation_finalizes_stale_runni
 ) -> None:
     queue = SQLiteTaskQueue(db_manager)
     repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
-    ctx = ApplicationContext(db_manager=db_manager, task_queue=queue, workspace_id="workspace-a")
+    ctx = ApplicationContext(
+        db_manager=db_manager,
+        task_queue=queue,
+        provider_usage=repository,
+        workspace_id="workspace-a",
+    )
     task = queue.enqueue(
         SYSTEM1_INGEST_TASK_NAME,
         workspace_id="workspace-a",

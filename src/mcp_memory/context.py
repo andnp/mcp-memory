@@ -49,7 +49,6 @@ class MemoryPipelineContext(Protocol):
 
 
 class ManagementContext(MemoryPipelineContext, Protocol):
-    storage_backend: str | None
     read_cache: Any
     ai_json_provider: Any
     ai_agent_provider: Any
@@ -272,7 +271,6 @@ class ManagementRuntimeCapabilities:
     memory: MemoryReadCapabilities
     mutation: MutationCapabilities
     provider: ProviderCapabilities
-    storage_backend: str | None = None
     runtime_logs: object | None = None
     retrieval_telemetry: object | None = None
     embedding_integrity_events: object | None = None
@@ -283,7 +281,6 @@ class ManagementRuntimeCapabilities:
             memory=MemoryReadCapabilities.from_context(ctx),
             mutation=MutationCapabilities.from_context(ctx),
             provider=ProviderCapabilities.from_context(ctx),
-            storage_backend=ctx.storage_backend,
             runtime_logs=ctx.runtime_logs,
             retrieval_telemetry=ctx.retrieval_telemetry,
             embedding_integrity_events=ctx.embedding_integrity_events,
@@ -372,7 +369,6 @@ _MEMORY_PIPELINE_FIELDS = frozenset(
 
 _MANAGEMENT_FIELDS = _MEMORY_PIPELINE_FIELDS | frozenset(
     {
-        "storage_backend",
         "read_cache",
         "ai_json_provider",
         "ai_agent_provider",
@@ -435,7 +431,6 @@ class ApplicationContext:
     workspace_root: Path | None = None
     session_id: str | None = None
     memory_path: Path | None = None
-    storage_backend: str | None = None
     db_manager: Any = None
     journal: Any = None
     repository: Any = None
@@ -474,18 +469,6 @@ class ApplicationContext:
     tool_dispatch: ToolDispatchPort[ApplicationContext] | None = None
     housekeeping: MaintenanceHousekeepingPort | None = None
     _auxiliary_resources_closed: bool = field(default=False, init=False, repr=False, compare=False)
-
-    def __post_init__(self) -> None:
-        if self.provider_usage is not None:
-            return
-        if not hasattr(self.db_manager, "get_connection"):
-            return
-        from mcp_memory.provider_usage_store import ProviderUsageRepository
-
-        self.provider_usage = ProviderUsageRepository(
-            self.db_manager,
-            workspace_id=self.workspace_id,
-        )
 
     def memory_pipeline_view(self) -> MemoryPipelineContext:
         return cast(MemoryPipelineContext, _ApplicationContextView(self, _MEMORY_PIPELINE_FIELDS))
