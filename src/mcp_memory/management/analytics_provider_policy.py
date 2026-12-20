@@ -10,6 +10,7 @@ from mcp_memory.management.models import (
     NerdStatPayload,
 )
 from mcp_memory.management.reporting_rows import ProviderPolicyEventRow, ProviderUsageRow, RuntimeLogRow
+from mcp_memory.operational_store_rows import ProviderUsageSummary
 
 
 @dataclass
@@ -37,8 +38,7 @@ def build_provider_policy_rollups(
     provider_rows: list[ProviderUsageRow],
     provider_policy_event_rows: list[ProviderPolicyEventRow],
     provider_policy_log_rows: list[RuntimeLogRow],
-    provider_usage_repo,
-    workspace_id: str | None,
+    provider_usage_summaries: list[ProviderUsageSummary],
 ) -> NerdProviderPolicyPayload:
     by_task: dict[str, _ProviderPolicyTaskAccumulator] = {}
     by_provider: dict[tuple[str, str], _ProviderPolicyProviderAccumulator] = {}
@@ -101,7 +101,7 @@ def build_provider_policy_rollups(
             provider_accumulator.reason_counts[reason_code] += 1
         total_admission_skip_count += 1
 
-    for summary in provider_usage_repo.summarize_usage(workspace_id=workspace_id):
+    for summary in provider_usage_summaries:
         if summary.active_admission_reason is None:
             continue
         provider_accumulator = by_provider.setdefault(

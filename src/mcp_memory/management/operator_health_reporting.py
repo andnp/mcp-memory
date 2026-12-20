@@ -107,8 +107,7 @@ def summarize_provider_policy(
             logger_name="mcp_memory.core.provider_policy",
             level="WARNING",
         ),
-        provider_usage_repo=provider_usage_repo,
-        workspace_id=workspace_id,
+        provider_usage_summaries=provider_usage_repo.summarize_usage(workspace_id=workspace_id),
     )
 
 

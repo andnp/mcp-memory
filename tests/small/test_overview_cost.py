@@ -58,7 +58,7 @@ def test_provider_usage_rows_price_each_window_from_the_model_price() -> None:
         ]
     )
 
-    [row] = build_provider_usage(repo, None, DEFAULT_MODEL_PRICES)
+    [row] = build_provider_usage(repo.summarize_usage(workspace_id=None), DEFAULT_MODEL_PRICES)
 
     assert row.cost_last_hour == pytest.approx((700 * 10 + 100 * 12 + 200 * 1 + 500 * 50) / 1_000_000)
     assert row.cost_last_day == pytest.approx((2000 * 10 + 1000 * 50) / 1_000_000)
@@ -68,7 +68,7 @@ def test_provider_usage_rows_leave_cost_unset_for_unpriced_models() -> None:
     """A model outside the price table shows no cost rather than an estimate."""
     repo = _UsageRepo([_summary("gpt-4.1", input_tokens_last_day=1000, output_tokens_last_day=1000)])
 
-    [row] = build_provider_usage(repo, None, DEFAULT_MODEL_PRICES)
+    [row] = build_provider_usage(repo.summarize_usage(workspace_id=None), DEFAULT_MODEL_PRICES)
 
     assert row.cost_last_hour is None
     assert row.cost_last_day is None
@@ -83,7 +83,7 @@ def test_cost_totals_sum_priced_rows_and_count_unpriced_calls() -> None:
             _summary("gpt-4.1", calls_last_day=4, input_tokens_last_day=9000, output_tokens_last_day=9000),
         ]
     )
-    rows = build_provider_usage(repo, None, DEFAULT_MODEL_PRICES)
+    rows = build_provider_usage(repo.summarize_usage(workspace_id=None), DEFAULT_MODEL_PRICES)
 
     cost_last_hour, cost_last_day, unpriced_calls_last_day = build_cost_totals(rows)
 
@@ -103,7 +103,8 @@ def test_token_usage_totals_sum_rows_and_report_mixed_sources() -> None:
         ]
     )
 
-    token_usage = build_token_usage_summary(build_provider_usage(repo, None, DEFAULT_MODEL_PRICES))
+    rows = build_provider_usage(repo.summarize_usage(workspace_id=None), DEFAULT_MODEL_PRICES)
+    token_usage = build_token_usage_summary(rows)
 
     assert token_usage.provider_calls_last_day == 3
     assert token_usage.input_tokens_last_day == 1500
@@ -119,6 +120,7 @@ def test_token_usage_source_is_kept_when_all_rows_agree() -> None:
         ]
     )
 
-    token_usage = build_token_usage_summary(build_provider_usage(repo, None, DEFAULT_MODEL_PRICES))
+    rows = build_provider_usage(repo.summarize_usage(workspace_id=None), DEFAULT_MODEL_PRICES)
+    token_usage = build_token_usage_summary(rows)
 
     assert token_usage.token_usage_source == "provider"

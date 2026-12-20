@@ -308,7 +308,8 @@ def build_nerd_metrics(
         graph_topology=graph_topology,
         memory_lifecycle=memory_lifecycle,
     )
-    provider_usage = build_provider_usage(provider_usage_repo, workspace_id, model_prices, now=generated_at)
+    usage_summaries = provider_usage_repo.summarize_usage(workspace_id=workspace_id, now=generated_at)
+    provider_usage = build_provider_usage(usage_summaries, model_prices)
     route_audit = build_task_route_audit(
         config=config,
         workspace_id=workspace_id,
@@ -322,8 +323,7 @@ def build_nerd_metrics(
         provider_rows=provider_rows,
         provider_policy_event_rows=provider_policy_event_rows,
         provider_policy_log_rows=provider_policy_log_rows,
-        provider_usage_repo=provider_usage_repo,
-        workspace_id=workspace_id,
+        provider_usage_summaries=usage_summaries,
     )
     curation = build_curation_metrics(
         db_manager,

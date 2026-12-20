@@ -34,6 +34,7 @@ from mcp_memory.management.reporting_rows import (
     fetch_task_count_rows,
 )
 from mcp_memory.management.usage_cost import estimate_usage_cost
+from mcp_memory.operational_store_rows import ProviderUsageSummary
 from mcp_memory.serialization import compact_memory_record_payload, task_payload
 
 
@@ -91,11 +92,8 @@ def build_memory_metrics(
 
 
 def build_provider_usage(
-    provider_usage_repo,
-    workspace_id: str | None,
+    summaries: list[ProviderUsageSummary],
     model_prices: dict[str, ModelPrice],
-    *,
-    now: float | None = None,
 ) -> list[ProviderUsagePayload]:
     return [
         ProviderUsagePayload(
@@ -117,7 +115,7 @@ def build_provider_usage(
                 output_tokens=summary.output_tokens_last_day,
             ),
         )
-        for summary in provider_usage_repo.summarize_usage(workspace_id=workspace_id, now=now)
+        for summary in summaries
     ]
 
 
@@ -201,7 +199,7 @@ def build_overview(
         sqlite_bytes = sqlite_path.stat().st_size
 
     memory_metrics = build_memory_metrics(db_manager, None, task_queue)
-    provider_usage = build_provider_usage(provider_usage_repo, None, model_prices)
+    provider_usage = build_provider_usage(provider_usage_repo.summarize_usage(workspace_id=None), model_prices)
     token_usage = build_token_usage_summary(provider_usage)
     agent_runs = build_agent_runs(task_queue, None)
     recent_agent_runs = build_recent_agent_runs(db_manager, None, limit=20)
