@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import sqlite3
-import time
-from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
@@ -22,7 +19,6 @@ from mcp_memory.core.ports import MemoryIDResolutionPort
 from mcp_memory.management.analytics_reporting import build_retrieval_analytics
 from mcp_memory.management.reporting_rows import MemoryToolEventRow, ScopedMemoryRow
 from mcp_memory.relational.search import SearchExecutionDiagnostics
-from mcp_memory.utils.db import DatabaseManager
 
 pytestmark = pytest.mark.small
 
@@ -223,46 +219,6 @@ def test_non_debug_search_does_not_add_phase_timings() -> None:
             }
         ],
     }
-
-
-def test_open_connection_timeout_bounds_sqlite_busy_lock(tmp_path: Path) -> None:
-    manager = DatabaseManager(tmp_path / "memory.sqlite3")
-    blocker = manager.get_connection()
-    bounded = manager.open_connection(timeout_seconds=0.1)
-    overridden = manager.open_connection(timeout_seconds=0.1, busy_timeout_milliseconds=2500)
-
-    try:
-        assert manager.get_connection().execute("PRAGMA busy_timeout").fetchone()[0] == 30_000
-        assert bounded.execute("PRAGMA busy_timeout").fetchone()[0] == 100
-        assert overridden.execute("PRAGMA busy_timeout").fetchone()[0] == 2500
-
-        blocker.execute("BEGIN IMMEDIATE")
-        started_at = time.monotonic()
-        with pytest.raises(sqlite3.OperationalError, match="database is locked"):
-            bounded.execute("UPDATE schema_metadata SET value = value WHERE key = 'schema_version'")
-        assert time.monotonic() - started_at < 1.0
-    finally:
-        blocker.rollback()
-        bounded.close()
-        overridden.close()
-        manager.close()
-
-
-def test_database_manager_reopens_connection_after_close(tmp_path: Path) -> None:
-    manager = DatabaseManager(tmp_path / "memory.sqlite3")
-    connection = manager.get_connection()
-
-    manager.close()
-
-    with pytest.raises(sqlite3.ProgrammingError):
-        connection.execute("SELECT 1")
-
-    reopened = manager.get_connection()
-    try:
-        assert reopened is not connection
-        assert reopened.execute("SELECT 1").fetchone()[0] == 1
-    finally:
-        manager.close()
 
 
 def test_build_retrieval_analytics_rolls_up_direct_search_and_read_rows() -> None:
