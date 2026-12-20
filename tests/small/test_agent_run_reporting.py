@@ -353,7 +353,7 @@ def test_build_task_sampling_summary_aggregates_selection_utility_metrics() -> N
         [
             AgentRunHistoryPayload(
                 task_id="task-1",
-                task_name="graph-linker",
+                task_name="fact-checker",
                 status="completed",
                 started_at=1.0,
                 completed_at=2.0,
@@ -370,7 +370,7 @@ def test_build_task_sampling_summary_aggregates_selection_utility_metrics() -> N
             ),
             AgentRunHistoryPayload(
                 task_id="task-2",
-                task_name="graph-linker",
+                task_name="fact-checker",
                 status="completed",
                 started_at=3.0,
                 completed_at=4.0,
@@ -405,11 +405,11 @@ def test_build_task_sampling_summary_aggregates_selection_utility_metrics() -> N
     )
 
     assert [(row.name, row.runs, row.fallbacks, row.tasks) for row in summary.selection] == [
-        ("semantic", 2, 1, ["graph-linker"]),
+        ("semantic", 2, 1, ["fact-checker"]),
         ("lexical", 1, 0, ["memory-curator"]),
     ]
     assert [(row.name, row.runs, row.fallbacks, row.tasks) for row in summary.grouping] == [
-        ("compatibility", 2, 1, ["graph-linker"]),
+        ("compatibility", 2, 1, ["fact-checker"]),
     ]
     assert [
         (
@@ -429,7 +429,7 @@ def test_build_task_sampling_summary_aggregates_selection_utility_metrics() -> N
         )
         for row in summary.selection_utility
     ] == [
-        ("graph-linker", "semantic", 2, 1, 1, 3, 6, 10.0, 0.5, 1.5, 0.5, 1, 0.5),
+        ("fact-checker", "semantic", 2, 1, 1, 3, 6, 10.0, 0.5, 1.5, 0.5, 1, 0.5),
         ("memory-curator", "lexical", 1, 0, 1, 1, 1, 5.0, 1.0, 1.0, 1.0, 0, 0.0),
     ]
     assert [
@@ -453,7 +453,7 @@ def test_build_task_sampling_summary_aggregates_selection_utility_metrics() -> N
         for row in summary.selector_behavior
     ] == [
         (
-            "graph-linker",
+            "fact-checker",
             "deterministic_scores",
             "semantic",
             "deterministic_signals",
@@ -470,7 +470,7 @@ def test_build_task_sampling_summary_aggregates_selection_utility_metrics() -> N
             0.0,
         ),
         (
-            "graph-linker",
+            "fact-checker",
             "utility_priors",
             "semantic",
             "fallback",
@@ -592,7 +592,7 @@ def test_selection_strategy_utility_priors_include_curator_strategies_with_enoug
             ),
             AgentRunHistoryPayload(
                 task_id="task-4",
-                task_name="graph-linker",
+                task_name="fact-checker",
                 status="completed",
                 started_at=7.0,
                 completed_at=8.0,

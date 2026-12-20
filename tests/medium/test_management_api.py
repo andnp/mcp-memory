@@ -93,7 +93,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
             "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 seed_runtime.workspace_id,
-                "graph-linker",
+                "sample-task",
                 "gemini-cli",
                 "Gemini CLI",
                 "gemini-3-flash-preview",
@@ -259,7 +259,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         run_agent = await _request_json(
             metadata,
             "/api/admin/agents/run",
-            {"task_name": "graph-linker", "force": True},
+            {"task_name": "fact-checker", "force": True},
         )
         run_all = await _request_json(
             metadata,
@@ -301,7 +301,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
                 "req-api-1",
                 1,
                 seed_runtime.workspace_id,
-                "graph-linker",
+                "sample-task",
                 run_agent["task"]["id"],
                 "gemini-cli",
                 "Gemini CLI",
@@ -318,7 +318,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
             ),
         )
         app.state.routes.ctx.db_manager.get_connection().commit()
-        conversations = await _request_json(metadata, "/api/ai-conversations", {"task_name": "graph-linker"})
+        conversations = await _request_json(metadata, "/api/ai-conversations", {"task_name": "sample-task"})
         dashboard = app.state.routes.service.load_dashboard_html()
 
         assert health["status"] == "ready"
@@ -343,7 +343,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert any(item["task_name"] in {"project-manager", "summarize-memory"} for item in overview["queue_diagnostics"])
         assert "agent_runs" in overview
         assert overview["provider_usage"][0]["provider_key"] == "gemini-cli"
-        assert overview["provider_usage"][0]["task_name"] == "graph-linker"
+        assert overview["provider_usage"][0]["task_name"] == "sample-task"
         assert overview["provider_usage"][0]["calls_last_day"] == 1
         assert overview["provider_usage"][0]["skips_last_day"] == 0
         assert overview["provider_usage"][0]["top_failure_reason_last_day"] is None
@@ -489,7 +489,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert run_agent["status"] == "enqueued"
         assert run_agent["created"] is True
         assert run_agent["task"]["task_name"] == "memory-curator"
-        assert run_agent["redirected_from_task_name"] == "graph-linker"
+        assert run_agent["redirected_from_task_name"] == "fact-checker"
         assert run_agent["task"]["id"] != running_task["task"]["id"]
         assert any(result["task"]["task_name"] == "memory-curator" for result in run_all["results"])
         assert cancel_task["status"] in {"cancellation_requested", "cancelled"}
@@ -1842,7 +1842,7 @@ def test_http_selector_stats_endpoint_reports_fresh_seeded_and_unknown(monkeypat
             available_at=0.0,
         )
         unknown_task = runtime.task_queue.enqueue(
-            "graph-linker",
+            "fact-checker",
             task_id="selector-unknown-1",
             workspace_id=runtime.workspace_id,
             available_at=0.0,

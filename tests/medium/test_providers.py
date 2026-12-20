@@ -499,7 +499,7 @@ async def test_instrumented_provider_enforces_model_burst_limit_before_call(db_m
 
     repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
     repository.record_call(
-        task_name="graph-linker",
+        task_name="sample-task",
         task_id="task-a",
         request_id="req-a",
         subprocess_pid=None,
@@ -538,7 +538,7 @@ async def test_instrumented_provider_exposes_structured_admission_decision(db_ma
 
     repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
     repository.record_call(
-        task_name="graph-linker",
+        task_name="sample-task",
         task_id="task-a",
         request_id="req-a",
         subprocess_pid=None,
@@ -637,7 +637,7 @@ async def test_instrumented_provider_records_subprocess_and_conversation(
             return {"actions": []}
 
     queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("graph-linker", workspace_id="workspace-a", available_at=0.0, task_id="graph-linker-1")
+    task = queue.enqueue("sample-task", workspace_id="workspace-a", available_at=0.0, task_id="sample-task-1")
     assert queue.claim_next(now=1.0) is not None
 
     repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
@@ -651,7 +651,7 @@ async def test_instrumented_provider_records_subprocess_and_conversation(
         task_queue=queue,
         task_execution_attempts=attempt_repository,
     ).with_usage_context(
-        task_name="graph-linker",
+        task_name="sample-task",
         task_id=task.id,
         execution_epoch=1,
         workspace_id="workspace-a",
@@ -676,7 +676,7 @@ async def test_instrumented_provider_records_subprocess_and_conversation(
     assert conversation_row is not None
     assert conversation_row["request_id"] == usage_row["request_id"]
     assert conversation_row["task_id"] == task.id
-    assert conversation_row["task_name"] == "graph-linker"
+    assert conversation_row["task_name"] == "sample-task"
     assert conversation_row["subprocess_pid"] == 7777
     assert conversation_row["prompt_text"] == "link related memories"
     assert conversation_row["response_text"] == '{"actions": []}'
@@ -1291,7 +1291,7 @@ async def test_provider_usage_queries_are_global_by_default(db_manager) -> None:
         error_text=None,
     )
     repository_b.record_call(
-        task_name="graph-linker",
+        task_name="sample-task",
         task_id="task-b",
         request_id="req-b",
         subprocess_pid=None,
@@ -1307,6 +1307,6 @@ async def test_provider_usage_queries_are_global_by_default(db_manager) -> None:
     summary = repository_a.summarize_usage(now=12.0)
 
     assert {(item.task_name, item.calls_last_day) for item in summary} == {
-        ("graph-linker", 1),
+        ("sample-task", 1),
         ("memory-curator", 1),
     }

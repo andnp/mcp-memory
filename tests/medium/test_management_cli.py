@@ -870,11 +870,11 @@ def test_health_command_supports_global_json_snapshot(monkeypatch, tmp_path: Pat
                 "WARNING",
                 "Provider routing exhausted all configured routes",
                 time.time(),
-                '{"extra":{"task_name":"graph-linker"}}',
+                '{"extra":{"task_name":"memory-curator"}}',
             ),
         )
         task = runtime_a.task_queue.enqueue(
-            "graph-linker",
+            "memory-curator",
             task_id="cli-health-task",
             workspace_id=runtime_a.workspace_id,
             available_at=0.0,
@@ -882,7 +882,7 @@ def test_health_command_supports_global_json_snapshot(monkeypatch, tmp_path: Pat
         assert runtime_a.task_queue.claim_next(now=10.0) is not None
         runtime_a.task_queue.complete(task.id, completed_at=11.0, run_result={"updated": 1})
         retry_task = runtime_a.task_queue.enqueue(
-            "graph-linker",
+            "memory-curator",
             task_id="cli-health-retry-task",
             workspace_id=runtime_a.workspace_id,
             available_at=0.0,
@@ -893,7 +893,7 @@ def test_health_command_supports_global_json_snapshot(monkeypatch, tmp_path: Pat
             "INSERT INTO provider_policy_events (workspace_id, task_name, task_id, event_kind, warning_kind, provider_key, provider_name, model_name, route_key, candidate_routes_json, reason_category, reason_code, retry_delay_seconds, warning_suppressed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 runtime_a.workspace_id,
-                "graph-linker",
+                "memory-curator",
                 task.id,
                 "route_exhausted",
                 "provider_routing_exhausted",
@@ -913,7 +913,7 @@ def test_health_command_supports_global_json_snapshot(monkeypatch, tmp_path: Pat
             "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text, reason_category, reason_code, retry_delay_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 runtime_a.workspace_id,
-                "graph-linker",
+                "memory-curator",
                 "gemini-cli",
                 "Gemini CLI",
                 "gemini-3-flash-preview",
@@ -1005,11 +1005,11 @@ def test_health_command_human_output_renders_warning_and_provider_policy_section
                 "WARNING",
                 "Provider routing exhausted all configured routes",
                 time.time(),
-                '{"extra":{"task_name":"graph-linker"}}',
+                '{"extra":{"task_name":"memory-curator"}}',
             ),
         )
         task = runtime.task_queue.enqueue(
-            "graph-linker",
+            "memory-curator",
             task_id="cli-health-human-retry",
             workspace_id=runtime.workspace_id,
             available_at=0.0,
@@ -1020,7 +1020,7 @@ def test_health_command_human_output_renders_warning_and_provider_policy_section
             "INSERT INTO provider_policy_events (workspace_id, task_name, task_id, event_kind, warning_kind, provider_key, provider_name, model_name, route_key, candidate_routes_json, reason_category, reason_code, retry_delay_seconds, warning_suppressed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 runtime.workspace_id,
-                "graph-linker",
+                "memory-curator",
                 task.id,
                 "route_exhausted",
                 "provider_routing_exhausted",
@@ -1040,7 +1040,7 @@ def test_health_command_human_output_renders_warning_and_provider_policy_section
             "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text, reason_category, reason_code, retry_delay_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 runtime.workspace_id,
-                "graph-linker",
+                "memory-curator",
                 "gemini-cli",
                 "Gemini CLI",
                 "gemini-3-flash-preview",
@@ -1218,8 +1218,8 @@ def test_stats_command_shows_running_background_agents(monkeypatch, tmp_path: Pa
         assert runtime.task_queue is not None
         assert runtime.workspace_id is not None
         runtime.task_queue.enqueue(
-            "graph-linker",
-            task_id="graph-linker-running",
+            "memory-curator",
+            task_id="memory-curator-running",
             workspace_id=runtime.workspace_id,
             available_at=0.0,
         )
@@ -1231,7 +1231,7 @@ def test_stats_command_shows_running_background_agents(monkeypatch, tmp_path: Pa
 
     assert result.exit_code == 0
     assert "Background Agents" in result.output
-    assert "graph-linker" in result.output
+    assert "memory-curator" in result.output
     assert "running=1" in result.output
     assert "next=" in result.output
 

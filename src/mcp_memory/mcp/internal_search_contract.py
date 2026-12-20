@@ -46,16 +46,14 @@ INTERNAL_SEARCH_CONSUMERS = (
             "src/mcp_memory/core/task_handlers/taxonomist_support.py",
             "src/mcp_memory/core/task_handlers/curator_support.py",
             "src/mcp_memory/core/task_handlers/deduplicator_handlers.py",
-            "src/mcp_memory/core/task_handlers/relationship_proposals.py",
         ),
         symbols=(
             "INGEST_ALLOWED_TOOLS",
             "TAXONOMIST_ALLOWED_TOOLS",
             "CURATOR_ALLOWED_TOOLS",
             "DEDUPLICATOR_ALLOWED_TOOLS",
-            "RELATIONSHIP_ALLOWED_TOOLS",
         ),
-        contract="prompt or allow the tool for ingest, taxonomy, curation, deduplication, and relationship work",
+        contract="prompt or allow the tool for ingest, taxonomy, curation, and deduplication work",
     ),
     InternalSearchConsumer(
         name="analytics_and_cli",

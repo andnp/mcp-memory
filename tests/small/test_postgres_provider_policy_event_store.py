@@ -116,7 +116,7 @@ def test_postgres_provider_policy_event_repository_records_structured_events() -
     repository = PostgresProviderPolicyEventRepository(cast(Any, session_manager), workspace_id="workspace-a")
 
     repository.record_event(
-        task_name="graph-linker",
+        task_name="sample-task",
         task_id="task-1",
         event_kind="route_exhausted",
         warning_kind="routes_exhausted",

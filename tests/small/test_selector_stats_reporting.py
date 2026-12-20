@@ -187,7 +187,7 @@ def test_build_selector_stats_payload_rolls_up_classifications_and_outcomes() ->
             ),
             _run(
                 task_id="unknown-1",
-                task_name="graph-linker",
+                task_name="fact-checker",
                 completed_at=70.0,
                 claimed_work_item_count=None,
                 strategy_used="lexical",
@@ -236,7 +236,7 @@ def test_build_selector_stats_payload_rolls_up_classifications_and_outcomes() ->
         )
         for row in payload.outcome_rows
     ] == [
-        ("graph-linker", UNKNOWN_CLASSIFICATION, "lexical", "unspecified", "unknown", 1, 0, 1, 1, 4.0, 0.0),
+        ("fact-checker", UNKNOWN_CLASSIFICATION, "lexical", "unspecified", "unknown", 1, 0, 1, 1, 4.0, 0.0),
         ("memory-curator", FRESH_SELECTOR, "semantic", "deterministic_scores", "deterministic_signals", 2, 0, 3, 7, 7.5, 0.0),
         ("memory-curator", SEEDED_CLAIMED, "semantic", "utility_priors", "fallback", 1, 1, 0, 2, 5.0, 1.0),
     ]

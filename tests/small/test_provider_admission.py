@@ -71,7 +71,7 @@ def test_provider_admission_blocks_daily_profile_budget(db_manager) -> None:
 def test_provider_admission_blocks_model_burst_limit(db_manager) -> None:
     repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
     repository.record_call(
-        task_name="graph-linker",
+        task_name="sample-task",
         task_id="task-a",
         request_id="req-a",
         subprocess_pid=None,

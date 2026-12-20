@@ -783,7 +783,7 @@ def test_admin_agent_run_shows_redirected_manual_maintenance_alias(monkeypatch) 
             "task_name": "memory-curator",
             "status": "pending",
         },
-        "redirected_from_task_name": "graph-linker",
+        "redirected_from_task_name": "fact-checker",
     }
 
     class FakeService:
@@ -796,10 +796,10 @@ def test_admin_agent_run_shows_redirected_manual_maintenance_alias(monkeypatch) 
         lambda workspace_root, action, workspace_id=None: action(FakeService()),
     )
 
-    result = runner.invoke(main, ["admin", "agent", "run", "graph-linker", "--workspace-root", "/tmp/demo"])
+    result = runner.invoke(main, ["admin", "agent", "run", "fact-checker", "--workspace-root", "/tmp/demo"])
 
     assert result.exit_code == 0, result.output
-    assert "graph-linker -> memory-curator" in result.output
+    assert "fact-checker -> memory-curator" in result.output
     assert "Deprecated manual trigger:" in result.output
 
 

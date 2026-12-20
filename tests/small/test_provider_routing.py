@@ -226,7 +226,6 @@ def test_provider_for_runtime_providerless_structural_seeders_returns_none_even_
             provider_routing=ProviderRoutingConfig(
                 task_routes={
                     "deduplicator": ["gemini-cheap"],
-                    "conflict-detector": ["gemini-cheap"],
                 },
                 profiles={
                     "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
@@ -241,7 +240,7 @@ def test_provider_for_runtime_providerless_structural_seeders_returns_none_even_
         },
     )
 
-    for task_name in ("deduplicator", "conflict-detector"):
+    for task_name in ("deduplicator",):
         task = TaskRecord(
             id=f"{task_name}-task",
             task_name=task_name,
@@ -269,11 +268,9 @@ def test_provider_for_runtime_providerless_structural_seeders_ignores_task_class
             provider_routing=ProviderRoutingConfig(
                 task_classes={
                     "deduplicator": "cheap_agentic",
-                    "conflict-detector": "cheap_json",
                 },
                 task_routes={
                     "deduplicator": ["gemini-cheap"],
-                    "conflict-detector": ["gemini-cheap"],
                 },
                 profiles={
                     "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
@@ -288,7 +285,7 @@ def test_provider_for_runtime_providerless_structural_seeders_ignores_task_class
         },
     )
 
-    for task_name in ("deduplicator", "conflict-detector"):
+    for task_name in ("deduplicator",):
         task = TaskRecord(
             id=f"override:{task_name}",
             task_name=task_name,
@@ -315,7 +312,7 @@ def test_provider_for_task_returns_none_when_all_routed_providers_are_over_budge
     ctx = ApplicationContext(
         config=Config(
             provider_routing=ProviderRoutingConfig(
-                    task_routes={"graph-linker": ["copilot-mini", "gemini-cheap"]},
+                    task_routes={"sample-task": ["copilot-mini", "gemini-cheap"]},
                 profiles={
                     "copilot-mini": AIConfig(provider="copilot-sdk", model="gpt-5-mini"),
                     "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
@@ -329,7 +326,7 @@ def test_provider_for_task_returns_none_when_all_routed_providers_are_over_budge
     )
     task = TaskRecord(
         id="summary-task",
-        task_name="graph-linker",
+        task_name="sample-task",
         data={"memory_id": "abc"},
         workspace_id="workspace-a",
         status="pending",
@@ -346,7 +343,7 @@ def test_provider_for_task_returns_none_when_all_routed_providers_are_over_budge
     )
 
     with caplog.at_level(logging.WARNING):
-        selected = _provider_for_task(ctx, None, None, "graph-linker", task)
+        selected = _provider_for_task(ctx, None, None, "sample-task", task)
 
     assert selected is None
     assert any("exhausted all configured routes" in message for message in caplog.messages)
@@ -398,7 +395,7 @@ def test_provider_for_task_records_first_class_route_events_when_routes_exhauste
     event_repo = _FakePolicyEventRepository()
     task = TaskRecord(
         id="graph-task",
-        task_name="graph-linker",
+        task_name="sample-task",
         data={},
         workspace_id="workspace-a",
         status="pending",
@@ -416,7 +413,7 @@ def test_provider_for_task_records_first_class_route_events_when_routes_exhauste
     inputs = ProviderSelectionInputs(
         config=Config(
             provider_routing=ProviderRoutingConfig(
-                task_routes={"graph-linker": ["copilot-mini", "gemini-cheap"]},
+                task_routes={"sample-task": ["copilot-mini", "gemini-cheap"]},
                 profiles={
                     "copilot-mini": AIConfig(provider="copilot-sdk", model="gpt-5-mini"),
                     "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
@@ -430,8 +427,8 @@ def test_provider_for_task_records_first_class_route_events_when_routes_exhauste
         provider_policy_events=event_repo,
     )
 
-    first = select_provider_for_inputs(inputs, None, None, "graph-linker", task, agentic_task_names=set())
-    second = select_provider_for_inputs(inputs, None, None, "graph-linker", task, agentic_task_names=set())
+    first = select_provider_for_inputs(inputs, None, None, "sample-task", task, agentic_task_names=set())
+    second = select_provider_for_inputs(inputs, None, None, "sample-task", task, agentic_task_names=set())
 
     assert first is None
     assert second is None
@@ -453,7 +450,7 @@ def test_provider_for_task_throttles_duplicate_routed_warning_logs(caplog) -> No
     ctx = ApplicationContext(
         config=Config(
             provider_routing=ProviderRoutingConfig(
-                task_routes={"graph-linker": ["copilot-mini", "gemini-cheap"]},
+                task_routes={"sample-task": ["copilot-mini", "gemini-cheap"]},
                 profiles={
                     "copilot-mini": AIConfig(provider="copilot-sdk", model="gpt-5-mini"),
                     "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
@@ -467,7 +464,7 @@ def test_provider_for_task_throttles_duplicate_routed_warning_logs(caplog) -> No
     )
     task = TaskRecord(
         id="summary-task",
-        task_name="graph-linker",
+        task_name="sample-task",
         data={"memory_id": "abc"},
         workspace_id="workspace-a",
         status="pending",
@@ -484,8 +481,8 @@ def test_provider_for_task_throttles_duplicate_routed_warning_logs(caplog) -> No
     )
 
     with caplog.at_level(logging.WARNING):
-        first = _provider_for_task(ctx, None, None, "graph-linker", task)
-        second = _provider_for_task(ctx, None, None, "graph-linker", task)
+        first = _provider_for_task(ctx, None, None, "sample-task", task)
+        second = _provider_for_task(ctx, None, None, "sample-task", task)
 
     assert first is None
     assert second is None
@@ -505,7 +502,7 @@ def test_provider_for_task_throttles_duplicate_legacy_fallback_warning_logs(capl
     )
     task = TaskRecord(
         id="summary-task",
-        task_name="graph-linker",
+        task_name="sample-task",
         data={"memory_id": "abc"},
         workspace_id="workspace-a",
         status="pending",
@@ -522,8 +519,8 @@ def test_provider_for_task_throttles_duplicate_legacy_fallback_warning_logs(capl
     )
 
     with caplog.at_level(logging.WARNING):
-        first = _provider_for_task(ctx, default_provider, None, "graph-linker", task)
-        second = _provider_for_task(ctx, default_provider, None, "graph-linker", task)
+        first = _provider_for_task(ctx, default_provider, None, "sample-task", task)
+        second = _provider_for_task(ctx, default_provider, None, "sample-task", task)
 
     assert first is None
     assert second is None
@@ -779,7 +776,6 @@ def test_build_task_route_audit_suppresses_runtime_only_structural_seeder_provid
         provider_routing=ProviderRoutingConfig(
             task_routes={
                 "deduplicator": ["gemini-cheap"],
-                "conflict-detector": ["gemini-cheap"],
             },
             profiles={
                 "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
@@ -800,7 +796,7 @@ def test_build_task_route_audit_suppresses_runtime_only_structural_seeder_provid
         ai_provider_registry={"gemini-cheap": {"agentic": provider, "json": provider}},
     )
 
-    suppressed_task_names = {"deduplicator", "conflict-detector"}
+    suppressed_task_names = {"deduplicator"}
     suppressed_audits = [item for item in audits if item.task_name in suppressed_task_names]
 
     assert {item.task_name for item in suppressed_audits} == suppressed_task_names
@@ -817,11 +813,9 @@ def test_build_task_route_audit_keeps_providerless_structural_seeders_determinis
         provider_routing=ProviderRoutingConfig(
             task_classes={
                 "deduplicator": "cheap_agentic",
-                "conflict-detector": "cheap_json",
             },
             task_routes={
                 "deduplicator": ["gemini-cheap"],
-                "conflict-detector": ["gemini-cheap"],
             },
             profiles={
                 "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
@@ -842,7 +836,7 @@ def test_build_task_route_audit_keeps_providerless_structural_seeders_determinis
         ai_provider_registry={"gemini-cheap": {"agentic": provider, "json": provider}},
     )
 
-    for task_name in ("deduplicator", "conflict-detector"):
+    for task_name in ("deduplicator",):
         audit = next(item for item in audits if item.task_name == task_name)
         assert audit.task_class == "deterministic"
         assert audit.execution_kind == "deterministic"
@@ -877,7 +871,7 @@ def test_select_provider_for_request_records_real_route_skip_but_route_audit_doe
     fallback = _FakeProvider("gemini-cheap", available=True)
     config = Config(
         provider_routing=ProviderRoutingConfig(
-            task_routes={"graph-linker": ["copilot-mini", "gemini-cheap"]},
+            task_routes={"sample-task": ["copilot-mini", "gemini-cheap"]},
             profiles={
                 "copilot-mini": AIConfig(provider="copilot-sdk", model="gpt-5-mini"),
                 "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
@@ -896,13 +890,13 @@ def test_select_provider_for_request_records_real_route_skip_but_route_audit_doe
         inputs,
         None,
         None,
-        ProviderSelectionRequest(task_name="graph-linker", task_id="task-1", workspace_id="workspace-a"),
+        ProviderSelectionRequest(task_name="sample-task", task_id="task-1", workspace_id="workspace-a"),
         agentic_task_names=set(),
     )
 
     assert selected == {
         "provider": "gemini-cheap",
-        "task_name": "graph-linker",
+        "task_name": "sample-task",
         "task_id": "task-1",
         "workspace_id": "workspace-a",
     }
@@ -912,7 +906,7 @@ def test_select_provider_for_request_records_real_route_skip_but_route_audit_doe
         inputs,
         None,
         None,
-        ProviderSelectionRequest(task_name="graph-linker", task_id="audit:graph-linker", workspace_id="workspace-a"),
+        ProviderSelectionRequest(task_name="sample-task", task_id="audit:sample-task", workspace_id="workspace-a"),
         agentic_task_names=set(),
         record_admission_skips=False,
     )

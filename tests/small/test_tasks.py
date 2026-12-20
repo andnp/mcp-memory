@@ -31,7 +31,6 @@ from mcp_memory.core.ports import (
 )
 from mcp_memory.core.system1_scheduling import schedule_system1_ingest
 from mcp_memory.core.task_handlers import (
-    CONFLICT_DETECTOR_TASK_NAME,
     CURATOR_TASK_NAME,
     DEDUPLICATOR_TASK_NAME,
     FACT_CHECKER_TASK_NAME,
@@ -1741,24 +1740,24 @@ async def test_runtime_task_worker_does_not_reschedule_specialist_cleanup_tasks(
     ctx = ApplicationContext(db_manager=db_manager, task_queue=queue)
 
     task = queue.enqueue(
-        CONFLICT_DETECTOR_TASK_NAME,
+        "specialist-cleanup",
         workspace_id=None,
         data={"workspace_id": None},
         available_at=0.0,
-        task_id="conflict-detector-no-follow-up",
+        task_id="specialist-cleanup-no-follow-up",
     )
     claimed = queue.claim_next(now=100.0)
     assert claimed is not None
     worker = RuntimeTaskWorker(
         ctx,
-        handlers={CONFLICT_DETECTOR_TASK_NAME: lambda ctx, task: None},
+        handlers={"specialist-cleanup": lambda ctx, task: None},
         poll_interval_seconds=0.01,
     )
     completed_task = queue.complete(task.id, completed_at=140.0, run_result={})
 
     await worker._schedule_follow_up(claimed, completed_task)
 
-    assert queue.find_open_task(CONFLICT_DETECTOR_TASK_NAME, None) is None
+    assert queue.find_open_task("specialist-cleanup", None) is None
 
 
 @pytest.mark.asyncio

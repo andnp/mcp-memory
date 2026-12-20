@@ -386,7 +386,7 @@ def test_management_service_task_sampling_summary_aggregates_recent_run_utility(
         available_at=0.0,
     )
     task_three = task_queue.enqueue(
-        "graph-linker",
+        "fact-checker",
         task_id="sampling-run-3",
         workspace_id="workspace-a",
         available_at=0.0,
@@ -461,7 +461,7 @@ def test_management_service_task_sampling_summary_aggregates_recent_run_utility(
         )
         for row in summary.selection_utility
     ] == [
-        ("graph-linker", "lexical", 1, 0, 1, 1, 2, 5.0, 1.0, 1.0, 0.5, 0, 0.0),
+        ("fact-checker", "lexical", 1, 0, 1, 1, 2, 5.0, 1.0, 1.0, 0.5, 0, 0.0),
         ("memory-curator", "semantic", 2, 1, 1, 2, 5, 5.0, 0.5, 1.0, 0.4, 1, 0.5),
     ]
     assert [
@@ -480,7 +480,7 @@ def test_management_service_task_sampling_summary_aggregates_recent_run_utility(
         )
         for row in summary.selector_behavior
     ] == [
-        ("graph-linker", "unspecified", "lexical", "unknown", 1, 0, 1, 2, 5.0, 0, 0.0),
+        ("fact-checker", "unspecified", "lexical", "unknown", 1, 0, 1, 2, 5.0, 0, 0.0),
         ("memory-curator", "deterministic_scores", "semantic", "deterministic_signals", 1, 0, 0, 1, 4.0, 1, 1.0),
         ("memory-curator", "utility_priors", "semantic", "fallback", 1, 1, 2, 4, 6.0, 0, 0.0),
     ]
@@ -1009,13 +1009,13 @@ def test_management_service_overview_is_global_even_from_workspace_context(db_ma
         ],
     )
     task_a = task_queue.enqueue(
-        "graph-linker",
+        "fact-checker",
         task_id="workspace-a-maintenance",
         workspace_id="workspace-a",
         available_at=0.0,
     )
     task_b = task_queue.enqueue(
-        "graph-linker",
+        "fact-checker",
         task_id="workspace-b-maintenance",
         workspace_id="workspace-b",
         available_at=0.0,
@@ -1414,13 +1414,13 @@ def test_management_service_analytics_handles_zero_duration_rows_and_zero_window
     task_queue = SQLiteTaskQueue(db_manager)
 
     completed = task_queue.enqueue(
-        "graph-linker",
+        "memory-curator",
         task_id="analytics-completed",
         workspace_id="workspace-a",
         available_at=0.0,
     )
     retried = task_queue.enqueue(
-        "fact-checker",
+        "memory-curator",
         task_id="analytics-retried",
         workspace_id="workspace-a",
         available_at=0.0,
@@ -1446,9 +1446,9 @@ def test_management_service_analytics_handles_zero_duration_rows_and_zero_window
     db_manager.get_connection().executemany(
         "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
-            ("workspace-a", "graph-linker", "gemini-cli", "Gemini CLI", "gemini-3-flash-preview", "success", 0.0, 100.0, None),
-            ("workspace-a", "fact-checker", "gemini-cli", "Gemini CLI", "gemini-3-flash-preview", "error", 0.0, 101.0, "timeout"),
-            ("workspace-b", "graph-linker", "copilot-mini", "Copilot CLI", "gpt-5-mini", "success", 0.9, 101.0, None),
+            ("workspace-a", "memory-curator", "gemini-cli", "Gemini CLI", "gemini-3-flash-preview", "success", 0.0, 100.0, None),
+            ("workspace-a", "memory-curator", "gemini-cli", "Gemini CLI", "gemini-3-flash-preview", "error", 0.0, 101.0, "timeout"),
+            ("workspace-b", "memory-curator", "copilot-mini", "Copilot CLI", "gpt-5-mini", "success", 0.9, 101.0, None),
         ],
     )
     db_manager.get_connection().commit()
@@ -1477,23 +1477,23 @@ def test_management_service_analytics_handles_zero_duration_rows_and_zero_window
     assert nerd_metrics.provider_latency[0].avg_duration_seconds == 0.0
     assert nerd_metrics.provider_latency[0].p95_duration_seconds == 0.0
     assert [event.status for event in nerd_metrics.maintenance.events] == ["failed", "retry", "completed"]
-    graph_linker_event = next(event for event in nerd_metrics.maintenance.events if event.task_name == "graph-linker")
-    assert graph_linker_event.strategy_used == "semantic"
-    assert graph_linker_event.candidate_count == 5
-    assert graph_linker_event.merged_count == 2
-    assert graph_linker_event.lines_compressed == 7
-    assert graph_linker_event.impact_summary == "merged=2, lines=7"
-    verification_family = next(item for item in nerd_metrics.maintenance_summary.by_family if item.key == "verification")
-    graph_linker_yield = next(item for item in nerd_metrics.maintenance_summary.by_agent if item.key == "graph-linker")
-    assert verification_family.total_runs == 3
-    assert verification_family.completed_runs == 1
-    assert verification_family.failed_runs == 1
-    assert verification_family.retry_runs == 1
-    assert verification_family.merged_count == 2
-    assert verification_family.delta_total == 2
-    assert graph_linker_yield.family_key == "verification"
-    assert graph_linker_yield.delta_per_completed_run == 2.0
-    assert graph_linker_yield.lines_per_completed_run == 7.0
+    compaction_event = next(event for event in nerd_metrics.maintenance.events if event.task_name == "memory-curator" and event.status == "completed")
+    assert compaction_event.strategy_used == "semantic"
+    assert compaction_event.candidate_count == 5
+    assert compaction_event.merged_count == 2
+    assert compaction_event.lines_compressed == 7
+    assert compaction_event.impact_summary == "merged=2, lines=7"
+    compaction_family = next(item for item in nerd_metrics.maintenance_summary.by_family if item.key == "compaction")
+    compaction_yield = next(item for item in nerd_metrics.maintenance_summary.by_agent if item.key == "memory-curator")
+    assert compaction_family.total_runs == 3
+    assert compaction_family.completed_runs == 1
+    assert compaction_family.failed_runs == 1
+    assert compaction_family.retry_runs == 1
+    assert compaction_family.merged_count == 2
+    assert compaction_family.delta_total == 2
+    assert compaction_yield.family_key == "compaction"
+    assert compaction_yield.delta_per_completed_run == 2.0
+    assert compaction_yield.lines_per_completed_run == 7.0
     assert nerd_metrics.lifecycle_trends.status_events == []
     assert any(stat.key == "provider_failure_rate" and stat.value == 0.5 for stat in nerd_metrics.stats)
     assert any(alert.key == "provider_failure_rate" for alert in nerd_metrics.alerts)
@@ -1875,8 +1875,6 @@ def test_management_service_lists_prioritized_quality_cleanup_candidates(db_mana
     [
         "project-manager",
         "fact-checker",
-        "graph-linker",
-        "conflict-detector",
         "defragmenter",
         "deduplicator",
         "taxonomist",
@@ -1897,6 +1895,22 @@ def test_management_service_redirects_manual_cleanup_aliases_to_memory_curator(d
     assert payload["status"] == "enqueued"
     assert payload["task"]["task_name"] == "memory-curator"
     assert payload["redirected_from_task_name"] == task_name
+
+
+@pytest.mark.parametrize("task_name", ["sample-task", "sample-task"])
+def test_management_service_rejects_retired_maintenance_agents_as_unknown(db_manager, task_name: str) -> None:
+    repository = RelationalMemoryRepository(db_manager)
+    task_queue = SQLiteTaskQueue(db_manager)
+    service = _build_management_service(
+        db_manager,
+        workspace_id="workspace-a",
+        repository=repository,
+        task_queue=task_queue,
+    )
+
+    with pytest.raises(ValueError, match=f"unknown_background_task:{task_name}"):
+        service.enqueue_background_task(task_name, force=False)
+    assert task_queue.list_open_tasks_any_workspace("memory-curator") == []
 
 
 def test_management_service_force_enqueues_open_cleanup_task(db_manager) -> None:
@@ -1929,9 +1943,9 @@ def test_management_service_force_enqueues_cleanup_alias(db_manager) -> None:
         task_queue=task_queue,
     )
 
-    first = service.enqueue_background_task("graph-linker", force=False)
+    first = service.enqueue_background_task("fact-checker", force=False)
     second = service.enqueue_background_task("memory-curator", force=False)
-    forced = service.enqueue_background_task("graph-linker", force=True)
+    forced = service.enqueue_background_task("fact-checker", force=True)
 
     assert first["status"] == "enqueued"
     assert second["status"] == "already_pending"
@@ -1939,8 +1953,8 @@ def test_management_service_force_enqueues_cleanup_alias(db_manager) -> None:
     assert forced["created"] is True
     assert second["task"]["id"] == first["task"]["id"]
     assert forced["task"]["id"] != first["task"]["id"]
-    assert first["redirected_from_task_name"] == "graph-linker"
-    assert forced["redirected_from_task_name"] == "graph-linker"
+    assert first["redirected_from_task_name"] == "fact-checker"
+    assert forced["redirected_from_task_name"] == "fact-checker"
     assert len(task_queue.list_open_tasks_any_workspace("memory-curator")) == 2
 
 
@@ -1966,8 +1980,6 @@ def test_management_service_groups_manual_cleanup_aliases_in_run_all(db_manager)
     assert curator_result["redirected_from_task_names"] == [
         "project-manager",
         "fact-checker",
-        "graph-linker",
-        "conflict-detector",
         "defragmenter",
         "deduplicator",
         "taxonomist",
@@ -2540,12 +2552,12 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(d
             "WARNING",
             "Provider routing exhausted all configured routes",
             time.time(),
-            '{"extra":{"task_name":"graph-linker"}}',
+            '{"extra":{"task_name":"fact-checker"}}',
         ),
     )
 
     task = task_queue.enqueue(
-        "graph-linker",
+        "fact-checker",
         task_id="snapshot-run-1",
         workspace_id="workspace-a",
         available_at=0.0,
@@ -2554,7 +2566,7 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(d
     task_queue.complete(task.id, completed_at=12.0, run_result={"updated": 1})
 
     retry_task = task_queue.enqueue(
-        "graph-linker",
+        "fact-checker",
         task_id="snapshot-run-2",
         workspace_id="workspace-a",
         available_at=0.0,
@@ -2566,7 +2578,7 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(d
         "INSERT INTO provider_policy_events (workspace_id, task_name, task_id, event_kind, warning_kind, provider_key, provider_name, model_name, route_key, candidate_routes_json, reason_category, reason_code, retry_delay_seconds, warning_suppressed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             "workspace-a",
-            "graph-linker",
+            "fact-checker",
             task.id,
             "route_exhausted",
             "provider_routing_exhausted",
@@ -2586,7 +2598,7 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(d
         "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text, reason_category, reason_code, retry_delay_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             "workspace-a",
-            "graph-linker",
+            "fact-checker",
             "gemini-cli",
             "Gemini CLI",
             "gemini-3-flash-preview",
@@ -2603,7 +2615,7 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(d
     provider_usage.record_conversation(
         request_id="snapshot-conversation",
         attempt=1,
-        task_name="graph-linker",
+        task_name="fact-checker",
         task_id=task.id,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
@@ -2654,7 +2666,7 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(d
     provider_policy_stats = {stat.key: stat.value for stat in snapshot.provider_policy.stats}
     assert provider_policy_stats["provider_policy_route_exhaustion_count"] == 1.0
     assert provider_policy_stats["provider_policy_admission_skip_count"] == 1.0
-    assert snapshot.provider_policy.by_task[0].task_name == "graph-linker"
+    assert snapshot.provider_policy.by_task[0].task_name == "fact-checker"
 
 
 def test_management_service_operator_health_snapshot_applies_conversation_and_memory_windows(db_manager) -> None:
@@ -2699,7 +2711,7 @@ def test_management_service_operator_health_snapshot_applies_conversation_and_me
     provider_usage.record_conversation(
         request_id="recent-success",
         attempt=1,
-        task_name="graph-linker",
+        task_name="sample-task",
         task_id="task-success",
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
@@ -2716,7 +2728,7 @@ def test_management_service_operator_health_snapshot_applies_conversation_and_me
     provider_usage.record_conversation(
         request_id="recent-error",
         attempt=1,
-        task_name="graph-linker",
+        task_name="sample-task",
         task_id="task-error",
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
@@ -2733,7 +2745,7 @@ def test_management_service_operator_health_snapshot_applies_conversation_and_me
     provider_usage.record_conversation(
         request_id="old-error",
         attempt=1,
-        task_name="graph-linker",
+        task_name="sample-task",
         task_id="task-old-error",
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
@@ -2795,13 +2807,13 @@ def test_management_service_operator_health_snapshot_ignores_service_workspace_s
     )
 
     task_a = task_queue.enqueue(
-        "graph-linker",
+        "fact-checker",
         task_id="snapshot-workspace-a",
         workspace_id="workspace-a",
         available_at=0.0,
     )
     task_b = task_queue.enqueue(
-        "graph-linker",
+        "fact-checker",
         task_id="snapshot-workspace-b",
         workspace_id="workspace-b",
         available_at=0.0,
@@ -2814,7 +2826,7 @@ def test_management_service_operator_health_snapshot_ignores_service_workspace_s
     provider_usage.record_conversation(
         request_id="workspace-a-conversation",
         attempt=1,
-        task_name="graph-linker",
+        task_name="fact-checker",
         task_id=task_a.id,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
@@ -2831,7 +2843,7 @@ def test_management_service_operator_health_snapshot_ignores_service_workspace_s
     provider_usage.record_conversation(
         request_id="workspace-b-conversation",
         attempt=1,
-        task_name="graph-linker",
+        task_name="fact-checker",
         task_id=task_b.id,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",

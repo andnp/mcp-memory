@@ -3,12 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from mcp_memory.core.task_handlers import (
-    CONFLICT_DETECTOR_TASK_NAME,
     CURATOR_TASK_NAME,
     DEDUPLICATOR_TASK_NAME,
     DEFRAGMENTER_TASK_NAME,
     FACT_CHECKER_TASK_NAME,
-    GRAPH_LINKER_TASK_NAME,
     PROJECT_MANAGER_TASK_NAME,
     SWEEPER_TASK_NAME,
     TAXONOMIST_TASK_NAME,
@@ -49,7 +47,7 @@ _MAINTENANCE_FAMILY_DEFS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "verification",
         "Verification & linkage",
-        (FACT_CHECKER_TASK_NAME, GRAPH_LINKER_TASK_NAME, CONFLICT_DETECTOR_TASK_NAME),
+        (FACT_CHECKER_TASK_NAME,),
     ),
     (
         "compaction",

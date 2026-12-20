@@ -3,7 +3,6 @@ from __future__ import annotations
 import pytest
 
 from mcp_memory.core.maintenance_schedule import (
-    CONFLICT_DETECTOR_TASK_NAME,
     CURATOR_TASK_NAME,
     DEDUPLICATOR_TASK_NAME,
     MAINTENANCE_FAMILY_REGISTRY,
@@ -18,7 +17,6 @@ from mcp_memory.core.task_handlers import (
     task_priority,
 )
 from mcp_memory.core.task_handlers.constants import (
-    CONFLICT_DETECTOR_PRIORITY,
     DEDUPLICATOR_PRIORITY,
     TAXONOMIST_PRIORITY,
 )
@@ -36,15 +34,9 @@ REMOVED_MAINTENANCE_TASK_NAMES = (
 
 def test_maintenance_family_registry_captures_the_canonical_trio_contract() -> None:
     assert list(MAINTENANCE_FAMILY_REGISTRY) == [
-        CONFLICT_DETECTOR_TASK_NAME,
         DEDUPLICATOR_TASK_NAME,
         TAXONOMIST_TASK_NAME,
     ]
-
-    assert MAINTENANCE_FAMILY_REGISTRY[CONFLICT_DETECTOR_TASK_NAME].recurring_interval_seconds == 21600.0
-    assert MAINTENANCE_FAMILY_REGISTRY[CONFLICT_DETECTOR_TASK_NAME].autonomous_recurring is True
-    assert MAINTENANCE_FAMILY_REGISTRY[CONFLICT_DETECTOR_TASK_NAME].default_task_class == "deterministic"
-    assert MAINTENANCE_FAMILY_REGISTRY[CONFLICT_DETECTOR_TASK_NAME].default_priority == 60
 
     assert MAINTENANCE_FAMILY_REGISTRY[DEDUPLICATOR_TASK_NAME].recurring_interval_seconds == 21600.0
     assert MAINTENANCE_FAMILY_REGISTRY[DEDUPLICATOR_TASK_NAME].autonomous_recurring is True
@@ -65,7 +57,6 @@ def test_maintenance_family_registry_captures_the_canonical_trio_contract() -> N
         assert removed_task_name not in DEFAULT_TASK_CLASS_BY_NAME
 
     for specialist_task_name in (
-        CONFLICT_DETECTOR_TASK_NAME,
         DEDUPLICATOR_TASK_NAME,
         TAXONOMIST_TASK_NAME,
     ):
@@ -75,7 +66,6 @@ def test_maintenance_family_registry_captures_the_canonical_trio_contract() -> N
     for legacy_cleanup_task_name in (
         "project-manager",
         "fact-checker",
-        "graph-linker",
         "defragmenter",
     ):
         assert legacy_cleanup_task_name not in AUTONOMOUS_RECURRING_MAINTENANCE_TASK_NAMES
@@ -88,7 +78,6 @@ def test_maintenance_family_registry_captures_the_canonical_trio_contract() -> N
 
 def test_trio_consumers_derive_schedule_priority_and_task_class_from_registry() -> None:
     public_priority_constants = {
-        CONFLICT_DETECTOR_TASK_NAME: CONFLICT_DETECTOR_PRIORITY,
         DEDUPLICATOR_TASK_NAME: DEDUPLICATOR_PRIORITY,
         TAXONOMIST_TASK_NAME: TAXONOMIST_PRIORITY,
     }

@@ -22,7 +22,7 @@ def test_build_maintenance_summary_rolls_up_family_agent_and_delta_series() -> N
             ),
             MaintenanceTaskRunRow(
                 task_id="task-verification",
-                task_name="graph-linker",
+                task_name="fact-checker",
                 status="failed",
                 completed_at=180.0,
                 duration_seconds=0.0,
@@ -53,7 +53,7 @@ def test_build_maintenance_summary_rolls_up_family_agent_and_delta_series() -> N
     assert organization.meaningful_actions == 2
     assert organization.delta_total == 2
 
-    assert verification.task_names == ["graph-linker"]
+    assert verification.task_names == ["fact-checker"]
     assert verification.failed_runs == 1
     assert verification.updated_count == 3
     assert verification.lines_compressed == 5

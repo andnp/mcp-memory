@@ -7,7 +7,6 @@ import mcp_memory.core.task_handlers.curator_support as _curator_support
 import mcp_memory.core.task_handlers.deduplicator_handlers as _deduplicator_handlers
 import mcp_memory.core.task_handlers.defragmenter_support as _defragmenter_support
 import mcp_memory.core.task_handlers.maintenance_housekeeping as _maintenance_housekeeping
-import mcp_memory.core.task_handlers.relationship_review_handlers as _relationship_review_handlers
 import mcp_memory.core.task_handlers.taxonomist_handlers as _taxonomist_handlers
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ports.tasks import TaskRecord
@@ -21,8 +20,6 @@ from mcp_memory.core.task_handlers.maintenance_normalization import normalize_ta
 handle_project_manager_task = _maintenance_housekeeping.handle_project_manager_task
 handle_fact_checker_task = _maintenance_housekeeping.handle_fact_checker_task
 handle_sweeper_task = _maintenance_housekeeping.handle_sweeper_task
-handle_graph_linker_task = _relationship_review_handlers.handle_graph_linker_task
-handle_conflict_detector_task = _relationship_review_handlers.handle_conflict_detector_task
 handle_memory_curator_task = _curator_handlers.handle_memory_curator_task
 handle_deduplicator_task = _deduplicator_handlers.handle_deduplicator_task
 handle_taxonomist_task = _taxonomist_handlers.handle_taxonomist_task

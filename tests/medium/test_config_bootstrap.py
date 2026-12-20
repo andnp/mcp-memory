@@ -29,7 +29,7 @@ def test_load_config_prefers_created_default(tmp_path: Path) -> None:
     assert config.provider_routing.fallback_to_json_only is False
     assert config.provider_routing.task_classes["memory-curator"] == "premium_agentic"
     assert config.provider_routing.task_classes["summarize-memory"] == "deterministic"
-    assert config.provider_routing.low_priority_task_names == ["graph-linker", "conflict-detector", "defragmenter", "taxonomist"]
+    assert config.provider_routing.low_priority_task_names == ["defragmenter", "taxonomist"]
     assert config.provider_routing.model_burst_call_limit == 2
     assert config.provider_routing.model_burst_window_seconds == 300.0
     assert config.provider_routing.profiles["copilot-strong"].model == "gpt-6-luna"
