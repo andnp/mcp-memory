@@ -295,7 +295,6 @@ class BackupsConfig:
     interval_seconds: float = 86400.0
     max_snapshots: int = 24
     create_startup_snapshot: bool = True
-    warn_on_shared_storage: bool = True
 
     def __post_init__(self) -> None:
         if self.interval_seconds <= 0:
@@ -777,7 +776,6 @@ def ensure_default_config_exists(config_path: Path | None = None) -> Path:
         "interval_seconds": 86400.0,
         "max_snapshots": 24,
         "create_startup_snapshot": True,
-        "warn_on_shared_storage": True,
     }
     document["maintenance"] = {
         "archived_memory_retention_days": 90,

@@ -73,7 +73,6 @@ async def test_backup_loop_skips_recent_postgres_startup_snapshot(
     config = Config()
     config.backups.interval_seconds = 3600.0
     config.backups.create_startup_snapshot = True
-    config.backups.warn_on_shared_storage = False
     config.storage.postgres.dsn = "postgresql://user:password@db.example.test/mcp_memory"
     daemon = SimpleNamespace(
         memory=SimpleNamespace(config=config, memory_path=tmp_path / "memories"),

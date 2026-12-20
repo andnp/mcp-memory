@@ -199,7 +199,6 @@ enabled = true
 interval_seconds = 86400.0
 max_snapshots = 24
 create_startup_snapshot = true
-warn_on_shared_storage = true
 
 [maintenance]
 # Archived memories older than this are eligible for bounded GC.
