@@ -1,4 +1,5 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import cast
 
@@ -15,7 +16,12 @@ from mcp_memory.relational.search import (
     RelationalMemorySearchService,
     SearchExecutionDiagnostics,
 )
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
 from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
+from tests.small.maintenance_read_repository_contract import (
+    assert_maintenance_read_preserves_telemetry,
+)
+from tests.support.postgres_queries import query_postgres
 
 pytestmark = pytest.mark.medium
 
@@ -549,3 +555,241 @@ def test_service_search_diagnostics_expose_semantic_abstention(
     assert diagnostics.semantic_abstention_rate == expected_rate
     assert diagnostics.semantic_abstained is expected_abstained
     assert diagnostics.to_payload()["semantic_abstention_count"] == expected_count
+
+
+def _postgres_telemetry_snapshot(
+    manager: PostgresConnectionManager,
+    memory_ids: Sequence[str],
+) -> dict[str, tuple[object, ...]]:
+    normalized_ids = list(dict.fromkeys(memory_ids))
+    rows = query_postgres(
+        manager,
+        """
+        SELECT id, read_count, access_score, last_accessed_at, last_surfaced_at
+        FROM memories
+        WHERE id = ANY(%s)
+        """,
+        (normalized_ids,),
+    )
+    return {str(row[0]): tuple(row[1:]) for row in rows}
+
+
+def test_read_memory_preserves_access_and_superseded_breadcrumbs(postgres_manager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    service = RelationalMemorySearchService(repository, Config())
+    old_fact = repository.create_memory(
+        title="SQLite fact",
+        content="Use SQLite locally.",
+        memory_type="fact",
+        workspace_ids=["workspace-alpha"],
+    )
+    current_fact = repository.create_memory(
+        title="SQLite fact refined",
+        content="Use SQLite locally with WAL mode.",
+        memory_type="fact",
+        workspace_ids=["workspace-alpha"],
+    )
+    assert old_fact is not None and current_fact is not None
+    repository.add_link(current_fact.id, old_fact.id, "SUPERSEDES")
+    repository.record_access(
+        current_fact.id,
+        access_score=4.0,
+        accessed_at=(datetime.now(UTC) - timedelta(days=7)).isoformat(),
+    )
+
+    result = service.read_memory(current_fact.id)
+
+    assert result is not None
+    assert result.record.id == current_fact.id
+    assert result.record.access_score > 2.9
+    assert result.record.read_count == 1
+    assert [memory.id for memory in result.superseded] == [old_fact.id]
+
+
+def test_maintenance_peek_preserves_telemetry(postgres_manager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    service = RelationalMemorySearchService(repository, Config())
+    record = repository.create_memory(
+        title="Maintenance note",
+        content="Authoritative maintenance content.",
+        memory_type="fact",
+        workspace_ids=["workspace-alpha"],
+    )
+    assert record is not None
+    repository.record_access(
+        record.id,
+        access_score=4.0,
+        accessed_at="2026-07-14T12:00:00+00:00",
+        increment_read_count=True,
+    )
+    repository.touch_last_surfaced([record.id], "2026-07-14T12:01:00+00:00")
+
+    result = assert_maintenance_read_preserves_telemetry(
+        repository,
+        [record.id],
+        lambda: service.peek_memory(record.id),
+        telemetry_snapshot=lambda ids: _postgres_telemetry_snapshot(postgres_manager, ids),
+    )
+
+    assert result is not None
+    assert result.record == repository.get_memory(record.id)
+
+
+def test_maintenance_search_returns_full_context_without_telemetry_changes(
+    postgres_manager,
+) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    service = RelationalMemorySearchService(repository, Config())
+    record = repository.create_memory(
+        title="Maintenance search candidate",
+        content="Authoritative maintenance investigation content.",
+        summary="Maintenance candidate summary.",
+        memory_type="fact",
+        workspace_ids=["workspace-alpha"],
+    )
+    assert record is not None
+
+    results = assert_maintenance_read_preserves_telemetry(
+        repository,
+        [record.id],
+        lambda: service.search_memories_for_maintenance(
+            "authoritative investigation",
+            workspace_id="workspace-alpha",
+            memory_type="fact",
+            limit=10,
+        ),
+        telemetry_snapshot=lambda ids: _postgres_telemetry_snapshot(postgres_manager, ids),
+    )
+
+    assert [result.record.id for result in results] == [record.id]
+    assert results[0].relationships == {
+        "outgoing": repository.get_links(record.id, "outgoing"),
+        "incoming": repository.get_links(record.id, "incoming"),
+    }
+
+
+def test_maintenance_search_batches_context_hydration_and_preserves_filters(
+    postgres_manager,
+) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    old = repository.create_memory(
+        title="Legacy batch maintenance fact",
+        content="Legacy batch maintenance details.",
+        memory_type="fact",
+        workspace_ids=["workspace-alpha"],
+        tags=["legacy"],
+        created_at="2026-07-14T12:01:00+00:00",
+        updated_at="2026-07-14T12:01:00+00:00",
+    )
+    current = repository.create_memory(
+        title="Current batch maintenance fact",
+        content="Current batch maintenance details.",
+        memory_type="fact",
+        workspace_ids=["workspace-alpha"],
+        tags=["current", "maintenance"],
+        created_at="2026-07-14T12:03:00+00:00",
+        updated_at="2026-07-14T12:03:00+00:00",
+    )
+    peer = repository.create_memory(
+        title="Peer batch maintenance fact",
+        content="Peer batch maintenance details.",
+        memory_type="fact",
+        workspace_ids=["workspace-alpha", "workspace-beta"],
+        tags=["maintenance", "peer"],
+        created_at="2026-07-14T12:02:00+00:00",
+        updated_at="2026-07-14T12:02:00+00:00",
+    )
+    cross_workspace = repository.create_memory(
+        title="Cross workspace batch maintenance fact",
+        content="This should be filtered out.",
+        memory_type="fact",
+        workspace_ids=["workspace-beta"],
+    )
+    other_type = repository.create_memory(
+        title="Batch maintenance plan",
+        content="This plan should be filtered out.",
+        memory_type="plan",
+        workspace_ids=["workspace-alpha"],
+    )
+    stale = repository.create_memory(
+        title="Stale batch maintenance fact",
+        content="This stale fact should be filtered out.",
+        memory_type="fact",
+        status="stale",
+        workspace_ids=["workspace-alpha"],
+    )
+    supporter = repository.create_memory(
+        title="Batch maintenance supporter",
+        content="Supports the current fact.",
+        memory_type="fact",
+        workspace_ids=["workspace-alpha"],
+    )
+    assert (
+        old is not None
+        and current is not None
+        and peer is not None
+        and cross_workspace is not None
+        and other_type is not None
+        and stale is not None
+        and supporter is not None
+    )
+    repository.add_link(current.id, old.id, "SUPERSEDES", "Current replaces legacy")
+    repository.add_link(supporter.id, current.id, "DEPENDS_ON", "Support for current")
+
+    expected_ids = repository.search_keyword_memory_ids(
+        "batch maintenance",
+        workspace_id="workspace-alpha",
+        memory_type="fact",
+        status="active",
+        include_superseded=True,
+        limit=10,
+    )
+    contexts = repository.search_memories_for_maintenance(
+        "batch maintenance",
+        workspace_id="workspace-alpha",
+        memory_type="fact",
+        status="active",
+        include_superseded=True,
+        limit=10,
+    )
+
+    assert [context.record.id for context in contexts] == expected_ids
+    assert cross_workspace.id not in expected_ids
+    assert other_type.id not in expected_ids
+    assert stale.id not in expected_ids
+    assert contexts == [repository.peek_memory(memory_id) for memory_id in expected_ids]
+    assert contexts[0].record.workspace_ids == ["workspace-alpha"]
+    assert contexts[0].record.tags == ["current", "maintenance"]
+    assert [record.id for record in contexts[0].superseded] == [old.id]
+    assert contexts[0].superseded[0].workspace_ids == ["workspace-alpha"]
+    assert contexts[0].superseded[0].tags == ["legacy"]
+    assert contexts[0].relationships["incoming"] == repository.get_links(
+        current.id,
+        "incoming",
+    )
+
+
+def test_maintenance_search_skips_missing_and_empty_hydration_ids(
+    postgres_manager,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    record = repository.create_memory(
+        title="Hydration presence check",
+        content="A record used to check missing hydration rows.",
+        memory_type="fact",
+        workspace_ids=["workspace-alpha"],
+    )
+    assert record is not None
+
+    monkeypatch.setattr(
+        repository,
+        "search_keyword_memory_ids",
+        lambda *args, **kwargs: ["missing-memory", record.id],
+    )
+    assert [context.record.id for context in repository.search_memories_for_maintenance("ignored")] == [
+        record.id
+    ]
+
+    monkeypatch.setattr(repository, "search_keyword_memory_ids", lambda *args, **kwargs: [])
+    assert repository.search_memories_for_maintenance("ignored") == []
