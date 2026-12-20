@@ -41,17 +41,6 @@ def parse_skill_observation_arguments(arguments: dict) -> dict[str, object]:
     }
 
 
-def parse_resolve_skill_observation_arguments(arguments: dict) -> dict[str, object]:
-    resolution = require_string(arguments, "resolution")
-    if resolution not in {"actioned", "deferred", "verified"}:
-        raise ValueError("resolution must be actioned, deferred, or verified")
-    return {
-        "memory_id": require_string(arguments, "memory_id"),
-        "resolution": resolution,
-        "note": require_string(arguments, "note"),
-    }
-
-
 def parse_search_arguments(arguments: dict, *, caller_kind: str = "external") -> dict:
     if caller_kind == "external":
         removed = sorted(

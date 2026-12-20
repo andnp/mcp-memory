@@ -47,19 +47,6 @@ def get_memory_tools() -> list[Tool]:
             },
         ),
         Tool(
-            name="resolve_skill_observation",
-            description="Mark one skill observation as actioned, deferred, or verified with a concise resolution note.",
-            input_schema={
-                "type": "object",
-                "properties": {
-                    "memory_id": {"type": "string"},
-                    "resolution": {"type": "string", "enum": ["actioned", "deferred", "verified"]},
-                    "note": {"type": "string"},
-                },
-                "required": ["memory_id", "resolution", "note"],
-            },
-        ),
-        Tool(
             name="update_memory_record",
             description=(
                 "Correct or retire a memory record you find wrong or stale. Pass memory_ref and at least one change; "

@@ -208,29 +208,6 @@ def _record_skill_observation(ctx: MemoryMutationDependencies, arguments: dict) 
     return {"status": "ok", "record": _observation_payload(record)}
 
 
-def _resolve_skill_observation(ctx: MemoryMutationDependencies, arguments: dict) -> dict:
-    repository = getattr(ctx, "repository", None)
-    if repository is None:
-        return {"status": "error", "error": "repository_not_initialized"}
-    record = repository.get_memory(arguments["memory_id"])
-    if record is None:
-        return {"status": "error", "error": "memory_not_found"}
-    if record.type != "observation" or "skill-observation" not in record.tags:
-        return {"status": "error", "error": "not_skill_observation"}
-    resolution = arguments["resolution"]
-    status = "archived" if resolution == "actioned" else "stale"
-    metadata = dict(record.metadata)
-    metadata.update({"review_status": resolution, "resolution_note": arguments["note"]})
-    updated = repository.update_memory(
-        record.id,
-        status=status,
-        metadata=metadata,
-    )
-    if updated is None:
-        return {"status": "error", "error": "memory_not_found"}
-    return {"status": "ok", "record": _observation_payload(updated)}
-
-
 def _counts_as_external_use(caller_kind: str) -> bool:
     """Only real user traffic moves ranking access and surfacing signals."""
     return caller_kind == "external"
@@ -823,14 +800,6 @@ class RecordSkillObservationUseCase:
 
     def execute(self, arguments: dict) -> dict:
         return _record_skill_observation(self._ctx, arguments)
-
-
-class ResolveSkillObservationUseCase:
-    def __init__(self, ctx: MemoryMutationDependencies) -> None:
-        self._ctx = ctx
-
-    def execute(self, arguments: dict) -> dict:
-        return _resolve_skill_observation(self._ctx, arguments)
 
 
 class SearchMemoryRecordsUseCase:

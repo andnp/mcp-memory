@@ -5,10 +5,7 @@ from typing import cast
 
 import pytest
 
-from mcp_memory.application.memory_use_cases import (
-    RecordSkillObservationUseCase,
-    ResolveSkillObservationUseCase,
-)
+from mcp_memory.application.memory_use_cases import RecordSkillObservationUseCase
 from mcp_memory.application.ports import MemoryMutationDependencies
 from mcp_memory.core.ports.memory import MemoryRecord
 
@@ -48,9 +45,8 @@ def _observation(
 
 
 class _MemoryRepository:
-    def __init__(self, records: list[MemoryRecord] | None = None, *, update: bool = True) -> None:
+    def __init__(self, records: list[MemoryRecord] | None = None) -> None:
         self.records = {record.id: record for record in records or []}
-        self.update_enabled = update
 
     def create_memory(
         self,
@@ -77,22 +73,6 @@ class _MemoryRepository:
 
     def get_memory(self, memory_id: str) -> MemoryRecord | None:
         return self.records.get(memory_id)
-
-    def update_memory(
-        self,
-        memory_id: str,
-        *,
-        status: str,
-        metadata: dict[str, object],
-    ) -> MemoryRecord | None:
-        if not self.update_enabled:
-            return None
-        record = self.records.get(memory_id)
-        if record is None:
-            return None
-        record.status = status
-        record.metadata = metadata
-        return record
 
 
 def _context(
@@ -178,72 +158,3 @@ def test_record_skill_observation_reports_missing_workspace() -> None:
     result = RecordSkillObservationUseCase(context).execute(_record_arguments())
 
     assert result == {"status": "error", "error": "workspace_not_initialized"}
-
-
-@pytest.mark.parametrize(
-    ("resolution", "expected_status"),
-    [("actioned", "archived"), ("deferred", "stale"), ("verified", "stale")],
-)
-def test_resolve_skill_observation_maps_resolution_to_status(
-    resolution: str, expected_status: str
-) -> None:
-    """Map each review disposition to its non-active memory status."""
-    record = _observation(metadata={"review_status": "open", "source": "test"})
-    repository = _MemoryRepository([record])
-    context = _context(repository, "workspace-context")
-
-    result = ResolveSkillObservationUseCase(context).execute(
-        {"memory_id": record.id, "resolution": resolution, "note": "Reviewed."}
-    )
-
-    assert result == {
-        "status": "ok",
-        "record": {
-            "memory_id": record.id,
-            "memory_ref": 42,
-            "title": "Observation title",
-            "summary": "Observation summary.",
-            "status": expected_status,
-            "memory_type": "observation",
-            "tags": ["skill-observation"],
-        },
-    }
-    assert record.status == expected_status
-    assert record.metadata == {
-        "review_status": resolution,
-        "source": "test",
-        "resolution_note": "Reviewed.",
-    }
-
-
-def test_resolve_skill_observation_reports_missing_repository() -> None:
-    context = _context(workspace_id="workspace-context")
-
-    result = ResolveSkillObservationUseCase(context).execute(
-        {"memory_id": "observation-1", "resolution": "actioned", "note": "Reviewed."}
-    )
-
-    assert result == {"status": "error", "error": "repository_not_initialized"}
-
-
-def test_resolve_skill_observation_rejects_ordinary_memory() -> None:
-    record = _observation(memory_type="fact", tags=[])
-    context = _context(_MemoryRepository([record]), "workspace-context")
-
-    result = ResolveSkillObservationUseCase(context).execute(
-        {"memory_id": record.id, "resolution": "actioned", "note": "Reviewed."}
-    )
-
-    assert result == {"status": "error", "error": "not_skill_observation"}
-
-
-def test_resolve_skill_observation_returns_memory_not_found_when_update_fails() -> None:
-    record = _observation()
-    repository = _MemoryRepository([record], update=False)
-    context = _context(repository, "workspace-context")
-
-    result = ResolveSkillObservationUseCase(context).execute(
-        {"memory_id": record.id, "resolution": "deferred", "note": "Later."}
-    )
-
-    assert result == {"status": "error", "error": "memory_not_found"}

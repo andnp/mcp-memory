@@ -29,7 +29,7 @@ class _RuntimeFusionFakeEmbedder:
 
 
 @pytest.mark.asyncio
-async def test_skill_observation_lifecycle_and_tag_filter(monkeypatch, tmp_path: Path) -> None:
+async def test_skill_observation_record_and_tag_filter(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
@@ -51,7 +51,6 @@ async def test_skill_observation_lifecycle_and_tag_filter(monkeypatch, tmp_path:
                 )
             )[0].text
         )
-        memory_id = recorded["record"]["memory_id"]
         assert recorded["record"]["status"] == "active"
         assert "skill:task-observer" in recorded["record"]["tags"]
 
@@ -72,38 +71,6 @@ async def test_skill_observation_lifecycle_and_tag_filter(monkeypatch, tmp_path:
             f"mem-{recorded['record']['memory_ref']}"
         ]
 
-        resolved = json.loads(
-            (
-                await call_memory_tool(
-                    runtime,
-                    "resolve_skill_observation",
-                    {
-                        "memory_id": memory_id,
-                        "resolution": "actioned",
-                        "note": "Implemented the tag-constrained review query.",
-                    },
-                )
-            )[0].text
-        )
-        assert resolved["record"]["status"] == "archived"
-
-        archived_payload = json.loads(
-            (
-                await call_internal_memory_tool(
-                    runtime,
-                    "internal_search_memory_records",
-                    {
-                        "query": "deterministic tag filter",
-                        "tags": ["skill-observation"],
-                        "status": "archived",
-                        "limit": 5,
-                    },
-                )
-            )[0].text
-        )
-        assert [result["memory_ref"] for result in archived_payload["results"]] == [
-            f"mem-{recorded['record']['memory_ref']}"
-        ]
     finally:
         runtime.close()
 

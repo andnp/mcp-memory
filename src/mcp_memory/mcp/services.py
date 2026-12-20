@@ -17,7 +17,6 @@ from mcp_memory.application.memory_use_cases import (
     ReadMemoryRecordUseCase,
     RecordSkillObservationUseCase,
     RecordThoughtUseCase,
-    ResolveSkillObservationUseCase,
     SearchMemoryRecordsUseCase,
 )
 from mcp_memory.application.ports import MemoryReadContext, MemoryReadDependencies
@@ -27,7 +26,6 @@ from mcp_memory.mcp.adapters import (
     parse_batch_read_arguments,
     parse_read_arguments,
     parse_record_thought_arguments,
-    parse_resolve_skill_observation_arguments,
     parse_search_arguments,
     parse_skill_observation_arguments,
 )
@@ -127,10 +125,6 @@ def record_skill_observation_service(ctx: ApplicationContext, arguments: dict) -
     return RecordSkillObservationUseCase(ctx).execute(parse_skill_observation_arguments(arguments))
 
 
-def resolve_skill_observation_service(ctx: ApplicationContext, arguments: dict) -> dict:
-    return ResolveSkillObservationUseCase(ctx).execute(parse_resolve_skill_observation_arguments(arguments))
-
-
 def search_memory_records_service(
     ctx: MemoryReadContext,
     arguments: dict,
@@ -223,7 +217,6 @@ __all__ = [
     "record_skill_observation_service",
     "record_thought_service",
     "resolve_public_memory_ref",
-    "resolve_skill_observation_service",
     "search_memory_records_async_service",
     "search_memory_records_service",
 ]
