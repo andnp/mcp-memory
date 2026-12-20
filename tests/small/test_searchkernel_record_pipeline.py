@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import pytest
@@ -170,7 +170,7 @@ class RankingRepository(FakeRepository):
         super().__init__()
         accessed = _memory("accessed")
         accessed.access_score = 25.0
-        accessed.last_accessed_at = "2026-07-30T12:00:00+00:00"
+        accessed.last_accessed_at = (datetime.now(UTC) - timedelta(days=1)).isoformat()
         self.records = {
             "plain": _memory("plain"),
             "accessed": accessed,
