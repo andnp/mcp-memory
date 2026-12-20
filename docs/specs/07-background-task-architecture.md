@@ -67,7 +67,7 @@ The `record_thought` writeback flusher is not a general durable task family.
 - summarize
 - sweeper
 
-The historical cleanup names `graph-linker`, `conflict-detector`, `defragmenter`, `deduplicator`, `taxonomist`, `fact-checker`, and `project-manager` remain recognizable for migration and historical task-run records, but are no longer active recurring or independent manual campaigns. Manual requests for them redirect to `memory-curator`.
+The historical cleanup names `deduplicator`, `fact-checker`, and `project-manager` remain recognizable for historical task-run records, but are no longer active recurring or independent manual campaigns. Manual requests for them redirect to `memory-curator`. The names `graph-linker`, `conflict-detector`, `defragmenter`, and `taxonomist` were removed and are rejected as `unknown_background_task`.
 
 ## 6. Current Non-Goals
 The present runtime does **not** require:

@@ -19,7 +19,7 @@ Transition from a static "monitoring dashboard" to an interactive **Memory Comma
 
 ### 2.2 The Agent Audit Stream (P1)
 - **Concept:** A live, terminal-like feed of agent reasoning.
-- **Content:** Show what each agent is doing in real-time (e.g., "Taxonomist is merging duplicate tags: `testing`, `tests` -> `pytest`").
+- **Content:** Show what each agent is doing in real-time (e.g., "Curator is merging duplicate tags: `testing`, `tests` -> `pytest`").
 - **Transparency:** Every agent mutation should be visible and, where possible, show the "Before/After" diff.
 
 ### 2.3 Graph Visualization (P1)

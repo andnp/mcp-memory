@@ -179,7 +179,7 @@ This ADR does **not** require the initial implementation to:
 - replace the existing `tasks` table immediately
 - merge all maintenance prompts into one universal agent prompt
 - eliminate family-specific batch semantics
-- convert ingest to the exact same execution protocol as curator or taxonomist
+- convert ingest to the exact same execution protocol as curator
 - redesign all current provider-routing logic before the work-item seam exists
 
 ## 8. Recommended Migration Order
@@ -194,7 +194,7 @@ This ADR does **not** require the initial implementation to:
 
 Start with families that are easier to batch safely and have lower crash-safety complexity:
 
-- `memory_tagging` (`taxonomist`)
+- `memory_tagging` (taxonomist retired)
 - `graph_linking`
 - possibly `conflict_review`
 

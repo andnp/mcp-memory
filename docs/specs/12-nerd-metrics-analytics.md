@@ -263,9 +263,9 @@ Rules:
   - Do not infer maintenance impact from ingest audit side effects, linked rows, or current memory stock.
   - Missing counters mean zero contribution, not backfilled guesses.
 - `by_family` rolls maintenance tasks into explicit reporting families. The shipped backend currently uses:
-  - `organization` — `project-manager`, `taxonomist`
-  - `verification` — `fact-checker`, `graph-linker`, `conflict-detector`
-  - `compaction` — `defragmenter`, `deduplicator`, `memory-curator`
+  - `organization` — `project-manager`
+  - `verification` — `fact-checker`
+  - `compaction` — `deduplicator`, `memory-curator`
   - `retention` — `sweeper`
 - `by_agent` keeps one row per task name and exposes lightweight yield ratios.
 - `family_delta_series` emits bucketed per-family counters using the same explicit run-reported delta keys.

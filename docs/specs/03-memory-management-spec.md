@@ -96,13 +96,9 @@ Existing-memory curation has one production entrypoint: `memory-curator`. The sp
 
 1. **The Ingestor**: Flushes System 1 → System 2. In the current agentic path it claims journal batches through an internal MCP tool, performs direct MCP create/append mutations through ingest-specific internal tools, and still relies on handler-owned claim finalization so delete/release semantics stay crash-safe. It preserves and accumulates memory workspace associations as relevance metadata when thoughts from additional workspaces are incorporated.
 2. **The Summarizer policy**: Maintains the 2-sentence `summary` field for all memories when curation selects summary work.
-3. **The Graph Linker policy**: Discovers new semantic relationships between silos and routes approved relationship work through the curator campaign.
-4. **The Conflict Detector policy**: Identifies contradictions and routes them for review without silently resolving durable claims.
-5. **The Defragmenter policy**: Synthesizes clusters of old journals into single `reflection` memories and creates `SUPERSEDES` links through curator execution.
-6. **The Taxonomist policy**: Normalizes and deduplicates the tag ontology within the approved curation policy.
-7. **The Fact Checker policy**: Verifies `ext:` file paths still exist and routes degradation evidence through the curation policy.
-8. **The Project Manager policy**: Flags `plan` memories older than 60 days as `stale` through the appropriate review route.
-9. **The Sweeper**: Purges telemetry (`tasks`, `journal`) older than 7 days.
+3. **The Fact Checker policy**: Verifies `ext:` file paths still exist and routes degradation evidence through the curation policy.
+4. **The Project Manager policy**: Flags `plan` memories older than 60 days as `stale` through the appropriate review route.
+5. **The Sweeper**: Purges telemetry (`tasks`, `journal`) older than 7 days.
     - Also reports lineage/relationship hotspots before cleanup: active split originals, oversized lineage metadata, and high relationship-density memories.
     - Metadata garbage collection for dead internal maintenance keys must stay backend-parity across SQLite and Postgres.
 

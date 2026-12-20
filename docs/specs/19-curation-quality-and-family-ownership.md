@@ -116,7 +116,7 @@ Until richer temporal fact semantics exist, apparently obsolete facts should be 
 - Preserve content and claim scope.
 - Make summaries concrete enough to distinguish the memory in search results.
 - Do not replace specific terminology with generic taxonomy.
-- Apply only approved canonical tags; global tag renaming belongs to the taxonomist.
+- Apply only approved canonical tags; no agent performs global tag renaming.
 - Verify that lexical search projections reflect the normalized fields.
 
 ### 7.2 Rewrite one memory
@@ -167,11 +167,11 @@ The shared harness may execute actions for several families, but discovery and p
 | --- | --- | --- |
 | System 1 promotion and source-entry handling | ingestor | none; preserve ingest claim/finalize semantics |
 | Routine summary generation | summarizer | route missing/stale summaries; rewrite only as part of a broader approved structural action |
-| Global tag ontology and synonym collapse | taxonomist | use approved tags locally; route ontology changes |
-| Ordinary semantic relationship discovery | graph linker | create lineage links required by curator actions; route unrelated graph opportunities |
-| Contradictory durable claims | conflict detector/review | retain evidence and route; do not resolve silently |
+| Global tag ontology and synonym collapse | none (taxonomist retired) | use approved tags locally; no global renaming |
+| Ordinary semantic relationship discovery | none (graph linker retired) | create lineage links required by curator actions; route unrelated graph opportunities |
+| Contradictory durable claims | none (conflict detector retired) | retain evidence and route; do not resolve silently |
 | Exact/near duplicate fact consolidation | deduplicator | handle exceptional mixed structural cases only when dedup policy cannot |
-| Journal/reflection consolidation | defragmenter | handle mixed-type or split/reshape cases outside defragmenter scope |
+| Journal/reflection consolidation | none (defragmenter retired) | no automatic consolidation |
 | Oversized or mixed-topic record decomposition | curator | primary planner |
 | Local title/summary/tag cleanup attached to curation | curator | primary planner within approved ontology and preservation rules |
 | Fact degradation based on external evidence | fact checker | preserve status and route; do not overwrite degradation without new evidence |
