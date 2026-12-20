@@ -4,11 +4,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from mcp_memory.context import ManagementContext, ManagementRuntimeCapabilities
-from mcp_memory.embedding_integrity_event_store import EmbeddingIntegrityEventRepository
-from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
-from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.retrieval_telemetry_store import RetrievalTelemetryRepository
-from mcp_memory.runtime_log_store import RuntimeLogRepository
 from mcp_memory.storage.noop import NoopProviderUsageRepository
 from mcp_memory.storage.postgres_embedding_integrity_event_store import PostgresEmbeddingIntegrityEventRepository
 from mcp_memory.storage.postgres_runtime_log_store import PostgresRuntimeLogRepository
@@ -51,32 +47,18 @@ def _resource_context_values(ctx):
         getattr(memory, "workspace_id", getattr(ctx, "workspace_id", None)),
         getattr(memory, "db_manager", getattr(ctx, "db_manager", None)),
         getattr(memory, "config", getattr(ctx, "config", None)),
-        getattr(ctx, "storage_backend", None),
     )
 
 
 def _build_default_provider_usage(ctx: ManagementRuntimeCapabilities):
-    _, workspace_id, db_manager, _, storage_backend = _resource_context_values(ctx)
-    if storage_backend == "sqlite" and db_manager is not None:
-        # SQLite-only; removed with SQLite storage.
-        return ProviderUsageRepository(
-            cast(Any, db_manager),
-            workspace_id=workspace_id,
-        )
+    _, workspace_id, _, _ = _resource_context_values(ctx)
     return NoopProviderUsageRepository(workspace_id=workspace_id)
 
 
 def _build_default_runtime_logs(ctx: ManagementRuntimeCapabilities):
-    _, workspace_id, db_manager, context_config, storage_backend = _resource_context_values(ctx)
+    _, workspace_id, db_manager, context_config = _resource_context_values(ctx)
     config = None if context_config is None else context_config.logging
-    if storage_backend == "postgres":
-        return PostgresRuntimeLogRepository(
-            cast(Any, db_manager),
-            workspace_id=workspace_id,
-            config=config,
-        )
-    # SQLite-only; removed with SQLite storage.
-    return RuntimeLogRepository(
+    return PostgresRuntimeLogRepository(
         cast(Any, db_manager),
         workspace_id=workspace_id,
         config=config,
@@ -84,28 +66,13 @@ def _build_default_runtime_logs(ctx: ManagementRuntimeCapabilities):
 
 
 def _build_default_embedding_integrity_events(ctx: ManagementRuntimeCapabilities):
-    _, _, db_manager, _, storage_backend = _resource_context_values(ctx)
+    _, _, db_manager, _ = _resource_context_values(ctx)
     if db_manager is None:
         return None
-    if storage_backend == "postgres":
-        return PostgresEmbeddingIntegrityEventRepository(
-            cast(Any, db_manager),
-            workspace_id=None,
-        )
-    if storage_backend == "sqlite":
-        # SQLite-only; removed with SQLite storage.
-        return EmbeddingIntegrityEventRepository(
-            cast(Any, db_manager),
-            workspace_id=None,
-        )
-    return None
-
-
-def _build_default_mutation_history(ctx: ManagementRuntimeCapabilities):
-    if ctx.storage_backend == "sqlite" and ctx.memory.db_manager is not None:
-        # SQLite-only; removed with SQLite storage.
-        return SQLiteMutationHistoryStore(cast(Any, ctx.memory.db_manager))
-    return None
+    return PostgresEmbeddingIntegrityEventRepository(
+        cast(Any, db_manager),
+        workspace_id=None,
+    )
 
 
 def _build_default_retrieval_telemetry(ctx: ManagementRuntimeCapabilities):
@@ -136,7 +103,7 @@ def ensure_management_context_resources(
             cast(Any, capabilities.memory.db_manager),
             workspace_id=capabilities.memory.workspace_id,
         )
-    mutation_history = capabilities.mutation.mutation_history or _build_default_mutation_history(capabilities)
+    mutation_history = capabilities.mutation.mutation_history
 
     return ManagementContextResources(
         provider_usage=provider_usage,

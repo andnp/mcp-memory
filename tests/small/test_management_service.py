@@ -158,26 +158,6 @@ def test_management_service_health_tolerates_transport_diagnostics_failures(
     assert any("Failed to read daemon transport diagnostics" in message for message in caplog.messages)
 
 
-def test_management_service_health_reports_storage_backend(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    service = ManagementService(
-        ApplicationContext(
-            workspace_id="workspace-a",
-            memory_path=db_manager.db_path.parent,
-            db_manager=db_manager,
-            repository=repository,
-            task_queue=task_queue,
-            storage_backend="sqlite",
-        ),
-        cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
-    )
-
-    health = service.get_health()
-
-    assert health.storage_backend == "sqlite"
-
-
 def test_build_embedding_status_surfaces_blocked_fallback_persistence_policy_for_postgres() -> None:
     payload = build_embedding_status(
         SimpleNamespace(
