@@ -87,7 +87,7 @@ export function OverviewPage() {
         ? 'Pulse online'
         : 'Pulse degraded';
   const pulseDetails = healthQuery.data
-    ? `${healthQuery.data.client_count} client${healthQuery.data.client_count === 1 ? '' : 's'} · ${healthQuery.data.storage_backend ?? 'unknown'} storage`
+    ? `${healthQuery.data.client_count} client${healthQuery.data.client_count === 1 ? '' : 's'}`
     : null;
 
   return (

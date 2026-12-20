@@ -137,7 +137,6 @@ export interface OverviewResponse {
 
 export interface HealthResponse {
   status: string;
-  storage_backend: string | null;
   workspace_id: string | null;
   workspace_root: string | null;
   memory_path: string | null;
