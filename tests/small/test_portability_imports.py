@@ -241,7 +241,6 @@ def test_core_provider_code_does_not_import_persistence_adapters() -> None:
     ]
     forbidden_imports = (
         "mcp_memory.provider_usage_store",
-        "mcp_memory.task_execution_store",
         "mcp_memory.storage.postgres_provider_usage_store",
         "mcp_memory.storage.postgres_task_execution_store",
     )

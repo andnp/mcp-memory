@@ -1,4 +1,4 @@
-"""Task execution attempt record shared by SQLite and Postgres attempt repositories."""
+"""Task execution attempt record returned by attempt repositories."""
 
 from __future__ import annotations
 

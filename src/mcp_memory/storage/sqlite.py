@@ -24,7 +24,6 @@ from mcp_memory.storage.sqlite_maintenance_housekeeping import SQLiteMaintenance
 from mcp_memory.storage.sqlite_task_queue import SQLiteTaskQueue
 from mcp_memory.storage.sqlite_work_item_store import SQLiteWorkItemRepository
 from mcp_memory.storage.types import StorageBackendResources, StorageBootstrapSpec
-from mcp_memory.task_execution_store import TaskExecutionAttemptRepository
 from mcp_memory.utils.db import DatabaseManager
 
 
@@ -63,7 +62,7 @@ def build_sqlite_runtime_components(
     task_queue = SQLiteTaskQueue(db_manager)
     provider_usage = ProviderUsageRepository(db_manager, workspace_id=spec.workspace_id)
     runtime_logs = None
-    task_execution_attempts = TaskExecutionAttemptRepository(db_manager, workspace_id=spec.workspace_id)
+    task_execution_attempts = None
     work_items = SQLiteWorkItemRepository(db_manager)
     embedding_repair_queue = SQLiteEmbeddingRepairQueue(db_manager)
     database_health = _SQLiteEmbeddingDatabaseHealth(db_manager)
