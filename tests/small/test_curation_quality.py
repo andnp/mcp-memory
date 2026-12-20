@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, Self, cast
@@ -14,7 +13,6 @@ from mcp_memory.core.curation_evaluation import ReplayCase, ReplayResult, Replay
 from mcp_memory.core.curation_models import (
     CampaignHypothesis,
     CampaignTargetMode,
-    CurationRunOutcome,
 )
 from mcp_memory.core.curation_quality import (
     CurationQualityEvidence,
@@ -32,24 +30,11 @@ from mcp_memory.curation_records import (
     CurationActionReceipt,
     CurationCandidateState,
     CurationReceiptState,
-    CurationRun,
-    CurationRunState,
 )
 from mcp_memory.curation_store import SQLiteCurationStore
+from tests.support.curation_quality_fixtures import SearchStub, make_context, make_receipt, make_run
 
 pytestmark = pytest.mark.small
-
-
-@dataclass
-class _Search:
-    contexts: list[object]
-    calls: list[str] | None = None
-
-    def search_memories_for_maintenance(self, query: str, *, limit: int = 50) -> list[object]:
-        if self.calls is None:
-            self.calls = []
-        self.calls.append(query)
-        return self.contexts[:limit]
 
 
 class _PostgresQualityCursor:
@@ -140,42 +125,6 @@ class _PostgresQualitySession:
         return _PostgresQualityLease(self.connection)
 
 
-def _run(run_id=None, *, created_at: datetime | None = None) -> CurationRun:
-    return CurationRun(
-        run_id=run_id or uuid4(),
-        frontier_key="frontier",
-        context_fingerprint="context",
-        state=CurationRunState.TERMINAL,
-        outcome=CurationRunOutcome.APPLIED,
-        created_at=created_at or datetime.now(UTC),
-    )
-
-
-def _receipt(run_id, *, status=CurationReceiptState.VERIFIED, event_id=None, applied_at=None):
-    return CurationActionReceipt(
-        run_id=run_id,
-        action_id=uuid4(),
-        operation="rewrite_memory",
-        affected_ids=[uuid4()],
-        status=status,
-        mutation_event_id=event_id,
-        intent_hash="intent",
-        applied_at=applied_at,
-    )
-
-
-def _context(memory_id: str, *, content: str = "after") -> object:
-    return SimpleNamespace(
-        record=SimpleNamespace(
-            id=memory_id,
-            title="title",
-            summary="summary",
-            content=content,
-            tags=["tag"],
-        )
-    )
-
-
 def test_postgres_quality_store_commits_evidence() -> None:
     session = _PostgresQualitySession()
     store = PostgresCurationQualityStore(cast(Any, session))
@@ -201,33 +150,6 @@ def test_postgres_quality_store_commits_evidence() -> None:
     assert stored[0].retrieval_utility_delta == 0.75
     assert stored[0].acceptance_met is True
     assert stored[0].neutral_reason == "trusted_query"
-
-
-def test_sqlite_quality_store_persists_acceptance_evidence(db_manager) -> None:
-    run = _run()
-    SQLiteCurationStore(db_manager).create_run(run)
-    evidence = CurationQualityEvidence(
-        run_id=run.run_id,
-        action_id=uuid4(),
-        operation="rewrite_memory",
-        affected_memory_ids=[uuid4()],
-        policy_version="policy",
-        status="evaluated",
-        retrieval_utility_delta=0.5,
-        acceptance_met=False,
-        neutral_reason=None,
-        created_at=datetime.now(UTC),
-    )
-    store = SQLiteCurationQualityStore(db_manager)
-
-    store.put_quality_evidence(evidence)
-    store.put_quality_evidence(evidence)
-
-    stored = store.list_quality_evidence()
-    assert len(stored) == 1
-    assert stored[0].retrieval_utility_delta == 0.5
-    assert stored[0].acceptance_met is False
-    assert stored[0].neutral_reason is None
 
 
 def test_quality_hydration_defaults_missing_acceptance_columns() -> None:
@@ -301,10 +223,10 @@ def test_quality_hydration_defaults_missing_acceptance_columns() -> None:
 
 
 def test_quality_sampler_persists_no_query_without_positive_quality(db_manager) -> None:
-    run = _run()
+    run = make_run()
     SQLiteCurationStore(db_manager).create_run(run)
-    receipt = _receipt(run.run_id, event_id=uuid4(), applied_at=datetime.now(UTC))
-    search = _Search([])
+    receipt = make_receipt(run.run_id, event_id=uuid4(), applied_at=datetime.now(UTC))
+    search = SearchStub([])
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
         search=search,
@@ -322,7 +244,7 @@ def test_quality_sampler_persists_no_query_without_positive_quality(db_manager) 
 def test_quality_sampler_uses_bounded_read_backed_engagement(db_manager) -> None:
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([]),
+        search=SearchStub([]),
         repository=SQLiteCurationQualityStore(db_manager),
         sample_rate=1.0,
     )
@@ -377,7 +299,7 @@ def test_quality_sampler_counts_net_positive_utility_as_useful_work() -> None:
 
 def test_quality_sampler_accepts_content_improvement_without_search_query(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     SQLiteCurationStore(db_manager).create_run(run)
     memory_id = uuid4()
     event_id = uuid4()
@@ -423,14 +345,14 @@ def test_quality_sampler_accepts_content_improvement_without_search_query(db_man
         ),
     )
     connection.commit()
-    receipt = _receipt(
+    receipt = make_receipt(
         run.run_id,
         event_id=event_id,
         applied_at=now,
     ).model_copy(update={"affected_ids": [memory_id]})
     evidence = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([]),
+        search=SearchStub([]),
         repository=SQLiteCurationQualityStore(db_manager),
         sample_rate=1.0,
     ).evaluate(run=run, receipts=[receipt])
@@ -445,7 +367,7 @@ def test_quality_sampler_accepts_content_improvement_without_search_query(db_man
 
 def test_quality_sampler_rejects_content_regression_without_search_query(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     SQLiteCurationStore(db_manager).create_run(run)
     memory_id = uuid4()
     event_id = uuid4()
@@ -491,14 +413,14 @@ def test_quality_sampler_rejects_content_regression_without_search_query(db_mana
         ),
     )
     connection.commit()
-    receipt = _receipt(
+    receipt = make_receipt(
         run.run_id,
         event_id=event_id,
         applied_at=now,
     ).model_copy(update={"affected_ids": [memory_id]})
     evidence = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([]),
+        search=SearchStub([]),
         repository=SQLiteCurationQualityStore(db_manager),
         sample_rate=1.0,
     ).evaluate(run=run, receipts=[receipt])
@@ -511,7 +433,7 @@ def test_quality_sampler_rejects_content_regression_without_search_query(db_mana
 
 def test_quality_sampler_accepts_coherent_multi_action_wave(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     SQLiteCurationStore(db_manager).create_run(run)
     memory_ids = [uuid4(), uuid4()]
     goal_id = uuid4()
@@ -544,7 +466,7 @@ def test_quality_sampler_accepts_coherent_multi_action_wave(db_manager) -> None:
         )
     connection.commit()
     receipts = [
-        _receipt(
+        make_receipt(
             run.run_id,
             event_id=uuid4(),
             applied_at=now,
@@ -553,7 +475,7 @@ def test_quality_sampler_accepts_coherent_multi_action_wave(db_manager) -> None:
     ]
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([_context(str(goal_id)), _context(str(memory_ids[0]))]),
+        search=SearchStub([make_context(str(goal_id)), make_context(str(memory_ids[0]))]),
         repository=SQLiteCurationQualityStore(db_manager),
         sample_rate=1.0,
     )
@@ -579,12 +501,12 @@ def test_quality_sampler_accepts_coherent_multi_action_wave(db_manager) -> None:
 def test_quality_sampler_accepts_net_positive_heuristic_wave_with_local_loss(db_manager) -> None:
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([]),
+        search=SearchStub([]),
         repository=SQLiteCurationQualityStore(db_manager),
         sample_rate=1.0,
     )
-    run = _run()
-    receipts = [_receipt(run.run_id, event_id=uuid4()), _receipt(run.run_id, event_id=uuid4())]
+    run = make_run()
+    receipts = [make_receipt(run.run_id, event_id=uuid4()), make_receipt(run.run_id, event_id=uuid4())]
     raw = [
         CurationQualityEvidence(
             run_id=run.run_id,
@@ -625,15 +547,15 @@ def test_quality_sampler_accepts_net_positive_heuristic_wave_with_local_loss(db_
 def test_quality_sampler_rejects_net_negative_wave_despite_local_content_gain(db_manager) -> None:
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([]),
+        search=SearchStub([]),
         repository=SQLiteCurationQualityStore(db_manager),
         sample_rate=1.0,
     )
-    run = _run()
+    run = make_run()
     receipts = [
-        _receipt(run.run_id, event_id=uuid4()),
-        _receipt(run.run_id, event_id=uuid4()),
-        _receipt(run.run_id, event_id=uuid4()),
+        make_receipt(run.run_id, event_id=uuid4()),
+        make_receipt(run.run_id, event_id=uuid4()),
+        make_receipt(run.run_id, event_id=uuid4()),
     ]
     raw = [
         CurationQualityEvidence(
@@ -685,12 +607,12 @@ def test_quality_sampler_rejects_net_negative_wave_despite_local_content_gain(db
 def test_quality_sampler_keeps_explicit_target_loss_strict(db_manager) -> None:
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([]),
+        search=SearchStub([]),
         repository=SQLiteCurationQualityStore(db_manager),
         sample_rate=1.0,
     )
-    run = _run()
-    receipt = _receipt(run.run_id, event_id=uuid4())
+    run = make_run()
+    receipt = make_receipt(run.run_id, event_id=uuid4())
     evidence = CurationQualityEvidence(
         run_id=run.run_id,
         action_id=receipt.action_id,
@@ -718,7 +640,7 @@ def test_quality_sampler_keeps_explicit_target_loss_strict(db_manager) -> None:
 
 def test_quality_sampler_rejects_wave_when_one_action_regresses(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     SQLiteCurationStore(db_manager).create_run(run)
     target, collateral = uuid4(), uuid4()
     connection = db_manager.get_connection()
@@ -750,14 +672,14 @@ def test_quality_sampler_rejects_wave_when_one_action_regresses(db_manager) -> N
         )
     connection.commit()
     receipts = [
-        _receipt(run.run_id, event_id=uuid4(), applied_at=now).model_copy(
+        make_receipt(run.run_id, event_id=uuid4(), applied_at=now).model_copy(
             update={"affected_ids": [memory_id]}
         )
         for memory_id in (target, collateral)
     ]
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([_context(str(collateral))]),
+        search=SearchStub([make_context(str(collateral))]),
         repository=SQLiteCurationQualityStore(db_manager),
         sample_rate=1.0,
     )
@@ -771,11 +693,11 @@ def test_quality_sampler_rejects_wave_when_one_action_regresses(db_manager) -> N
 
 def test_quality_sampler_keeps_neutral_quality_evidence_non_escalating(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     curation_store = SQLiteCurationStore(db_manager)
     curation_store.create_run(run)
     memory_id = uuid4()
-    receipt = _receipt(run.run_id, event_id=uuid4(), applied_at=now).model_copy(
+    receipt = make_receipt(run.run_id, event_id=uuid4(), applied_at=now).model_copy(
         update={"affected_ids": [memory_id]}
     )
     initial = CurationCandidateState(
@@ -787,7 +709,7 @@ def test_quality_sampler_keeps_neutral_quality_evidence_non_escalating(db_manage
     curation_store.put_candidate_state(initial)
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([]),
+        search=SearchStub([]),
         repository=SQLiteCurationQualityStore(db_manager),
         candidate_repository=curation_store,
         sample_rate=1.0,
@@ -829,7 +751,7 @@ def test_quality_escalation_retries_candidate_cas_without_unconditional_write() 
     )
     sampler = CurationQualitySampler(
         quality_query=cast(Any, SimpleNamespace()),
-        search=_Search([]),
+        search=SearchStub([]),
         repository=cast(Any, SimpleNamespace()),
         candidate_repository=cast(Any, candidate_repository),
         clock=lambda: datetime(2026, 1, 1, tzinfo=UTC),
@@ -846,7 +768,7 @@ def test_quality_escalation_retries_candidate_cas_without_unconditional_write() 
     )
 
     sampler._escalate_quality_regression(
-        _run(),
+        make_run(),
         evidence,
         cast(Any, SimpleNamespace(affected_memory_ids=(memory_id,), evidence_id=None)),
     )
@@ -899,7 +821,7 @@ def test_campaign_acceptance_target_modes(
 
 def test_quality_sampler_ignores_maintenance_searches(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     SQLiteCurationStore(db_manager).create_run(run)
     memory_id = uuid4()
     connection = db_manager.get_connection()
@@ -932,7 +854,7 @@ def test_quality_sampler_ignores_maintenance_searches(db_manager) -> None:
     connection.commit()
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([]),
+        search=SearchStub([]),
         repository=SQLiteCurationQualityStore(db_manager),
         sample_rate=1.0,
     )
@@ -940,7 +862,7 @@ def test_quality_sampler_ignores_maintenance_searches(db_manager) -> None:
     evidence = sampler.evaluate(
         run=run,
         receipts=[
-            _receipt(
+            make_receipt(
                 run.run_id,
                 event_id=uuid4(),
                 applied_at=now,
@@ -952,9 +874,9 @@ def test_quality_sampler_ignores_maintenance_searches(db_manager) -> None:
 
 
 def test_quality_sampler_marks_link_work_structural_only(db_manager) -> None:
-    run = _run()
+    run = make_run()
     SQLiteCurationStore(db_manager).create_run(run)
-    search = _Search([])
+    search = SearchStub([])
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
         search=search,
@@ -965,7 +887,7 @@ def test_quality_sampler_marks_link_work_structural_only(db_manager) -> None:
     evidence = sampler.evaluate(
         run=run,
         receipts=[
-            _receipt(
+            make_receipt(
                 run.run_id,
                 event_id=uuid4(),
             ).model_copy(update={"operation": "create_link"})
@@ -979,7 +901,7 @@ def test_quality_sampler_marks_link_work_structural_only(db_manager) -> None:
 
 def test_quality_sampler_replays_before_after_without_instrumenting_reads(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     SQLiteCurationStore(db_manager).create_run(run)
     event_id = uuid4()
     memory_id = uuid4()
@@ -1076,7 +998,7 @@ def test_quality_sampler_replays_before_after_without_instrumenting_reads(db_man
         (str(event_id), str(memory_id), "target", 1, json.dumps({"content": "before"}), 1, "{}"),
     )
     connection.commit()
-    search = _Search([_context(str(memory_id), content="after")])
+    search = SearchStub([make_context(str(memory_id), content="after")])
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
         search=search,
@@ -1109,10 +1031,10 @@ def test_quality_sampler_replays_before_after_without_instrumenting_reads(db_man
 
 def test_quality_sampler_recovers_explicit_zero_result_goal(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     SQLiteCurationStore(db_manager).create_run(run)
     memory_id = uuid4()
-    receipt = _receipt(run.run_id, event_id=uuid4(), applied_at=now).model_copy(
+    receipt = make_receipt(run.run_id, event_id=uuid4(), applied_at=now).model_copy(
         update={"affected_ids": [memory_id]}
     )
     connection = db_manager.get_connection()
@@ -1135,7 +1057,7 @@ def test_quality_sampler_recovers_explicit_zero_result_goal(db_manager) -> None:
         ),
     )
     connection.commit()
-    search = _Search([_context(str(memory_id))])
+    search = SearchStub([make_context(str(memory_id))])
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
         search=search,
@@ -1163,10 +1085,10 @@ def test_quality_sampler_recovers_explicit_zero_result_goal(db_manager) -> None:
 
 def test_quality_sampler_excludes_unrelated_explicit_zero_result_searches(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     SQLiteCurationStore(db_manager).create_run(run)
     memory_id = uuid4()
-    receipt = _receipt(run.run_id, event_id=uuid4(), applied_at=now).model_copy(
+    receipt = make_receipt(run.run_id, event_id=uuid4(), applied_at=now).model_copy(
         update={"affected_ids": [memory_id]}
     )
     connection = db_manager.get_connection()
@@ -1189,7 +1111,7 @@ def test_quality_sampler_excludes_unrelated_explicit_zero_result_searches(db_man
         ),
     )
     connection.commit()
-    search = _Search([_context(str(memory_id))])
+    search = SearchStub([make_context(str(memory_id))])
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
         search=search,
@@ -1219,12 +1141,12 @@ def test_quality_sampler_resolves_absent_explicit_goal_from_exact_query(
     mode: CampaignTargetMode,
 ) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     SQLiteCurationStore(db_manager).create_run(run)
     event_id = uuid4()
     memory_id = uuid4()
     noise_id = uuid4()
-    receipt = _receipt(run.run_id, event_id=event_id, applied_at=now).model_copy(
+    receipt = make_receipt(run.run_id, event_id=event_id, applied_at=now).model_copy(
         update={"affected_ids": [memory_id]}
     )
     connection = db_manager.get_connection()
@@ -1278,7 +1200,7 @@ def test_quality_sampler_resolves_absent_explicit_goal_from_exact_query(
         ],
     )
     connection.commit()
-    search = _Search([_context(str(memory_id))])
+    search = SearchStub([make_context(str(memory_id))])
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
         search=search,
@@ -1309,7 +1231,7 @@ def test_quality_sampler_resolves_absent_explicit_goal_from_exact_query(
 
 def test_quality_sampler_escalates_retrieval_regression(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     curation_store = SQLiteCurationStore(db_manager)
     curation_store.create_run(run)
     event_id = uuid4()
@@ -1370,7 +1292,7 @@ def test_quality_sampler_escalates_retrieval_regression(db_manager) -> None:
     connection.commit()
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([]),
+        search=SearchStub([]),
         repository=SQLiteCurationQualityStore(db_manager),
         candidate_repository=curation_store,
         sample_rate=1.0,
@@ -1387,11 +1309,11 @@ def test_quality_sampler_escalates_retrieval_regression(db_manager) -> None:
 
 def test_quality_sampler_escalates_explicit_acceptance_failure(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     curation_store = SQLiteCurationStore(db_manager)
     curation_store.create_run(run)
     memory_id = uuid4()
-    receipt = _receipt(run.run_id, event_id=uuid4(), applied_at=now).model_copy(
+    receipt = make_receipt(run.run_id, event_id=uuid4(), applied_at=now).model_copy(
         update={"affected_ids": [memory_id]}
     )
     connection = db_manager.get_connection()
@@ -1432,7 +1354,7 @@ def test_quality_sampler_escalates_explicit_acceptance_failure(db_manager) -> No
     connection.commit()
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([_context(str(memory_id))]),
+        search=SearchStub([make_context(str(memory_id))]),
         repository=SQLiteCurationQualityStore(db_manager),
         candidate_repository=curation_store,
         sample_rate=1.0,
@@ -1461,7 +1383,7 @@ def test_quality_sampler_escalates_explicit_acceptance_failure(db_manager) -> No
 
 def test_quality_sampler_excludes_archived_merge_sources(db_manager) -> None:
     now = datetime.now(UTC)
-    run = _run(created_at=now)
+    run = make_run(created_at=now)
     SQLiteCurationStore(db_manager).create_run(run)
     event_id = uuid4()
     active_id = uuid4()
@@ -1535,7 +1457,7 @@ def test_quality_sampler_excludes_archived_merge_sources(db_manager) -> None:
     )
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
-        search=_Search([]),
+        search=SearchStub([]),
         repository=SQLiteCurationQualityStore(db_manager),
         sample_rate=1.0,
     )
@@ -1544,9 +1466,9 @@ def test_quality_sampler_excludes_archived_merge_sources(db_manager) -> None:
 
 
 def test_quality_sampler_skips_non_applied_receipts(db_manager) -> None:
-    run = _run()
+    run = make_run()
     SQLiteCurationStore(db_manager).create_run(run)
-    search = _Search([])
+    search = SearchStub([])
     sampler = CurationQualitySampler(
         quality_query=SQLiteCurationQualityStore(db_manager),
         search=search,
@@ -1556,7 +1478,7 @@ def test_quality_sampler_skips_non_applied_receipts(db_manager) -> None:
 
     evidence = sampler.evaluate(
         run=run,
-        receipts=[_receipt(run.run_id, status=CurationReceiptState.REJECTED)],
+        receipts=[make_receipt(run.run_id, status=CurationReceiptState.REJECTED)],
     )
 
     assert evidence == ()
