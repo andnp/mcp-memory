@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import psycopg
 import pytest
 
 from mcp_memory.core.task_handlers.curator_seed_resolution import (
@@ -53,6 +54,20 @@ def test_repository_failure_is_temporarily_unavailable() -> None:
     assert resolution.state == CuratorSeedResolutionState.TEMPORARILY_UNAVAILABLE
     assert resolution.fallback_allowed is False
     assert resolution.reason == "repository_lookup_failed:RuntimeError"
+
+
+def test_postgres_connection_loss_is_temporarily_unavailable() -> None:
+    """Keep a dropped Postgres connection retryable instead of crashing the curator."""
+    def get_memory(_memory_id: str) -> None:
+        raise psycopg.OperationalError("server closed the connection unexpectedly")
+
+    ctx = SimpleNamespace(repository=SimpleNamespace(get_memory=get_memory))
+
+    resolution = resolve_curator_seed_packet(ctx, {"seed_memory_ids": ["pending"]})
+
+    assert resolution.state == CuratorSeedResolutionState.TEMPORARILY_UNAVAILABLE
+    assert resolution.fallback_allowed is False
+    assert resolution.reason == "repository_lookup_failed:OperationalError"
 
 
 def test_repository_value_error_is_not_deferred_forever() -> None:

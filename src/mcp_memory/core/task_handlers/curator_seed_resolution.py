@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import sqlite3
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Mapping
+
+from mcp_memory.utils.storage_errors import TRANSIENT_STORAGE_ERRORS
 
 
 class CuratorSeedResolutionState(StrEnum):
@@ -98,7 +99,7 @@ def resolve_curator_seed_packet(ctx: Any, payload: Mapping[str, Any] | Any) -> C
                 missing_ids.append(memory_id)
             else:
                 records.append(record)
-    except (ConnectionError, OSError, RuntimeError, TimeoutError, sqlite3.OperationalError) as exc:
+    except (ConnectionError, OSError, RuntimeError, TimeoutError, *TRANSIENT_STORAGE_ERRORS) as exc:
         return CuratorSeedResolution(
             CuratorSeedResolutionState.TEMPORARILY_UNAVAILABLE,
             requested_memory_ids=tuple(memory_ids),
