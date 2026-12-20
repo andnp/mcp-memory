@@ -76,32 +76,7 @@ Current cache-mode behavior:
 - `writeback`: `readonly` plus a narrow durable local outbox for `record_thought` only
 - broader offline mutation is still deferred
 
-## 3. Migrate an existing SQLite corpus
-
-Dry run first:
-
-```bash
-uv run mcp-memory admin migrate-sqlite-to-postgres --dry-run --postgres-dsn 'postgresql://mcp_memory:change-me@127.0.0.1:5432/mcp_memory'
-```
-
-Then perform the import:
-
-```bash
-uv run mcp-memory admin migrate-sqlite-to-postgres --postgres-dsn 'postgresql://mcp_memory:change-me@127.0.0.1:5432/mcp_memory'
-```
-
-Current migration scope covers the core relational memory graph:
-
-- memories
-- workspace mappings
-- tags
-- memory/tag mappings
-- links
-
-It does **not** currently migrate every operational table or every piece of telemetry.
-That is intentional for the first dogfooding slice.
-
-## 4. Boot the runtime and smoke it
+## 3. Boot the runtime and smoke it
 
 Start or restart the daemon:
 
@@ -127,7 +102,7 @@ Recommended smoke flow:
 5. read the memory back
 6. confirm `uv run mcp-memory admin overview` still looks sane
 
-## 5. Backups and restore
+## 4. Backups and restore
 
 Postgres owns durability.
 
@@ -147,7 +122,7 @@ For a remote server, prefer provider-native backups or scheduled `pg_dump` over 
 
 If shared-mode cache is enabled, treat the local sidecar as disposable support state, not as your backup source.
 
-## 6. Failure guidance
+## 5. Failure guidance
 
 ### Postgres unavailable at startup
 
@@ -199,7 +174,7 @@ Prefer one of:
 
 Exposing `5432` naked to the public internet is a great way to meet chaos sooner than planned.
 
-## 7. Shut down the local dev database
+## 6. Shut down the local dev database
 
 ```bash
 docker compose -f compose.postgres.yml down
