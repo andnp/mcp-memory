@@ -1246,13 +1246,13 @@ async def test_runtime_task_worker_keeps_long_running_handler_fresh_without_subp
 
     async def slow_handler(context, queued_task):
         del context, queued_task
-        await asyncio.sleep(0.1)
+        await asyncio.sleep(0.5)
 
     worker = RuntimeTaskWorker(
         ctx,
         handlers={"slow-runtime-task": slow_handler},
-        abandoned_recovery_interval_seconds=0.01,
-        abandoned_task_stale_after_seconds=0.03,
+        abandoned_recovery_interval_seconds=0.02,
+        abandoned_task_stale_after_seconds=0.2,
     )
 
     await worker._process_task_with_reconciliation(claimed)
