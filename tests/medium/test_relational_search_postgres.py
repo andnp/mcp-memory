@@ -8,6 +8,13 @@ from searchkernel.runtime import clear_query_embedding_cache
 from searchkernel.search.record_pipeline import RecordSearchOutcome
 
 from mcp_memory.config import Config, SearchKernelConfig
+from mcp_memory.core.ports import (
+    EmbeddingMaintenancePort,
+    MemoryIDResolutionPort,
+    ReadCacheValidationPort,
+    SearchHealthPort,
+    StartupHealthPort,
+)
 from mcp_memory.core.search_ranking import RankingEngine
 from mcp_memory.integrations.memory_retrieval import (
     build_search_execution_diagnostics,
@@ -18,6 +25,7 @@ from mcp_memory.relational.search import (
 )
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
 from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
+from mcp_memory.storage.postgres_vector_store import PostgresVectorStore
 from tests.small.maintenance_read_repository_contract import (
     assert_maintenance_read_preserves_telemetry,
 )
@@ -557,6 +565,14 @@ def test_service_search_diagnostics_expose_semantic_abstention(
     assert diagnostics.to_payload()["semantic_abstention_count"] == expected_count
 
 
+class _FakeEmbedder:
+    model_name = "fake-model"
+    dim = 2
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return [[1.0, 0.0] for _ in texts]
+
+
 def _postgres_telemetry_snapshot(
     manager: PostgresConnectionManager,
     memory_ids: Sequence[str],
@@ -793,3 +809,82 @@ def test_maintenance_search_skips_missing_and_empty_hydration_ids(
 
     monkeypatch.setattr(repository, "search_keyword_memory_ids", lambda *args, **kwargs: [])
     assert repository.search_memories_for_maintenance("ignored") == []
+
+
+def test_service_satisfies_search_health_capability(postgres_manager) -> None:
+    """Expose semantic health through the typed search health capability."""
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    service = RelationalMemorySearchService(repository, Config())
+
+    assert isinstance(service, SearchHealthPort)
+    health = cast(SearchHealthPort, service).get_health()
+
+    assert health.available is False
+
+
+def test_service_satisfies_startup_health_capability(postgres_manager) -> None:
+    """Expose startup integrity checks through the typed startup capability."""
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    service = RelationalMemorySearchService(repository, Config())
+
+    assert isinstance(service, StartupHealthPort)
+    health = cast(StartupHealthPort, service).run_startup_health_check()
+
+    assert health.available is False
+    assert health.last_integrity_check_at is not None
+
+
+def test_embedding_health_and_rebuild_remain_service_owned(postgres_manager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    vector_store = PostgresVectorStore(postgres_manager)
+    service = RelationalMemorySearchService(
+        repository,
+        Config(),
+        embedder=_FakeEmbedder(),
+        vector_store=vector_store,
+    )
+    record = repository.create_memory(
+        title="Identity policy",
+        content="Authentication token rotation and credential policy.",
+        memory_type="fact",
+        workspace_ids=["workspace-alpha"],
+    )
+    assert record is not None
+
+    assert isinstance(service, EmbeddingMaintenancePort)
+    result = cast(EmbeddingMaintenancePort, service).rebuild_semantic_index()
+    health = service.get_health()
+
+    assert result["rebuilt"] is True
+    records_indexed = result["records_indexed"]
+    assert isinstance(records_indexed, int) and records_indexed >= 1
+    assert vector_store.get(
+        source_kind="memory",
+        source_id=record.id,
+        model_name=_FakeEmbedder.model_name,
+    ) is not None
+    assert health.rebuild_count == 1
+    assert health.available is True
+
+
+def test_service_resolves_ids_and_cache_tokens_through_authoritative_repository(
+    postgres_manager,
+) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    service = RelationalMemorySearchService(repository, Config())
+    record = repository.create_memory(
+        title="Cache token note",
+        content="Read cache validation.",
+        memory_type="fact",
+        workspace_ids=["workspace-alpha"],
+    )
+    assert record is not None
+
+    assert isinstance(service, ReadCacheValidationPort)
+    assert isinstance(service, MemoryIDResolutionPort)
+    tokens = cast(ReadCacheValidationPort, service).get_read_cache_validation_tokens(
+        [record.id]
+    )
+
+    assert cast(MemoryIDResolutionPort, service).resolve_memory_id(record.id) == record.id
+    assert record.id in tokens
