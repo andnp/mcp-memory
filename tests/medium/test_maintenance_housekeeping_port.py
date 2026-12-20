@@ -12,7 +12,9 @@ from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepos
 pytestmark = pytest.mark.medium
 
 
-def test_sqlite_housekeeping_commits_provider_neutral_transaction(postgres_manager: PostgresConnectionManager) -> None:
+def test_postgres_housekeeping_commits_provider_neutral_transaction(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
     """Commits policy-driven stale-plan updates through the Postgres adapter."""
     repository = PostgresRelationalMemoryRepository(postgres_manager)
     plan = repository.create_memory(
@@ -38,7 +40,7 @@ def test_sqlite_housekeeping_commits_provider_neutral_transaction(postgres_manag
     assert current.status == "stale"
 
 
-def test_sqlite_housekeeping_rolls_back_failed_transaction(postgres_manager: PostgresConnectionManager) -> None:
+def test_postgres_housekeeping_rolls_back_failed_transaction(postgres_manager: PostgresConnectionManager) -> None:
     """Rolls back writes when a housekeeping transaction raises."""
     repository = PostgresRelationalMemoryRepository(postgres_manager)
     plan = repository.create_memory(
