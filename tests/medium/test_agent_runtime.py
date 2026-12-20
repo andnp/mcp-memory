@@ -1,5 +1,6 @@
 import asyncio
 import json
+from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
@@ -8,6 +9,7 @@ import pytest
 
 import mcp_memory.core.agent_runtime as _agent_runtime_module
 import mcp_memory.core.task_handlers.ingest as _ingest_agentic_support
+from mcp_memory.config import PostgresStorageConfig
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.agent_runtime import (
     AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS,
@@ -28,7 +30,6 @@ from mcp_memory.core.agent_runtime import (
     handle_summarize_memory_task,
     handle_sweeper_task,
 )
-from mcp_memory.core.journal import System1Journal
 from mcp_memory.core.maintenance_schedule import RECURRING_TASK_INTERVAL_SECONDS
 from mcp_memory.core.ports.work_items import EXECUTION_LANE_AGENTIC, WORK_FAMILY_MEMORY_CURATION_REVIEW
 from mcp_memory.core.providers import AgenticRunResult
@@ -53,17 +54,17 @@ from mcp_memory.core.task_worker import RuntimeTaskWorker
 from mcp_memory.core.tasks import (
     TaskRecord,
 )
-from mcp_memory.embeddings import SQLiteVectorStore
 from mcp_memory.mcp.handlers import call_internal_memory_tool
 from mcp_memory.mcp.runtime import create_runtime
-from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
-from mcp_memory.storage.sqlite_task_queue import (
-    SQLiteTaskQueue,
-)
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_journal import PostgresSystem1Journal
+from mcp_memory.storage.postgres_provider_usage_store import PostgresProviderUsageRepository
+from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 from tests.sdk.providers import FakeAIProvider
+from tests.support.postgres_queries import execute_postgres, query_postgres
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 REMOVED_CONFLICT_SCREENING_TASK_NAME = "conflict-screening"
@@ -296,6 +297,14 @@ def test_build_ingest_agent_prompt_omits_unknown_workspace_fallback() -> None:
     )
 
     assert "workspace-unknown" not in prompt
+
+
+@pytest.fixture
+def db_manager(postgres_storage_config: PostgresStorageConfig) -> Generator[PostgresConnectionManager]:
+    with PostgresConnectionManager(postgres_storage_config) as manager:
+        yield manager
+
+
 
 
 @pytest.mark.asyncio
@@ -1837,7 +1846,7 @@ async def test_summarize_handler_uses_provider_and_falls_back(monkeypatch, tmp_p
 
 
 def test_bootstrap_background_tasks_is_idempotent(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
     ctx = ApplicationContext(workspace_id="workspace-a", db_manager=db_manager, task_queue=queue)
@@ -1866,7 +1875,7 @@ def test_bootstrap_background_tasks_drains_legacy_cleanup_task_into_curator_camp
     monkeypatch,
     db_manager,
 ) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
 
     monkeypatch.setattr("mcp_memory.core.agent_runtime.time.time", lambda: 200.0)
     monkeypatch.setattr("mcp_memory.core.maintenance_idle.time.time", lambda: 200.0)
@@ -1904,7 +1913,7 @@ def test_bootstrap_background_tasks_drains_legacy_cleanup_task_into_curator_camp
 
 
 def test_bootstrap_background_tasks_accepts_bootstrap_capability_view(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
 
     bootstrap_background_tasks(_BootstrapContextStub(task_queue=queue))
 
@@ -1941,7 +1950,7 @@ async def test_runtime_task_worker_fails_unsupported_manual_maintenance_rows_wit
     db_manager,
     unsupported_task_name: str,
 ) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     ctx = ApplicationContext(db_manager=db_manager, task_queue=queue)
 
     task = queue.enqueue(
@@ -1966,7 +1975,7 @@ async def test_runtime_task_worker_fails_unsupported_manual_maintenance_rows_wit
 
 
 def test_build_runtime_task_worker_does_not_register_unsupported_removed_task_names(db_manager) -> None:
-    ctx = ApplicationContext(db_manager=db_manager, task_queue=SQLiteTaskQueue(db_manager))
+    ctx = ApplicationContext(db_manager=db_manager, task_queue=PostgresTaskQueue(db_manager))
 
     worker = build_runtime_task_worker(ctx)
 
@@ -1989,7 +1998,7 @@ async def test_runtime_task_worker_provider_routing_keeps_structural_seeders_pro
     handler_name: str,
     expect_direct_provider: bool,
 ) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     ctx = ApplicationContext(db_manager=db_manager, task_queue=queue)
     task = queue.enqueue(
         task_name,
@@ -2079,10 +2088,10 @@ def test_provider_for_task_accepts_provider_selection_capability_view() -> None:
 
 
 def test_bootstrap_background_tasks_enqueues_ingest_when_pending_thoughts_exist(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
-    journal = System1Journal(db_manager)
+    journal = PostgresSystem1Journal(db_manager)
     journal.record("capture pending context", workspace_id="workspace-a")
     ctx = ApplicationContext(
         workspace_id="workspace-a",
@@ -2101,10 +2110,10 @@ def test_bootstrap_background_tasks_enqueues_ingest_when_pending_thoughts_exist(
 
 
 def test_bootstrap_background_tasks_pulls_ingest_forward_at_threshold(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
-    journal = System1Journal(db_manager)
+    journal = PostgresSystem1Journal(db_manager)
     for index in range(40):
         journal.record(f"capture pending context {index}", workspace_id="workspace-a")
     ctx = ApplicationContext(
@@ -2124,7 +2133,7 @@ def test_bootstrap_background_tasks_pulls_ingest_forward_at_threshold(db_manager
 
 
 def test_bootstrap_background_tasks_respects_persistent_task_cadence(monkeypatch, db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
     monkeypatch.setattr("mcp_memory.core.agent_runtime.time.time", lambda: 200.0)
@@ -2149,7 +2158,7 @@ def test_bootstrap_background_tasks_respects_persistent_task_cadence(monkeypatch
 
 
 def test_bootstrap_background_tasks_uses_thirty_minute_curator_cadence(monkeypatch, db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
     monkeypatch.setattr("mcp_memory.core.agent_runtime.time.time", lambda: 20000.0)
@@ -2175,7 +2184,7 @@ def test_bootstrap_background_tasks_uses_thirty_minute_curator_cadence(monkeypat
 
 
 def test_bootstrap_background_tasks_refreshes_stale_recurring_cadence(monkeypatch, db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
     monkeypatch.setattr("mcp_memory.core.agent_runtime.time.time", lambda: 1500.0)
@@ -2213,7 +2222,7 @@ def test_bootstrap_background_tasks_refreshes_stale_recurring_cadence(monkeypatc
 
 
 def test_bootstrap_background_tasks_applies_jitter_to_new_recurring_tasks(monkeypatch, db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
     monkeypatch.setattr("mcp_memory.core.agent_runtime.time.time", lambda: 200.0)
@@ -2230,10 +2239,10 @@ def test_bootstrap_background_tasks_applies_jitter_to_new_recurring_tasks(monkey
 
 
 def test_bootstrap_background_tasks_preserves_idle_paused_recurring_maintenance(monkeypatch, db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
-    journal = System1Journal(db_manager)
+    journal = PostgresSystem1Journal(db_manager)
     monkeypatch.setattr("mcp_memory.core.journal.time.time", lambda: 100.0)
     journal.record("old thought", workspace_id="workspace-a")
 
@@ -2455,9 +2464,9 @@ def test_sweeper_preserves_unexpired_recoverable_entries_and_is_idempotent(
     try:
         cutoff_timestamp = (datetime.now(UTC) - timedelta(days=8)).timestamp()
         future_recoverable_until = (datetime.now(UTC) + timedelta(days=1)).timestamp()
-        conn = runtime.db_manager.get_connection()
-        conn.execute(
-            "INSERT INTO tasks (id, task_name, workspace_id, data, status, priority, retries_count, max_retries, created_at, updated_at, available_at, completed_at, last_error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO tasks (id, task_name, workspace_id, data, status, priority, retries_count, max_retries, created_at, updated_at, available_at, completed_at, last_error) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 "old-sweeper-completed-task",
                 "sweeper",
@@ -2474,16 +2483,19 @@ def test_sweeper_preserves_unexpired_recoverable_entries_and_is_idempotent(
                 None,
             ),
         )
-        conn.execute(
-            "INSERT INTO system1_journal (content, workspace_id, timestamp, status) VALUES (?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO system1_journal (content, workspace_id, timestamp, status) VALUES (%s, %s, %s, %s)",
             ("processed note", runtime.workspace_id, cutoff_timestamp, "processed"),
         )
-        expired_id = conn.execute(
-            "INSERT INTO system1_journal (content, workspace_id, timestamp, status, recoverable_until) VALUES (?, ?, ?, ?, ?)",
+        expired_id = query_postgres(
+            runtime.db_manager,
+            "INSERT INTO system1_journal (content, workspace_id, timestamp, status, recoverable_until) VALUES (%s, %s, %s, %s, %s) RETURNING id",
             ("expired recoverable note", runtime.workspace_id, cutoff_timestamp, "recoverable", cutoff_timestamp),
-        ).lastrowid
-        preserved_id = conn.execute(
-            "INSERT INTO system1_journal (content, workspace_id, timestamp, status, recoverable_until) VALUES (?, ?, ?, ?, ?)",
+        )[0][0]
+        preserved_id = query_postgres(
+            runtime.db_manager,
+            "INSERT INTO system1_journal (content, workspace_id, timestamp, status, recoverable_until) VALUES (%s, %s, %s, %s, %s) RETURNING id",
             (
                 "still recoverable note",
                 runtime.workspace_id,
@@ -2491,8 +2503,7 @@ def test_sweeper_preserves_unexpired_recoverable_entries_and_is_idempotent(
                 "recoverable",
                 future_recoverable_until,
             ),
-        ).lastrowid
-        conn.commit()
+        )[0][0]
 
         task = TaskRecord(
             id="sweeper-idempotence-task",
@@ -2515,9 +2526,10 @@ def test_sweeper_preserves_unexpired_recoverable_entries_and_is_idempotent(
         first = handle_sweeper_task(runtime, task)
         second = handle_sweeper_task(runtime, task)
 
-        remaining_recoverable = conn.execute(
-            "SELECT id FROM system1_journal WHERE status = 'recoverable' ORDER BY id ASC"
-        ).fetchall()
+        remaining_recoverable = query_postgres(
+            runtime.db_manager,
+            "SELECT id FROM system1_journal WHERE status = 'recoverable' ORDER BY id ASC",
+        )
 
         assert first["deleted_tasks"] == 1
         assert first["deleted_journal_entries"] == 2
@@ -2576,10 +2588,10 @@ def test_project_manager_fact_checker_and_sweeper_tasks_update_state(
         runtime.repository.add_link(healthy_memory.id, f"ext:{valid_file.name}", "REFERENCES")
         runtime.repository.add_link(broken_memory.id, "ext:missing.txt", "REFERENCES")
 
-        conn = runtime.db_manager.get_connection()
         cutoff_timestamp = (datetime.now(UTC) - timedelta(days=8)).timestamp()
-        conn.execute(
-            "INSERT INTO tasks (id, task_name, workspace_id, data, status, priority, retries_count, max_retries, created_at, updated_at, available_at, completed_at, last_error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO tasks (id, task_name, workspace_id, data, status, priority, retries_count, max_retries, created_at, updated_at, available_at, completed_at, last_error) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 "old-completed-task",
                 "sweeper",
@@ -2596,15 +2608,16 @@ def test_project_manager_fact_checker_and_sweeper_tasks_update_state(
                 None,
             ),
         )
-        conn.execute(
-            "INSERT INTO system1_journal (content, workspace_id, timestamp, status) VALUES (?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO system1_journal (content, workspace_id, timestamp, status) VALUES (%s, %s, %s, %s)",
             ("processed note", runtime.workspace_id, cutoff_timestamp, "processed"),
         )
-        conn.execute(
-            "INSERT INTO system1_journal (content, workspace_id, timestamp, status, recoverable_until) VALUES (?, ?, ?, ?, ?)",
+        execute_postgres(
+            runtime.db_manager,
+            "INSERT INTO system1_journal (content, workspace_id, timestamp, status, recoverable_until) VALUES (%s, %s, %s, %s, %s) RETURNING id",
             ("recoverable note", runtime.workspace_id, cutoff_timestamp, "recoverable", cutoff_timestamp),
         )
-        conn.commit()
 
         project_result = handle_project_manager_task(
             runtime,
@@ -2686,8 +2699,8 @@ def test_project_manager_fact_checker_and_sweeper_tasks_update_state(
 
 @pytest.mark.asyncio
 async def test_runtime_task_worker_periodically_recovers_dead_subprocess_tasks(db_manager, monkeypatch) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    repository = ProviderUsageRepository(db_manager, workspace_id="workspace-a")
+    queue = PostgresTaskQueue(db_manager)
+    repository = PostgresProviderUsageRepository(db_manager, workspace_id="workspace-a")
     ctx = ApplicationContext(
         db_manager=db_manager,
         task_queue=queue,
@@ -2754,7 +2767,7 @@ async def test_runtime_task_worker_periodically_recovers_dead_subprocess_tasks(d
 
 @pytest.mark.asyncio
 async def test_runtime_task_worker_recovers_genuinely_stale_task_on_startup(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     ctx = ApplicationContext(db_manager=db_manager, task_queue=queue, workspace_id="workspace-a")
     task = queue.enqueue(
         "stale-runtime-task",
@@ -2782,7 +2795,7 @@ async def test_runtime_task_worker_recovers_genuinely_stale_task_on_startup(db_m
 
 @pytest.mark.asyncio
 async def test_runtime_task_worker_survives_unexpected_post_claim_errors(db_manager, monkeypatch) -> None:
-    queue = SQLiteTaskQueue(db_manager)
+    queue = PostgresTaskQueue(db_manager)
     ctx = ApplicationContext(db_manager=db_manager, task_queue=queue, workspace_id="workspace-a")
     first_task = queue.enqueue(
         "test-runtime-worker-resilience",
@@ -2984,7 +2997,6 @@ async def test_deduplicator_merges_related_facts_and_absorbs_observations(monkey
     assert runtime.db_manager is not None
 
     runtime.embedder = _SemanticFakeEmbedder()
-    runtime.vector_store = SQLiteVectorStore(runtime.db_manager)
 
     try:
         canonical_fact = runtime.repository.create_memory(
@@ -3238,7 +3250,6 @@ async def test_deduplicator_skips_provider_for_short_non_subset_merges(monkeypat
     assert runtime.db_manager is not None
 
     runtime.embedder = _SemanticFakeEmbedder()
-    runtime.vector_store = SQLiteVectorStore(runtime.db_manager)
 
     try:
         canonical = runtime.repository.create_memory(
@@ -3309,7 +3320,6 @@ async def test_deduplicator_skips_provider_for_subset_merge(monkeypatch, tmp_pat
     assert runtime.db_manager is not None
 
     runtime.embedder = _SemanticFakeEmbedder()
-    runtime.vector_store = SQLiteVectorStore(runtime.db_manager)
 
     try:
         canonical = runtime.repository.create_memory(
@@ -3385,7 +3395,6 @@ async def test_deduplicator_limits_observation_absorption_to_seed_subset(monkeyp
     assert runtime.db_manager is not None
 
     runtime.embedder = _SemanticFakeEmbedder()
-    runtime.vector_store = SQLiteVectorStore(runtime.db_manager)
 
     try:
         canonical = runtime.repository.create_memory(
@@ -4235,7 +4244,6 @@ async def test_ingest_handler_clusters_semantically_related_thoughts(monkeypatch
     assert runtime.db_manager is not None
 
     runtime.embedder = _SemanticFakeEmbedder()
-    runtime.vector_store = SQLiteVectorStore(runtime.db_manager)
     if runtime.relational_search is not None:
         search = cast(RelationalMemorySearchService, runtime.relational_search)
         search._embedder = runtime.embedder
