@@ -598,12 +598,14 @@ def _default_provider_routing_data() -> dict[str, Any]:
             "copilot-strong": {
                 "provider": "copilot-sdk",
                 "model": "gpt-6-luna",
+                "reasoning_effort": "medium",
                 "timeout_seconds": 900,
                 "max_retries": 0,
             },
             "copilot-mini": {
                 "provider": "copilot-sdk",
                 "model": "gpt-6-luna",
+                "reasoning_effort": "low",
                 "timeout_seconds": 900,
                 "max_retries": 0,
             },

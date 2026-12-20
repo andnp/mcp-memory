@@ -266,8 +266,10 @@ def test_default_config_is_created_once(tmp_path: Path) -> None:
     assert loaded.provider_routing.model_burst_window_seconds == 300.0
     assert loaded.provider_routing.profiles["copilot-strong"].provider == "copilot-sdk"
     assert loaded.provider_routing.profiles["copilot-strong"].model == "gpt-6-luna"
+    assert loaded.provider_routing.profiles["copilot-strong"].reasoning_effort == "medium"
     assert loaded.provider_routing.profiles["copilot-mini"].provider == "copilot-sdk"
     assert loaded.provider_routing.profiles["copilot-mini"].model == "gpt-6-luna"
+    assert loaded.provider_routing.profiles["copilot-mini"].reasoning_effort == "low"
     assert loaded.storage.backend == "sqlite"
     assert loaded.storage.sqlite.path == ""
     assert loaded.storage.postgres.pool_min == 1

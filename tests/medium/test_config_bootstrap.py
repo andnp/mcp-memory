@@ -34,7 +34,9 @@ def test_load_config_prefers_created_default(tmp_path: Path) -> None:
     assert config.provider_routing.model_burst_call_limit == 2
     assert config.provider_routing.model_burst_window_seconds == 300.0
     assert config.provider_routing.profiles["copilot-strong"].model == "gpt-6-luna"
+    assert config.provider_routing.profiles["copilot-strong"].reasoning_effort == "medium"
     assert config.provider_routing.profiles["copilot-mini"].model == "gpt-6-luna"
+    assert config.provider_routing.profiles["copilot-mini"].reasoning_effort == "low"
     assert config.ingest_suppression.enabled is False
     assert config.ingest_escalation.enabled is True
 
