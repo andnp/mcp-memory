@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 
 from mcp_memory.core.curation_models import CurationRunOutcome
-from mcp_memory.curation_store import (
+from mcp_memory.curation_records import (
     CurationActionReceipt,
     CurationCandidateState,
     CurationReceiptState,

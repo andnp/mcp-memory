@@ -14,7 +14,7 @@ from mcp_memory.curation_action_uow import (
     MutationResult,
 )
 from mcp_memory.curation_batch_executor import SequentialCurationActionExecutor
-from mcp_memory.curation_store import CurationActionReceipt, CurationReceiptState
+from mcp_memory.curation_records import CurationActionReceipt, CurationReceiptState
 
 pytestmark = pytest.mark.small
 

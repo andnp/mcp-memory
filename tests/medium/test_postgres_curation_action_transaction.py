@@ -17,7 +17,7 @@ from mcp_memory.curation_action_store import (
     CurationActionStaleError,
     MutationResult,
 )
-from mcp_memory.curation_store import CurationRun, CurationRunState
+from mcp_memory.curation_records import CurationRun, CurationRunState
 from mcp_memory.mutation_history import Protection, ProtectionMode
 from mcp_memory.storage.postgres import ensure_postgres_schema
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager

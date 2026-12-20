@@ -16,7 +16,8 @@ from mcp_memory.curation_action_store import (
     MutationResult,
     SQLiteCurationActionStore,
 )
-from mcp_memory.curation_store import CurationRun, CurationRunState, SQLiteCurationStore
+from mcp_memory.curation_records import CurationRun, CurationRunState
+from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.mutation_history import Protection, ProtectionMode
 from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
 from mcp_memory.relational.repository import RelationalMemoryRepository

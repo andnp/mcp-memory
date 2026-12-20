@@ -20,11 +20,8 @@ from mcp_memory.core.task_handlers.curator_support import (
     select_curator_support_records,
 )
 from mcp_memory.core.tasks import TaskRecord
-from mcp_memory.curation_store import (
-    CandidateDisposition,
-    CurationCandidateState,
-    SQLiteCurationStore,
-)
+from mcp_memory.curation_records import CandidateDisposition, CurationCandidateState
+from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.mutation_history import MutationActorKind
 from mcp_memory.relational.repository import MemoryRecord
 

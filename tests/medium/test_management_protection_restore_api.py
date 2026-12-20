@@ -10,7 +10,8 @@ from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curation_identity import record_token
 from mcp_memory.core.curation_models import ActionPreconditions, NormalizeMemoryAction
 from mcp_memory.curation_action_store import SQLiteCurationActionStore
-from mcp_memory.curation_store import CurationRun, CurationRunState, SQLiteCurationStore
+from mcp_memory.curation_records import CurationRun, CurationRunState
+from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.daemon_dispatch import dispatch_management_request
 from mcp_memory.daemon_ports import ManagementControllerPort
 from mcp_memory.management.service import ManagementService

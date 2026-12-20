@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from mcp_memory.core.curation_feedback_controller import select_curator_feedback_strategy
-from mcp_memory.curation_store import CandidateDisposition, CurationCandidateState
+from mcp_memory.curation_records import CandidateDisposition, CurationCandidateState
 
 pytestmark = pytest.mark.small
 

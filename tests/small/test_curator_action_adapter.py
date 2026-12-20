@@ -17,7 +17,8 @@ from mcp_memory.core.curator_evidence import (
 from mcp_memory.core.direct_mutation_evidence import DirectMutationEvidence
 from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.curation_action_store import SQLiteCurationActionStore
-from mcp_memory.curation_store import CurationRunState, SQLiteCurationStore
+from mcp_memory.curation_records import CurationRunState
+from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.mcp import transport
 from mcp_memory.mcp.curator_action_adapter import execute_curator_mutation
 from mcp_memory.mcp.internal_mutation_services import (

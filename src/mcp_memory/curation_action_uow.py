@@ -24,7 +24,7 @@ from uuid import UUID
 from mcp_memory.core.curation_identity import action_intent_token, canonical_token
 from mcp_memory.core.curation_models import CurationVerificationDescriptor
 from mcp_memory.core.ports.memory import MemoryLink, MemoryRecord
-from mcp_memory.curation_store import CurationActionReceipt
+from mcp_memory.curation_records import CurationActionReceipt
 
 _SUMMARY_UNSET = object()
 VALID_MEMORY_TYPES = frozenset({"journal", "plan", "fact", "observation", "reflection"})

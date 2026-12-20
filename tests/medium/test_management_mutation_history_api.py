@@ -8,7 +8,8 @@ from uuid import uuid4
 import pytest
 
 from mcp_memory.context import ApplicationContext
-from mcp_memory.curation_store import CurationActionReceipt, CurationReceiptState, CurationRun, SQLiteCurationStore
+from mcp_memory.curation_records import CurationActionReceipt, CurationReceiptState, CurationRun
+from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.daemon_dispatch import dispatch_management_request
 from mcp_memory.daemon_ports import ManagementControllerPort
 from mcp_memory.management.service import ManagementService

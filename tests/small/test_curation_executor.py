@@ -33,13 +33,8 @@ from mcp_memory.curation_action_store import (
     MutationResult,
     SQLiteCurationActionStore,
 )
-from mcp_memory.curation_store import (
-    CurationActionReceipt,
-    CurationReceiptState,
-    CurationRun,
-    CurationRunState,
-    SQLiteCurationStore,
-)
+from mcp_memory.curation_records import CurationActionReceipt, CurationReceiptState, CurationRun, CurationRunState
+from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.mutation_history import ProtectionMode
 from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.utils.db import DatabaseManager

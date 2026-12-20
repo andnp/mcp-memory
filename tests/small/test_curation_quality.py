@@ -27,15 +27,15 @@ from mcp_memory.curation_quality_store import (
     PostgresCurationQualityStore,
     SQLiteCurationQualityStore,
 )
-from mcp_memory.curation_store import (
+from mcp_memory.curation_records import (
     CandidateDisposition,
     CurationActionReceipt,
     CurationCandidateState,
     CurationReceiptState,
     CurationRun,
     CurationRunState,
-    SQLiteCurationStore,
 )
+from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.management.analytics_curation import build_curation_metrics
 
 pytestmark = pytest.mark.small

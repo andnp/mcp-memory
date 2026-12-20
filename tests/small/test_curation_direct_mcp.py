@@ -28,7 +28,7 @@ from mcp_memory.core.ports.curation import CandidateDisposition
 from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.core.sampling import SamplingBatch
 from mcp_memory.core.task_handlers.curator_support import build_curator_context_packet
-from mcp_memory.curation_store import CurationRun
+from mcp_memory.curation_records import CurationRun
 
 
 def _result(

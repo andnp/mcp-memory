@@ -15,12 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from mcp_memory.core.curation_identity import SCHEMA_VERSION, canonical_json
 from mcp_memory.core.curation_models import ActionPreconditions, LinkAssertion
 from mcp_memory.curation_action_store import CurationActionStaleError, MutationResult
-from mcp_memory.curation_store import (
-    CurationReceiptState,
-    CurationRepository,
-    CurationRun,
-    CurationRunState,
-)
+from mcp_memory.curation_records import CurationReceiptState, CurationRepository, CurationRun, CurationRunState
 from mcp_memory.mutation_history import (
     LinkRevision,
     MutationEvent,

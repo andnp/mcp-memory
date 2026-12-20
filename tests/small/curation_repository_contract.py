@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from mcp_memory.core.curation_models import CurationBudgetUsage, CurationRunOutcome
-from mcp_memory.curation_store import (
+from mcp_memory.curation_records import (
     MAX_CURATION_READ_LIMIT,
     CandidateDisposition,
     CurationActionReceipt,

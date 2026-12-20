@@ -31,15 +31,6 @@ DEFERRED_IMPORTS = {
     ("curation_verifier.py", "mcp_memory.relational.repository", "MemoryReadContext"),
 }
 ALLOWED_COMPATIBILITY_IMPORTS = {
-    ("curation.py", "mcp_memory.curation_store", "CandidateDisposition"),
-    ("curation.py", "mcp_memory.curation_store", "CurationActionReceipt"),
-    ("curation.py", "mcp_memory.curation_store", "CurationCandidateState"),
-    ("curation.py", "mcp_memory.curation_store", "CurationReceiptHydrationError"),
-    ("curation.py", "mcp_memory.curation_store", "CurationReceiptState"),
-    ("curation.py", "mcp_memory.curation_store", "CurationRepository"),
-    ("curation.py", "mcp_memory.curation_store", "CurationRun"),
-    ("curation.py", "mcp_memory.curation_store", "CurationRunOutcome"),
-    ("curation.py", "mcp_memory.curation_store", "CurationRunState"),
     ("curation.py", "mcp_memory.curation_action_store", "CurationActionContractError"),
     ("curation.py", "mcp_memory.curation_action_store", "CurationActionFatalError"),
     ("curation.py", "mcp_memory.curation_action_store", "CurationActionStore"),
@@ -88,9 +79,9 @@ def test_compatibility_roots_reject_unlisted_forbidden_imports():
 
 def test_curator_task_handler_scope_detects_forbidden_imports():
     path = ROOT / "task_handlers" / "curator_support.py"
-    tree = ast.parse("from mcp_memory.curation_store import CurationRun\n")
+    tree = ast.parse("from mcp_memory.curation_store import SQLiteCurationStore\n")
     assert _find_violations(path, tree) == [
-        "task_handlers/curator_support.py: mcp_memory.curation_store.CurationRun"
+        "task_handlers/curator_support.py: mcp_memory.curation_store.SQLiteCurationStore"
     ]
 
 
@@ -104,7 +95,7 @@ def test_curator_task_handler_scope_detects_root_level_forbidden_imports():
 
 def test_compatibility_roots_allow_documented_legacy_aliases():
     path = ROOT / "ports" / "curation.py"
-    tree = ast.parse("from mcp_memory.curation_store import CurationRun\n")
+    tree = ast.parse("from mcp_memory.curation_records import CurationRun\n")
     assert _find_violations(path, tree) == []
 
 

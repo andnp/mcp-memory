@@ -13,6 +13,7 @@ from mcp_memory.core.curation_models import (
     ActionPreconditions,
     ArchiveMemoryAction,
     ClaimManifest,
+    CurationRunOutcome,
     CurationVerificationDescriptor,
     EvidenceRef,
     NormalizeMemoryAction,
@@ -24,13 +25,7 @@ from mcp_memory.core.curation_reconciliation import (
 from mcp_memory.core.task_handlers import CURATOR_TASK_NAME
 from mcp_memory.core.task_worker import RuntimeTaskWorker
 from mcp_memory.curation_action_store import SQLiteCurationActionStore
-from mcp_memory.curation_store import (
-    CurationReceiptState,
-    CurationRepository,
-    CurationRun,
-    CurationRunOutcome,
-    CurationRunState,
-)
+from mcp_memory.curation_records import CurationReceiptState, CurationRepository, CurationRun, CurationRunState
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.relational.search import MaintenanceReadRepositoryLike
 from tests.support.curation_executor import CurationExecutor

@@ -15,7 +15,8 @@ from mcp_memory.core.curation_models import (
 )
 from mcp_memory.core.mutation_restore import RestoreExecutor
 from mcp_memory.curation_action_store import SQLiteCurationActionStore
-from mcp_memory.curation_store import CurationRun, CurationRunState, SQLiteCurationStore
+from mcp_memory.curation_records import CurationRun, CurationRunState
+from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.mutation_history import (
     MutationActorKind,
     RestoreRequest,

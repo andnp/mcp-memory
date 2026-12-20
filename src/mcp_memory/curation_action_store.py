@@ -46,12 +46,8 @@ from mcp_memory.curation_action_uow import (
     snapshot,
     state_token,
 )
-from mcp_memory.curation_store import (
-    CurationActionReceipt,
-    CurationReceiptState,
-    CurationRunState,
-    SQLiteCurationStore,
-)
+from mcp_memory.curation_records import CurationActionReceipt, CurationReceiptState, CurationRunState
+from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.mutation_history import (
     MutationActorKind,
     MutationEventStatus,

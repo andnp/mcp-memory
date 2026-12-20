@@ -14,7 +14,8 @@ from mcp_memory.core.task_handlers.curator_support import (
     filter_curator_candidates,
     record_curator_no_op_dispositions,
 )
-from mcp_memory.curation_store import CandidateDisposition, CurationCandidateState, SQLiteCurationStore
+from mcp_memory.curation_records import CandidateDisposition, CurationCandidateState
+from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.mutation_history import MutationActorKind
 
 pytestmark = pytest.mark.small

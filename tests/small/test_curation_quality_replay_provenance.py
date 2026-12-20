@@ -6,11 +6,12 @@ from uuid import uuid4
 
 import pytest
 
+from mcp_memory.core.curation_models import CurationRunOutcome
 from mcp_memory.core.curation_quality import CurationQualitySampler
 from mcp_memory.core.curation_quality_inputs import CurationQualityMutation
 from mcp_memory.core.curation_quality_provenance import QualityQuery, QueryProvenance
 from mcp_memory.curation_quality_store import SQLiteCurationQualityStore
-from mcp_memory.curation_store import CurationRun, CurationRunOutcome, CurationRunState
+from mcp_memory.curation_records import CurationRun, CurationRunState
 
 pytestmark = pytest.mark.small
 

@@ -1,4 +1,5 @@
 """Application-owned curation port compatibility surface."""
+from mcp_memory.core.curation_models import CurationRunOutcome
 from mcp_memory.curation_action_store import (
     CurationActionContractError,
     CurationActionFatalError,
@@ -8,7 +9,7 @@ from mcp_memory.curation_action_store import (
     CurationTransaction,
     MutationResult,
 )
-from mcp_memory.curation_store import (
+from mcp_memory.curation_records import (
     CandidateDisposition,
     CurationActionReceipt,
     CurationCandidateState,
@@ -16,7 +17,6 @@ from mcp_memory.curation_store import (
     CurationReceiptState,
     CurationRepository,
     CurationRun,
-    CurationRunOutcome,
     CurationRunState,
 )
 

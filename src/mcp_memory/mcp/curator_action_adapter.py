@@ -15,7 +15,7 @@ from mcp_memory.curation_action_store import (
     CurationTransaction,
     MutationResult,
 )
-from mcp_memory.curation_store import CurationActionReceipt
+from mcp_memory.curation_records import CurationActionReceipt
 
 MutationService = Callable[[ApplicationContext, dict[str, Any]], dict[str, Any]]
 
