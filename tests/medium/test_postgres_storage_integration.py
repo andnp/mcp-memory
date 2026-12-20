@@ -1883,3 +1883,45 @@ def test_postgres_management_service_uses_noop_provider_usage_fallback_without_p
         conversations = service.list_ai_conversations(limit=10)
 
         assert conversations.conversations == []
+
+
+def test_postgres_provider_usage_summary_defaults_to_all_workspaces(postgres_storage_config) -> None:
+    """Usage summaries without a workspace scope count calls recorded by every workspace."""
+    ensure_postgres_schema(postgres_storage_config)
+
+    with PostgresConnectionManager(postgres_storage_config) as manager:
+        repository_a = PostgresProviderUsageRepository(manager, workspace_id="workspace-a")
+        repository_b = PostgresProviderUsageRepository(manager, workspace_id="workspace-b")
+        repository_a.record_call(
+            task_name="memory-curator",
+            task_id="task-a",
+            request_id="req-a",
+            subprocess_pid=None,
+            provider_key="gemini-cli",
+            provider_name="Gemini CLI",
+            model_name="gemini-3-flash-preview",
+            status="success",
+            duration_seconds=0.1,
+            created_at=10.0,
+            error_text=None,
+        )
+        repository_b.record_call(
+            task_name="sample-task",
+            task_id="task-b",
+            request_id="req-b",
+            subprocess_pid=None,
+            provider_key="gemini-cli",
+            provider_name="Gemini CLI",
+            model_name="gemini-3-flash-preview",
+            status="success",
+            duration_seconds=0.2,
+            created_at=11.0,
+            error_text=None,
+        )
+
+        summary = repository_a.summarize_usage(now=12.0)
+
+        assert {(item.task_name, item.calls_last_day) for item in summary} == {
+            ("sample-task", 1),
+            ("memory-curator", 1),
+        }
