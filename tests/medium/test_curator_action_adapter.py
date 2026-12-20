@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from uuid import uuid4
 
 import pytest
 
+from mcp_memory.config import PostgresStorageConfig
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curation_direct_mcp import _direct_quality_run
 from mcp_memory.core.curator_evidence import (
@@ -16,16 +18,29 @@ from mcp_memory.core.curator_evidence import (
 )
 from mcp_memory.core.direct_mutation_evidence import DirectMutationEvidence
 from mcp_memory.core.ports.tasks import TaskRecord
-from mcp_memory.curation_action_store import SQLiteCurationActionStore
 from mcp_memory.curation_records import CurationRunState
-from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.mcp import transport
 from mcp_memory.mcp.curator_action_adapter import execute_curator_mutation
 from mcp_memory.mcp.internal_mutation_services import (
     internal_create_memory_link_service,
     internal_update_memory_record_service,
 )
-from mcp_memory.relational.repository import RelationalMemoryRepository
+from mcp_memory.storage.postgres import ensure_postgres_schema
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_curation_action_store import PostgresCurationActionStore
+from mcp_memory.storage.postgres_curation_store import PostgresCurationStore
+from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
+from tests.support.postgres_queries import query_postgres
+
+pytestmark = pytest.mark.medium
+
+
+@pytest.fixture
+def manager(postgres_storage_config: PostgresStorageConfig) -> Iterator[PostgresConnectionManager]:
+    ensure_postgres_schema(postgres_storage_config)
+    connection_manager = PostgresConnectionManager(postgres_storage_config)
+    yield connection_manager
+    connection_manager.close()
 
 
 def _task() -> TaskRecord:
@@ -49,12 +64,12 @@ def _task() -> TaskRecord:
     )
 
 
-def test_curator_action_replay_returns_one_canonical_receipt(db_manager) -> None:
+def test_curator_action_replay_returns_one_canonical_receipt(manager: PostgresConnectionManager) -> None:
     """Replay the same direct action without a second domain mutation.
 
     The receipt identity is reused while the transaction callback runs once.
     """
-    repository = RelationalMemoryRepository(db_manager)
+    repository = PostgresRelationalMemoryRepository(manager)
     record = repository.create_memory(
         title="Adapter target",
         content="This record exercises the curator action adapter.",
@@ -65,7 +80,7 @@ def test_curator_action_replay_returns_one_canonical_receipt(db_manager) -> None
     assert record is not None
     task = _task()
     run = _direct_quality_run(task)
-    curation = SQLiteCurationStore(db_manager)
+    curation = PostgresCurationStore(manager)
     curation.create_run(run)
     planning = run.model_copy(update={"state": CurationRunState.PLANNING})
     curation.transition_run(run.run_id, CurationRunState.CREATED, planning)
@@ -73,7 +88,7 @@ def test_curator_action_replay_returns_one_canonical_receipt(db_manager) -> None
     curation.transition_run(run.run_id, CurationRunState.PLANNING, executing)
     ctx = ApplicationContext(
         repository=repository,
-        curation_action_store=SQLiteCurationActionStore(db_manager),
+        curation_action_store=PostgresCurationActionStore(manager),
         curation=curation,
     )
     arguments = {
@@ -110,9 +125,8 @@ def test_curator_action_replay_returns_one_canonical_receipt(db_manager) -> None
         finalize_curator_execution()
 
     assert replay["curation_receipt"] == first["curation_receipt"]
-    connection = db_manager.get_connection()
-    assert connection.execute("SELECT COUNT(*) FROM memory_mutation_events").fetchone()[0] == 1
-    assert connection.execute("SELECT COUNT(*) FROM memory_record_revisions").fetchone()[0] == 1
+    assert query_postgres(manager, "SELECT COUNT(*) FROM memory_mutation_events") == [(1,)]
+    assert query_postgres(manager, "SELECT COUNT(*) FROM memory_record_revisions") == [(1,)]
     refreshed = repository.get_memory(record.id)
     assert refreshed is not None
     assert refreshed.summary == "A specific adapter conclusion."
@@ -147,9 +161,9 @@ def test_direct_evidence_identity_includes_arguments_and_sequence() -> None:
     assert first.evidence_id != changed_sequence.evidence_id
 
 
-def test_curator_adapter_preserves_external_link_targets(db_manager) -> None:
+def test_curator_adapter_preserves_external_link_targets(manager: PostgresConnectionManager) -> None:
     """External link targets remain service-owned instead of transaction targets."""
-    repository = RelationalMemoryRepository(db_manager)
+    repository = PostgresRelationalMemoryRepository(manager)
     source = repository.create_memory(
         title="External source",
         content="This record links to an external document.",
@@ -160,7 +174,7 @@ def test_curator_adapter_preserves_external_link_targets(db_manager) -> None:
     assert source is not None
     task = _task()
     run = _direct_quality_run(task)
-    curation = SQLiteCurationStore(db_manager)
+    curation = PostgresCurationStore(manager)
     curation.create_run(run)
     planning = run.model_copy(update={"state": CurationRunState.PLANNING})
     curation.transition_run(run.run_id, CurationRunState.CREATED, planning)
@@ -168,7 +182,7 @@ def test_curator_adapter_preserves_external_link_targets(db_manager) -> None:
     curation.transition_run(run.run_id, CurationRunState.PLANNING, executing)
     ctx = ApplicationContext(
         repository=repository,
-        curation_action_store=SQLiteCurationActionStore(db_manager),
+        curation_action_store=PostgresCurationActionStore(manager),
         curation=curation,
     )
     arguments = {
@@ -204,9 +218,9 @@ def test_curator_adapter_preserves_external_link_targets(db_manager) -> None:
     assert repository.get_links(source.id, direction="outgoing")[0].target_id == "ext:docs/plan.md"
 
 
-def test_curator_adapter_uses_isolated_transaction_context(db_manager) -> None:
+def test_curator_adapter_uses_isolated_transaction_context(manager: PostgresConnectionManager) -> None:
     """Transaction services receive an isolated context without changing the caller."""
-    repository = RelationalMemoryRepository(db_manager)
+    repository = PostgresRelationalMemoryRepository(manager)
     record = repository.create_memory(
         title="Context target",
         content="This record exercises transaction context isolation.",
@@ -217,7 +231,7 @@ def test_curator_adapter_uses_isolated_transaction_context(db_manager) -> None:
     assert record is not None
     task = _task()
     run = _direct_quality_run(task)
-    curation = SQLiteCurationStore(db_manager)
+    curation = PostgresCurationStore(manager)
     curation.create_run(run)
     planning = run.model_copy(update={"state": CurationRunState.PLANNING})
     curation.transition_run(run.run_id, CurationRunState.CREATED, planning)
@@ -227,7 +241,7 @@ def test_curator_adapter_uses_isolated_transaction_context(db_manager) -> None:
     ctx = ApplicationContext(
         repository=repository,
         task_queue=task_queue,
-        curation_action_store=SQLiteCurationActionStore(db_manager),
+        curation_action_store=PostgresCurationActionStore(manager),
         curation=curation,
     )
     observed: list[ApplicationContext] = []
