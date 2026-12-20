@@ -27,6 +27,7 @@ from mcp_memory.management.capabilities import ManagementCapabilities
 from mcp_memory.management.health_reporting import build_embedding_status
 from mcp_memory.management.models import ExecutionAttemptHealthPayload, NerdMetricsPayload
 from mcp_memory.management.service import ManagementService
+from mcp_memory.operational_store_rows import EmbeddingIntegrityEventSummary
 from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
@@ -83,6 +84,7 @@ def _build_management_service(
             db_manager=db_manager,
             repository=repository,
             task_queue=task_queue,
+            storage_backend="sqlite",
         ),
         cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
     )
@@ -566,6 +568,7 @@ def test_management_service_health_and_overview_surface_embedding_write_policy(d
             ),
             runtime_logs=SimpleNamespace(list_logs=lambda **kwargs: []),
             storage_backend="postgres",
+            embedding_integrity_events=_NoEmbeddingIntegrityEvents(),
             embedder=fake_embedder,
             vector_store=fake_vector_store,
         ),
@@ -745,6 +748,11 @@ def test_management_service_health_uses_global_embedding_integrity_summary_even_
     assert overview.embeddings.integrity_events.last_blocked_fallback_write.model_name == "hash:other-model"
 
 
+class _NoEmbeddingIntegrityEvents:
+    def summarize_events(self, *, workspace_id: str | None) -> EmbeddingIntegrityEventSummary:
+        return EmbeddingIntegrityEventSummary()
+
+
 @pytest.mark.parametrize(
     ("backend", "cache_enabled", "cache_mode", "read_cache_path", "expected_state", "expected_path_suffix"),
     [
@@ -783,6 +791,7 @@ def test_management_service_health_reports_cache_state(
             repository=repository,
             task_queue=task_queue,
             storage_backend=backend,
+            embedding_integrity_events=_NoEmbeddingIntegrityEvents(),
             read_cache=read_cache,
         ),
         cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
@@ -830,6 +839,7 @@ def test_management_service_surfaces_cache_metrics_in_health_and_overview(db_man
             ),
             runtime_logs=SimpleNamespace(list_logs=lambda **kwargs: []),
             storage_backend="postgres",
+            embedding_integrity_events=_NoEmbeddingIntegrityEvents(),
             read_cache=read_cache,
         ),
         cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
@@ -896,6 +906,7 @@ def test_management_service_uses_postgres_runtime_log_repository_for_postgres_ba
             workspace_id="workspace-a",
             db_manager=db_manager,
             storage_backend="postgres",
+            embedding_integrity_events=_NoEmbeddingIntegrityEvents(),
             runtime_logs=FakeRuntimeLogs(),
             provider_usage=SimpleNamespace(list_conversations=lambda **kwargs: []),
         ),

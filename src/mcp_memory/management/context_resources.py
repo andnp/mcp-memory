@@ -57,25 +57,25 @@ def _resource_context_values(ctx):
 
 def _build_default_provider_usage(ctx: ManagementRuntimeCapabilities):
     _, workspace_id, db_manager, _, storage_backend = _resource_context_values(ctx)
-    if (storage_backend or "sqlite") == "postgres":
-        return NoopProviderUsageRepository(workspace_id=workspace_id)
-    if not hasattr(db_manager, "get_connection"):
-        return NoopProviderUsageRepository(workspace_id=workspace_id)
-    return ProviderUsageRepository(
-        cast(Any, db_manager),
-        workspace_id=workspace_id,
-    )
+    if storage_backend == "sqlite" and db_manager is not None:
+        # SQLite-only; removed with SQLite storage.
+        return ProviderUsageRepository(
+            cast(Any, db_manager),
+            workspace_id=workspace_id,
+        )
+    return NoopProviderUsageRepository(workspace_id=workspace_id)
 
 
 def _build_default_runtime_logs(ctx: ManagementRuntimeCapabilities):
     _, workspace_id, db_manager, context_config, storage_backend = _resource_context_values(ctx)
     config = None if context_config is None else context_config.logging
-    if (storage_backend or "sqlite") == "postgres":
+    if storage_backend == "postgres":
         return PostgresRuntimeLogRepository(
             cast(Any, db_manager),
             workspace_id=workspace_id,
             config=config,
         )
+    # SQLite-only; removed with SQLite storage.
     return RuntimeLogRepository(
         cast(Any, db_manager),
         workspace_id=workspace_id,
@@ -87,15 +87,14 @@ def _build_default_embedding_integrity_events(ctx: ManagementRuntimeCapabilities
     _, _, db_manager, _, storage_backend = _resource_context_values(ctx)
     if db_manager is None:
         return None
-    if hasattr(db_manager, "get_connection"):
-        return EmbeddingIntegrityEventRepository(
+    if storage_backend == "postgres":
+        return PostgresEmbeddingIntegrityEventRepository(
             cast(Any, db_manager),
             workspace_id=None,
         )
-    if (storage_backend or "sqlite") == "postgres":
-        if not hasattr(db_manager, "open_connection"):
-            return None
-        return PostgresEmbeddingIntegrityEventRepository(
+    if storage_backend == "sqlite":
+        # SQLite-only; removed with SQLite storage.
+        return EmbeddingIntegrityEventRepository(
             cast(Any, db_manager),
             workspace_id=None,
         )
@@ -103,11 +102,10 @@ def _build_default_embedding_integrity_events(ctx: ManagementRuntimeCapabilities
 
 
 def _build_default_mutation_history(ctx: ManagementRuntimeCapabilities):
-    if ctx.memory.db_manager is None or (ctx.storage_backend or "sqlite") == "postgres":
-        return None
-    if not hasattr(ctx.memory.db_manager, "get_connection"):
-        return None
-    return SQLiteMutationHistoryStore(cast(Any, ctx.memory.db_manager))
+    if ctx.storage_backend == "sqlite" and ctx.memory.db_manager is not None:
+        # SQLite-only; removed with SQLite storage.
+        return SQLiteMutationHistoryStore(cast(Any, ctx.memory.db_manager))
+    return None
 
 
 def _build_default_retrieval_telemetry(ctx: ManagementRuntimeCapabilities):

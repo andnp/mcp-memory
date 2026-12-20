@@ -47,13 +47,13 @@ def _make_context_stub(**overrides: object) -> Any:
 @pytest.mark.parametrize(
     ("storage_backend", "db_manager", "expected_type"),
     [
-        (None, _SQLiteDbManagerStub(), ProviderUsageRepository),
-        ("sqlite", object(), NoopProviderUsageRepository),
+        ("sqlite", _SQLiteDbManagerStub(), ProviderUsageRepository),
+        ("sqlite", None, NoopProviderUsageRepository),
         ("postgres", _SQLiteDbManagerStub(), NoopProviderUsageRepository),
     ],
-    ids=["sqlite-with-connection", "sqlite-without-connection", "postgres-uses-noop"],
+    ids=["sqlite-with-db-manager", "sqlite-without-db-manager", "postgres-uses-noop"],
 )
-def test_build_default_provider_usage_selects_repository_by_backend_and_connection(
+def test_build_default_provider_usage_selects_repository_by_backend_and_db_manager(
     storage_backend: str | None,
     db_manager: object,
     expected_type: type[object],
@@ -69,13 +69,14 @@ def test_build_default_provider_usage_selects_repository_by_backend_and_connecti
     ("storage_backend", "db_manager", "expected_type"),
     [
         (None, None, None),
-        (None, _SQLiteDbManagerStub(), EmbeddingIntegrityEventRepository),
+        ("sqlite", _SQLiteDbManagerStub(), EmbeddingIntegrityEventRepository),
+        (None, _SQLiteDbManagerStub(), None),
         ("postgres", _PostgresSessionManagerStub(), PostgresEmbeddingIntegrityEventRepository),
-        ("postgres", object(), None),
+        ("postgres", None, None),
     ],
-    ids=["no-db-manager", "sqlite-repository", "postgres-repository", "postgres-without-session-manager"],
+    ids=["no-db-manager", "sqlite-repository", "postgres-repository", "postgres-without-db-manager", "no-backend-hint"],
 )
-def test_build_default_embedding_integrity_events_selects_repository_by_connection_shape(
+def test_build_default_embedding_integrity_events_selects_repository_by_backend(
     storage_backend: str | None,
     db_manager: object | None,
     expected_type: type[object] | None,
