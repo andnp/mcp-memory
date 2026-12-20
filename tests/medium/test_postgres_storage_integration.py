@@ -22,6 +22,7 @@ from mcp_memory.core.agent_runtime import (
 )
 from mcp_memory.core.direct_mutation_evidence import DirectMutationEntityDelta, DirectMutationEvidence
 from mcp_memory.core.ports.work_items import EXECUTION_LANE_DETERMINISTIC
+from mcp_memory.core.providers.interfaces import ProviderTokenUsage
 from mcp_memory.core.task_handlers import (
     CURATOR_TASK_NAME,
     DEDUPLICATOR_TASK_NAME,
@@ -1978,3 +1979,43 @@ def test_postgres_provider_usage_leaves_unattributed_rows_null(postgres_storage_
 
         assert call_rows == [(None, None, None, None, None)]
         assert conversation_rows == [(None, None)]
+
+
+def test_postgres_provider_usage_summary_totals_token_usage(postgres_storage_config) -> None:
+    """Usage summaries add token counts from recorded calls and keep the token usage source."""
+    ensure_postgres_schema(postgres_storage_config)
+
+    with PostgresConnectionManager(postgres_storage_config) as manager:
+        repository = PostgresProviderUsageRepository(manager, workspace_id="workspace-a")
+        repository.record_call(
+            task_name="memory-curator",
+            task_id="token-task",
+            request_id="token-request",
+            subprocess_pid=None,
+            provider_key="copilot-sdk",
+            provider_name="Copilot SDK",
+            model_name="gpt-5.4-mini",
+            status="success",
+            duration_seconds=1.5,
+            created_at=900.0,
+            error_text=None,
+            token_usage=ProviderTokenUsage(
+                input_tokens=100,
+                output_tokens=30,
+                cached_input_tokens=12,
+                cache_write_tokens=3,
+                reasoning_tokens=5,
+                total_tokens=130,
+                source="test",
+            ),
+        )
+
+        summary = repository.summarize_usage(now=1000.0)[0]
+
+        assert summary.input_tokens_last_day == 100
+        assert summary.output_tokens_last_day == 30
+        assert summary.cached_input_tokens_last_day == 12
+        assert summary.cache_write_tokens_last_day == 3
+        assert summary.reasoning_tokens_last_day == 5
+        assert summary.total_tokens_last_day == 130
+        assert summary.token_usage_source == "test"
