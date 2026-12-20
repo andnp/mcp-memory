@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from mcp_memory.config import ModelPrice
 from mcp_memory.core.ports.tasks import TaskReportingPort
 from mcp_memory.core.task_handlers import TRIGGERABLE_BACKGROUND_TASK_NAMES
@@ -96,36 +98,7 @@ def build_provider_usage(
 ) -> list[ProviderUsagePayload]:
     return [
         ProviderUsagePayload(
-            task_name=summary.task_name,
-            provider_key=summary.provider_key,
-            provider_name=summary.provider_name,
-            model_name=summary.model_name,
-            calls_last_hour=summary.calls_last_hour,
-            calls_last_day=summary.calls_last_day,
-            failures_last_hour=summary.failures_last_hour,
-            failures_last_day=summary.failures_last_day,
-            skips_last_hour=summary.skips_last_hour,
-            skips_last_day=summary.skips_last_day,
-            avg_duration_last_hour=summary.avg_duration_last_hour,
-            avg_duration_last_day=summary.avg_duration_last_day,
-            top_failure_reason_last_day=summary.top_failure_reason_last_day,
-            top_skip_reason_last_day=summary.top_skip_reason_last_day,
-            active_admission_reason=summary.active_admission_reason,
-            active_admission_category=summary.active_admission_category,
-            active_retry_delay_seconds=summary.active_retry_delay_seconds,
-            input_tokens_last_hour=summary.input_tokens_last_hour,
-            input_tokens_last_day=summary.input_tokens_last_day,
-            output_tokens_last_hour=summary.output_tokens_last_hour,
-            output_tokens_last_day=summary.output_tokens_last_day,
-            cached_input_tokens_last_hour=summary.cached_input_tokens_last_hour,
-            cached_input_tokens_last_day=summary.cached_input_tokens_last_day,
-            cache_write_tokens_last_hour=summary.cache_write_tokens_last_hour,
-            cache_write_tokens_last_day=summary.cache_write_tokens_last_day,
-            reasoning_tokens_last_hour=summary.reasoning_tokens_last_hour,
-            reasoning_tokens_last_day=summary.reasoning_tokens_last_day,
-            total_tokens_last_hour=summary.total_tokens_last_hour,
-            total_tokens_last_day=summary.total_tokens_last_day,
-            token_usage_source=summary.token_usage_source,
+            **asdict(summary),
             cost_last_hour=estimate_usage_cost(
                 model_prices,
                 model_name=summary.model_name,
