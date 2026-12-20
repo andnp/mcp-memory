@@ -147,6 +147,14 @@ def build_provider_usage(
     ]
 
 
+def build_cost_totals(provider_usage: list[ProviderUsagePayload]) -> tuple[float, float, int]:
+    return (
+        sum(row.cost_last_hour or 0.0 for row in provider_usage),
+        sum(row.cost_last_day or 0.0 for row in provider_usage),
+        sum(row.calls_last_day for row in provider_usage if row.cost_last_day is None),
+    )
+
+
 def build_overview(
     *,
     memory_queries,
@@ -195,6 +203,8 @@ def build_overview(
 
     memory_metrics = build_memory_metrics(db_manager, None, task_queue)
     token_usage_summary = summarize_token_usage(provider_usage_repo, workspace_id=None)
+    provider_usage = build_provider_usage(provider_usage_repo, None, model_prices)
+    cost_last_hour, cost_last_day, unpriced_calls_last_day = build_cost_totals(provider_usage)
     token_usage = TokenUsageSummaryPayload(
         provider_calls_last_hour=token_usage_summary.provider_calls_last_hour,
         provider_calls_last_day=token_usage_summary.provider_calls_last_day,
@@ -211,9 +221,11 @@ def build_overview(
         total_tokens_last_hour=token_usage_summary.total_tokens_last_hour,
         total_tokens_last_day=token_usage_summary.total_tokens_last_day,
         token_usage_source=token_usage_summary.token_usage_source,
+        cost_last_hour=cost_last_hour,
+        cost_last_day=cost_last_day,
+        unpriced_calls_last_day=unpriced_calls_last_day,
     )
     agent_runs = build_agent_runs(task_queue, None)
-    provider_usage = build_provider_usage(provider_usage_repo, None, model_prices)
     recent_agent_runs = build_recent_agent_runs(db_manager, None, limit=20)
     recent_logs = [
         RuntimeLogPayload(

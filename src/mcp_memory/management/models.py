@@ -304,6 +304,9 @@ class TokenUsageSummaryPayload(BaseModel):
     total_tokens_last_hour: int = 0
     total_tokens_last_day: int = 0
     token_usage_source: str | None = None
+    cost_last_hour: float = 0.0
+    cost_last_day: float = 0.0
+    unpriced_calls_last_day: int = 0
 
 
 class MemoryMetricsPayload(BaseModel):
