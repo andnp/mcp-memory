@@ -17,7 +17,6 @@ from mcp_memory.relational.repository import SQLiteRelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.storage.guarded_health_check import GuardedHealthCheck
 from mcp_memory.storage.sqlite_task_queue import SQLiteTaskQueue
-from mcp_memory.storage.sqlite_work_item_store import SQLiteWorkItemRepository
 from mcp_memory.storage.types import StorageBackendResources, StorageBootstrapSpec
 from mcp_memory.utils.db import DatabaseManager
 
@@ -57,7 +56,7 @@ def build_sqlite_runtime_components(
     provider_usage = None
     runtime_logs = None
     task_execution_attempts = None
-    work_items = SQLiteWorkItemRepository(db_manager)
+    work_items = None
     embedding_repair_queue = SQLiteEmbeddingRepairQueue(db_manager)
     database_health = _SQLiteEmbeddingDatabaseHealth(db_manager)
     query_embedding_cache = QueryEmbeddingCache()
