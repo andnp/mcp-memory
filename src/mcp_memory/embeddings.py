@@ -1,25 +1,21 @@
 from __future__ import annotations
 
-import json
 import logging
 import math
 import os
 import threading
-import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from hashlib import blake2b
 from pathlib import Path
-from typing import Any, Callable, ClassVar, cast
+from typing import Any, Callable, cast
 
 from searchkernel.indexing.embedding_cache import SQLiteEmbeddingCache
 from searchkernel.indexing.semantic import embedding_identity
 from searchkernel.ports import EmbeddingBatchProvider
-from searchkernel.utils.similarity import cosine_similarity_lists
 
 from mcp_memory.config import EmbeddingsConfig
-from mcp_memory.embedding_records import EmbeddingRecord, is_fallback_embedding_model
-from mcp_memory.utils.db import DatabaseManager
+from mcp_memory.embedding_records import is_fallback_embedding_model
 
 logger = logging.getLogger(__name__)
 
@@ -401,255 +397,6 @@ def with_local_embedding_cache(
 
 def _embedding_content_hash(text: str, encoder_namespace: str) -> str:
     return embedding_identity(text, encoder_namespace)
-
-
-class SQLiteVectorStore:
-    supports_candidate_filtering: ClassVar[bool] = True
-
-    def __init__(self, db_manager: DatabaseManager) -> None:
-        self._db = db_manager
-
-    def upsert(
-        self,
-        *,
-        source_kind: str,
-        source_id: str,
-        workspace_id: str | None,
-        model_name: str,
-        embedding: list[float],
-        source_updated_at: str | None = None,
-    ) -> bool:
-        conn = self._db.get_connection()
-        if source_updated_at is not None:
-            owns_transaction = not conn.in_transaction
-            if owns_transaction:
-                conn.execute("BEGIN IMMEDIATE")
-            try:
-                current = conn.execute(
-                    "SELECT updated_at FROM memories WHERE id = ?",
-                    (source_id,),
-                ).fetchone()
-                if current is None or str(current["updated_at"]) != source_updated_at:
-                    if owns_transaction:
-                        conn.rollback()
-                    return False
-                cursor = conn.execute(
-                    """
-                    INSERT INTO embeddings (
-                        source_kind, source_id, workspace_id, model_name,
-                        embedding_json, memory_updated_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(source_kind, source_id, model_name) DO UPDATE SET
-                        workspace_id = excluded.workspace_id,
-                        embedding_json = excluded.embedding_json,
-                        memory_updated_at = excluded.memory_updated_at,
-                        updated_at = excluded.updated_at
-                    WHERE embeddings.memory_updated_at IS NULL
-                       OR embeddings.memory_updated_at <= excluded.memory_updated_at
-                    """,
-                    (
-                        source_kind,
-                        source_id,
-                        workspace_id,
-                        model_name,
-                        json.dumps(embedding),
-                        source_updated_at,
-                        time.time(),
-                    ),
-                )
-                if owns_transaction:
-                    conn.commit()
-                return cursor.rowcount == 1
-            except Exception:
-                if owns_transaction:
-                    conn.rollback()
-                raise
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO embeddings (
-                source_kind,
-                source_id,
-                workspace_id,
-                model_name,
-                embedding_json,
-                updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                source_kind,
-                source_id,
-                workspace_id,
-                model_name,
-                json.dumps(embedding),
-                time.time(),
-            ),
-        )
-        conn.commit()
-        return True
-
-    def get(
-        self,
-        *,
-        source_kind: str,
-        source_id: str,
-        model_name: str,
-    ) -> EmbeddingRecord | None:
-        row = self._db.get_connection().execute(
-            """
-            SELECT source_kind, source_id, workspace_id, model_name, embedding_json, updated_at, memory_updated_at
-            FROM embeddings
-            WHERE source_kind = ? AND source_id = ? AND model_name = ?
-            """,
-            (source_kind, source_id, model_name),
-        ).fetchone()
-        if row is None:
-            return None
-        return EmbeddingRecord(
-            source_kind=str(row["source_kind"]),
-            source_id=str(row["source_id"]),
-            workspace_id=row["workspace_id"],
-            model_name=str(row["model_name"]),
-            embedding=list(json.loads(row["embedding_json"])),
-            updated_at=float(row["updated_at"]),
-            memory_updated_at=None if row["memory_updated_at"] is None else str(row["memory_updated_at"]),
-        )
-
-    def get_updated_at_map(
-        self,
-        *,
-        source_kind: str,
-        model_name: str,
-        source_ids: list[str],
-    ) -> dict[str, float]:
-        normalized_source_ids = [source_id for source_id in source_ids if isinstance(source_id, str) and source_id]
-        if not normalized_source_ids:
-            return {}
-        placeholders = ",".join("?" for _ in normalized_source_ids)
-        rows = self._db.get_connection().execute(
-            f"""
-            SELECT source_id, updated_at
-            FROM embeddings
-            WHERE source_kind = ? AND model_name = ? AND source_id IN ({placeholders})
-            """,
-            [source_kind, model_name, *normalized_source_ids],
-        ).fetchall()
-        return {
-            str(row["source_id"]): float(row["updated_at"])
-            for row in rows
-        }
-
-    def get_memory_updated_at_map(
-        self,
-        *,
-        source_kind: str,
-        model_name: str,
-        source_ids: list[str],
-    ) -> dict[str, str | None]:
-        normalized_source_ids = [source_id for source_id in source_ids if isinstance(source_id, str) and source_id]
-        if not normalized_source_ids:
-            return {}
-        placeholders = ",".join("?" for _ in normalized_source_ids)
-        rows = self._db.get_connection().execute(
-            f"""
-            SELECT source_id, memory_updated_at
-            FROM embeddings
-            WHERE source_kind = ? AND model_name = ? AND source_id IN ({placeholders})
-            """,
-            [source_kind, model_name, *normalized_source_ids],
-        ).fetchall()
-        return {
-            str(row["source_id"]): None if row["memory_updated_at"] is None else str(row["memory_updated_at"])
-            for row in rows
-        }
-
-    def search(
-        self,
-        *,
-        source_kind: str,
-        model_name: str,
-        query_embedding: list[float],
-        candidate_ids: list[str] | None = None,
-        diagnostics: dict[str, object] | None = None,
-        workspace_id: str | None = None,
-        limit: int = 20,
-    ) -> list[tuple[str, float]]:
-        normalized_candidate_ids = [candidate_id for candidate_id in (candidate_ids or []) if candidate_id]
-        if candidate_ids is not None and not normalized_candidate_ids:
-            return []
-        query = (
-            "SELECT source_id, embedding_json FROM embeddings "
-            "WHERE source_kind = ? AND model_name = ?"
-        )
-        params: list[object] = [source_kind, model_name]
-        if normalized_candidate_ids:
-            placeholders = ",".join("?" for _ in normalized_candidate_ids)
-            query += f" AND source_id IN ({placeholders})"
-            params.extend(normalized_candidate_ids)
-        if workspace_id is not None:
-            query += " AND workspace_id = ?"
-            params.append(workspace_id)
-        fetch_started = time.perf_counter()
-        rows = self._db.get_connection().execute(query, params).fetchall()
-        fetch_ms = (time.perf_counter() - fetch_started) * 1000.0
-        raw_type_counts: dict[str, int] = {}
-        decode_started = time.perf_counter()
-        decoded_rows: list[tuple[str, list[float]]] = []
-        for row in rows:
-            embedding_raw = row["embedding_json"]
-            raw_type_name = type(embedding_raw).__name__
-            raw_type_counts[raw_type_name] = raw_type_counts.get(raw_type_name, 0) + 1
-            embedding = list(json.loads(embedding_raw))
-            decoded_rows.append((str(row["source_id"]), embedding))
-        decode_ms = (time.perf_counter() - decode_started) * 1000.0
-        scored: list[tuple[str, float]] = []
-        score_started = time.perf_counter()
-        for source_id, embedding in decoded_rows:
-            score = cosine_similarity_lists(query_embedding, embedding)
-            scored.append((source_id, score))
-        score_ms = (time.perf_counter() - score_started) * 1000.0
-        sort_started = time.perf_counter()
-        scored.sort(key=lambda item: item[1], reverse=True)
-        sort_ms = (time.perf_counter() - sort_started) * 1000.0
-        if diagnostics is not None:
-            diagnostics.update(
-                {
-                    "backend": "sqlite",
-                    "row_count": len(rows),
-                    "candidate_filter_count": len(normalized_candidate_ids),
-                    "raw_type_counts": raw_type_counts,
-                    "fetch_ms": round(fetch_ms, 3),
-                    "decode_ms": round(decode_ms, 3),
-                    "score_ms": round(score_ms, 3),
-                    "sort_ms": round(sort_ms, 3),
-                }
-            )
-        return scored[:limit]
-
-    def delete_by_model(self, *, source_kind: str, model_name: str) -> int:
-        conn = self._db.get_connection()
-        cursor = conn.execute(
-            "DELETE FROM embeddings WHERE source_kind = ? AND model_name = ?",
-            (source_kind, model_name),
-        )
-        conn.commit()
-        return cursor.rowcount
-
-    def delete(
-        self,
-        *,
-        source_kind: str,
-        source_id: str,
-        model_name: str | None = None,
-    ) -> int:
-        query = "DELETE FROM embeddings WHERE source_kind = ? AND source_id = ?"
-        params: list[object] = [source_kind, source_id]
-        if model_name is not None:
-            query += " AND model_name = ?"
-            params.append(model_name)
-        conn = self._db.get_connection()
-        cursor = conn.execute(query, params)
-        conn.commit()
-        return cursor.rowcount
 
 
 def build_embedder(config: EmbeddingsConfig) -> EmbeddingBatchProvider | None:
