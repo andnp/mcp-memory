@@ -3,14 +3,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from mcp_memory.config import Config
-from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
+from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
 
 pytestmark = pytest.mark.medium
 
 
-def test_ranking_ladder_orders_working_and_fresh_above_stale_generic_match(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
+def test_ranking_ladder_orders_working_and_fresh_above_stale_generic_match(postgres_manager) -> None:
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     service = RelationalMemorySearchService(repository, Config())
     now = datetime.now(UTC)
 
