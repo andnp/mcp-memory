@@ -1,6 +1,6 @@
 import pytest
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.sqlite_runtime]
 
 
 def test_seeded_db_populates_journal_entries(seeded_db) -> None:

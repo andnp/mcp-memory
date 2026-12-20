@@ -21,7 +21,7 @@ from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.mcp.transport import dispatch_internal_memory_tool
 from tests.support.postgres_queries import query_postgres
 
-pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
+pytestmark = pytest.mark.medium
 
 
 class _DirectSession:

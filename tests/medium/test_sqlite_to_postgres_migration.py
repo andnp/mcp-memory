@@ -15,7 +15,7 @@ from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepos
 from mcp_memory.storage.sqlite_to_postgres_migration import migrate_sqlite_to_postgres
 from mcp_memory.utils.db import DatabaseManager
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.sqlite_runtime]
 
 
 def _seed_sqlite_source(sqlite_path: Path) -> None:

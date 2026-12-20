@@ -64,7 +64,7 @@ from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 from tests.sdk.providers import FakeAIProvider
 from tests.support.postgres_queries import execute_postgres, query_postgres
 
-pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
+pytestmark = pytest.mark.medium
 
 
 REMOVED_CONFLICT_SCREENING_TASK_NAME = "conflict-screening"

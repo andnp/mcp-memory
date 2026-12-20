@@ -30,7 +30,7 @@ from mcp_memory.storage.postgres_curation_action_store import PostgresCurationAc
 from tests.support.curation_executor import CurationExecutor
 from tests.support.postgres_queries import execute_postgres
 
-pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
+pytestmark = pytest.mark.medium
 
 
 def _make_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):

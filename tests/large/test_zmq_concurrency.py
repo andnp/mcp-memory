@@ -16,7 +16,7 @@ from mcp_memory.daemon_ports import DaemonRoutesProvider
 from mcp_memory.daemon_transport import DaemonZmqServer, request_daemon_json
 from mcp_memory.mcp.runtime import create_runtime
 
-pytestmark = [pytest.mark.large, pytest.mark.usefixtures("postgres_runtime")]
+pytestmark = pytest.mark.large
 
 
 def _decode_tool_response(payload: dict[str, Any]) -> dict[str, Any]:

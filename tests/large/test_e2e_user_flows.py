@@ -11,7 +11,7 @@ from mcp_memory.core.agent_runtime import build_runtime_task_worker
 from mcp_memory.mcp.handlers import call_memory_tool
 from mcp_memory.mcp.runtime import create_runtime
 
-pytestmark = [pytest.mark.large, pytest.mark.usefixtures("postgres_runtime")]
+pytestmark = pytest.mark.large
 
 
 async def _wait_until(predicate, timeout_seconds: float = 2.0, interval_seconds: float = 0.02) -> None:

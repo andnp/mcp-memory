@@ -14,7 +14,7 @@ from mcp_memory.core.tasks import TaskRecord
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.mcp.transport import dispatch_internal_memory_tool
 
-pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
+pytestmark = pytest.mark.medium
 
 
 class _DirectLinkSession:

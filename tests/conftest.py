@@ -31,6 +31,10 @@ def pytest_configure(config) -> None:
         "markers",
         "large: end-to-end tests that may start full processes",
     )
+    config.addinivalue_line(
+        "markers",
+        "sqlite_runtime: keep a medium/large test on the SQLite runtime; it is intentionally SQLite-specific",
+    )
 
 
 @pytest.fixture(autouse=True)

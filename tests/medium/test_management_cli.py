@@ -24,7 +24,7 @@ from mcp_memory.storage.postgres_provider_usage_store import PostgresProviderUsa
 from tests.support.postgres_queries import execute_postgres, executemany_postgres
 
 pytest_plugins: list[str] = []
-pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
+pytestmark = pytest.mark.medium
 
 
 def test_dashboard_command_autostarts_daemon_and_prints_url(monkeypatch) -> None:

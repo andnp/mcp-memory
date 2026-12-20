@@ -40,7 +40,7 @@ from mcp_memory.storage.postgres_runtime_log_store import PostgresStructuredLogH
 from mcp_memory.storage.shared_read_cache import SharedReadCache
 from tests.support.postgres_queries import execute_postgres, executemany_postgres
 
-pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
+pytestmark = pytest.mark.medium
 
 
 async def _request_json(

@@ -7,7 +7,7 @@ import pytest
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.storage.postgres_task_execution_store import PostgresTaskExecutionAttemptRepository
 
-pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
+pytestmark = pytest.mark.medium
 
 
 def test_create_runtime_initializes_task_execution_attempt_repository(monkeypatch, tmp_path: Path) -> None:

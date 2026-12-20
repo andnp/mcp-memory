@@ -6,7 +6,7 @@ from mcp_memory.config import Config
 from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
 
-pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
+pytestmark = pytest.mark.medium
 
 
 def test_ranking_ladder_orders_working_and_fresh_above_stale_generic_match(db_manager) -> None:

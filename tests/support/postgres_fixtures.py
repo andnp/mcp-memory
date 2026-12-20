@@ -193,6 +193,7 @@ def postgres_storage_config(
 
 @pytest.fixture
 def postgres_runtime(
+    isolate_test_environment: None,
     postgres_storage_config: PostgresStorageConfig,
     monkeypatch: pytest.MonkeyPatch,
 ) -> PostgresStorageConfig:
@@ -211,3 +212,12 @@ def postgres_runtime(
     postgres_table["dsn"] = postgres_storage_config.dsn
     config_path.write_text(tomlkit.dumps(document), encoding="utf-8")
     return postgres_storage_config
+
+
+@pytest.fixture(autouse=True)
+def default_postgres_runtime(request: pytest.FixtureRequest, isolate_test_environment: None) -> None:
+    if request.node.get_closest_marker("sqlite_runtime") is not None:
+        return
+    if not {"medium", "large"} & set(request.node.path.parts):
+        return
+    request.getfixturevalue("postgres_runtime")

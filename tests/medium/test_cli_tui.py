@@ -10,7 +10,7 @@ from mcp_memory.cli_tui import MemoryMonitorApp
 from mcp_memory.mcp.runtime import create_runtime
 from tests.support.postgres_queries import execute_postgres
 
-pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
+pytestmark = pytest.mark.medium
 
 
 @pytest.mark.asyncio
