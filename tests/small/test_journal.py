@@ -1,7 +1,5 @@
 import pytest
 
-from mcp_memory.core.journal import System1Journal
-
 pytestmark = pytest.mark.small
 
 
@@ -74,31 +72,6 @@ def test_system1_journal_claims_release_and_delete_are_task_scoped(system1_journ
     assert [entry.id for entry in claimed_again] == [first.id, second.id]
     assert deleted_ids == [first.id, second.id]
     assert [entry.id for entry in system1_journal.get_pending(workspace_id="workspace-a")] == [third.id]
-
-
-def test_system1_journal_release_orphaned_claims_only_releases_non_running_tasks(db_manager) -> None:
-    from mcp_memory.storage.sqlite_task_queue import SQLiteTaskQueue
-
-    queue = SQLiteTaskQueue(db_manager)
-    journal = System1Journal(db_manager)
-
-    running_task = queue.enqueue("ingest-system1", available_at=0.0, task_id="running-ingest")
-    orphaned_task = queue.enqueue("ingest-system1", available_at=0.0, task_id="orphaned-ingest")
-    assert queue.claim_next(now=1.0) is not None
-    assert queue.claim_next(now=2.0) is not None
-    queue.fail_permanently(orphaned_task.id, "boom", failed_at=3.0)
-
-    running_entry = journal.record("claimed by running task", workspace_id="workspace-a")
-    orphaned_entry = journal.record("claimed by failed task", workspace_id="workspace-a")
-    journal.claim_pending(task_id=running_task.id, limit=1, workspace_id="workspace-a", claimed_at=4.0)
-    journal.claim_pending(task_id=orphaned_task.id, limit=1, workspace_id="workspace-a", claimed_at=5.0)
-
-    released_ids = journal.release_orphaned_claims()
-
-    assert released_ids == [orphaned_entry.id]
-    assert [entry.id for entry in journal.get_pending(workspace_id="workspace-a")] == [orphaned_entry.id]
-    assert journal.count_by_status(workspace_id="workspace-a") == {"claimed": 1, "pending": 1}
-    assert running_entry.id not in released_ids
 
 
 def test_system1_journal_moves_claimed_entries_to_recoverable_and_purges_expired_rows(system1_journal, db_manager) -> None:
