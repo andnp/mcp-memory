@@ -18,7 +18,6 @@ from mcp_memory.core.ports import (
 from mcp_memory.daemon_models import DaemonControllerView
 from mcp_memory.daemon_ports import ManagementControllerPort
 from mcp_memory.embeddings import EmbedderStatus
-from mcp_memory.management.capabilities import ManagementCapabilities
 from mcp_memory.management.health_reporting import build_embedding_status
 from mcp_memory.management.models import ExecutionAttemptHealthPayload, NerdMetricsPayload
 from mcp_memory.management.service import ManagementService
@@ -80,26 +79,6 @@ def _build_management_service(
     )
 
 
-def test_management_service_accepts_structural_management_context(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    service = ManagementService(
-        _ManagementContextStub(
-            workspace_id="workspace-a",
-            memory_path=db_manager.db_path.parent,
-            db_manager=db_manager,
-            repository=repository,
-            task_queue=task_queue,
-        ),
-        cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
-    )
-
-    health = service.get_health()
-
-    assert health.storage_backend == "sqlite"
-    assert service.workspace_id == "workspace-a"
-
-
 def test_management_service_injects_storage_specific_nerd_metrics_adapter(db_manager, monkeypatch) -> None:
     service = _build_management_service(db_manager, workspace_id="workspace-a")
     seen: dict[str, object] = {}
@@ -121,37 +100,12 @@ def test_management_service_injects_storage_specific_task_reporting_adapter(db_m
     assert isinstance(service._task_reporting_service._dependencies.query_adapter, SQLiteManagementQueryAdapter)
 
 
-def test_management_service_exposes_isolated_typed_capabilities(db_manager) -> None:
-    service = _build_management_service(
-        db_manager,
-        workspace_id="workspace-a",
-        repository=RelationalMemoryRepository(db_manager),
-        task_queue=SQLiteTaskQueue(db_manager),
-    )
-
-    assert isinstance(service.capabilities, ManagementCapabilities)
-    assert service.capabilities.reporting.health is service._runtime_health_service
-    assert service.capabilities.reporting.analytics is service._analytics_service
-    assert service.capabilities.maintenance.administration is service._task_administration_service
-    assert service.capabilities.mutation.service is service._mutation_history_service
-    assert service.capabilities.runtime.logs is service._runtime_log_service
-    assert service.capabilities.memory.service is service._memory_service
-    assert service.capabilities.reporting.get_health() == service.get_health()
-    assert service.capabilities.maintenance.list_tasks() == service.list_tasks()
-    assert service.capabilities.mutation.list_mutation_history().events == []
-    assert service.capabilities.runtime.list_logs().logs == []
-    assert service.capabilities.memory.list_memories().records == []
-
-
-def test_management_service_omits_legacy_curation_mode_flags(db_manager) -> None:
+def test_management_service_omits_legacy_curation_mode_flags(tmp_path) -> None:
     config = Config()
     service = ManagementService(
         ApplicationContext(
             config=config,
-            memory_path=db_manager.db_path.parent,
-            db_manager=db_manager,
-            repository=RelationalMemoryRepository(db_manager),
-            task_queue=SQLiteTaskQueue(db_manager),
+            memory_path=tmp_path,
         ),
         cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
     )
@@ -420,118 +374,6 @@ def test_management_service_resolve_scoped_workspace_id_requires_workspace_conte
 
     with pytest.raises(ValueError, match="workspace_id_required_for_workspace_scope"):
         service._resolve_scoped_workspace_id(scope="workspace", workspace_id=None)
-
-
-@pytest.mark.parametrize(
-    "task_name",
-    [
-        "project-manager",
-        "fact-checker",
-        "deduplicator",
-    ],
-)
-def test_management_service_redirects_manual_cleanup_aliases_to_memory_curator(db_manager, task_name: str) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    service = _build_management_service(
-        db_manager,
-        workspace_id="workspace-a",
-        repository=repository,
-        task_queue=task_queue,
-    )
-
-    payload = service.enqueue_background_task(task_name, force=False)
-
-    assert payload["status"] == "enqueued"
-    assert payload["task"]["task_name"] == "memory-curator"
-    assert payload["redirected_from_task_name"] == task_name
-
-
-@pytest.mark.parametrize("task_name", ["sample-task", "sample-task"])
-def test_management_service_rejects_retired_maintenance_agents_as_unknown(db_manager, task_name: str) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    service = _build_management_service(
-        db_manager,
-        workspace_id="workspace-a",
-        repository=repository,
-        task_queue=task_queue,
-    )
-
-    with pytest.raises(ValueError, match=f"unknown_background_task:{task_name}"):
-        service.enqueue_background_task(task_name, force=False)
-    assert task_queue.list_open_tasks_any_workspace("memory-curator") == []
-
-
-def test_management_service_force_enqueues_open_cleanup_task(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    service = _build_management_service(
-        db_manager,
-        workspace_id="workspace-a",
-        repository=repository,
-        task_queue=task_queue,
-    )
-
-    first = service.enqueue_background_task("memory-curator", force=False)
-    forced = service.enqueue_background_task("memory-curator", force=True)
-
-    assert first["status"] == "enqueued"
-    assert forced["status"] == "enqueued"
-    assert forced["created"] is True
-    assert forced["task"]["id"] != first["task"]["id"]
-    assert len(task_queue.list_open_tasks_any_workspace("memory-curator")) == 2
-
-
-def test_management_service_force_enqueues_cleanup_alias(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    service = _build_management_service(
-        db_manager,
-        workspace_id="workspace-a",
-        repository=repository,
-        task_queue=task_queue,
-    )
-
-    first = service.enqueue_background_task("fact-checker", force=False)
-    second = service.enqueue_background_task("memory-curator", force=False)
-    forced = service.enqueue_background_task("fact-checker", force=True)
-
-    assert first["status"] == "enqueued"
-    assert second["status"] == "already_pending"
-    assert forced["status"] == "enqueued"
-    assert forced["created"] is True
-    assert second["task"]["id"] == first["task"]["id"]
-    assert forced["task"]["id"] != first["task"]["id"]
-    assert first["redirected_from_task_name"] == "fact-checker"
-    assert forced["redirected_from_task_name"] == "fact-checker"
-    assert len(task_queue.list_open_tasks_any_workspace("memory-curator")) == 2
-
-
-def test_management_service_groups_manual_cleanup_aliases_in_run_all(db_manager) -> None:
-    repository = RelationalMemoryRepository(db_manager)
-    task_queue = SQLiteTaskQueue(db_manager)
-    service = _build_management_service(
-        db_manager,
-        workspace_id="workspace-a",
-        repository=repository,
-        task_queue=task_queue,
-    )
-
-    results = service.enqueue_all_background_tasks(force=False)
-
-    task_names = {result["task"]["task_name"] for result in results}
-    assert task_names == {
-        "ingest-system1",
-        "memory-curator",
-        "sweeper",
-    }
-    curator_result = next(result for result in results if result["task"]["task_name"] == "memory-curator")
-    assert curator_result["redirected_from_task_names"] == [
-        "project-manager",
-        "fact-checker",
-        "deduplicator",
-    ]
 
 
 def test_terminate_process_escalates_to_sigkill_when_sigterm_does_not_exit(monkeypatch) -> None:
