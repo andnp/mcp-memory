@@ -6,10 +6,11 @@ from mcp_memory.context import ApplicationContext
 from mcp_memory.core.maintenance_schedule import SWEEPER_TASK_NAME
 from mcp_memory.core.task_handlers.maintenance_housekeeping import handle_sweeper_task
 from mcp_memory.core.tasks import TaskRecord
-from mcp_memory.relational.repository import RelationalMemoryRepository
-from mcp_memory.storage.sqlite_maintenance_housekeeping import SQLiteMaintenanceHousekeeping
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_maintenance_housekeeping import PostgresMaintenanceHousekeeping
+from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
 
-pytestmark = pytest.mark.small
+pytestmark = pytest.mark.medium
 
 
 def _task(workspace_id: str = "workspace-a") -> TaskRecord:
@@ -32,9 +33,11 @@ def _task(workspace_id: str = "workspace-a") -> TaskRecord:
     )
 
 
-def test_sweeper_reports_lineage_hotspots_and_prunes_sqlite_dead_metadata(db_manager) -> None:
+def test_sweeper_reports_lineage_hotspots_and_prunes_sqlite_dead_metadata(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
     """Reports lineage hotspots and removes obsolete SQLite metadata keys."""
-    repository = RelationalMemoryRepository(db_manager)
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     child_ids = [f"child-{index:02d}" for index in range(12)]
     original = repository.create_memory(
         title="Large split original",
@@ -59,10 +62,10 @@ def test_sweeper_reports_lineage_hotspots_and_prunes_sqlite_dead_metadata(db_man
 
     result = handle_sweeper_task(
         ApplicationContext(
-            db_manager=db_manager,
+            db_manager=postgres_manager,
             repository=repository,
             workspace_id="workspace-a",
-            housekeeping=SQLiteMaintenanceHousekeeping(db_manager),
+            housekeeping=PostgresMaintenanceHousekeeping(postgres_manager),
         ),
         _task(),
     )
@@ -89,9 +92,9 @@ def test_sweeper_reports_lineage_hotspots_and_prunes_sqlite_dead_metadata(db_man
     assert refreshed.metadata == {"custom_keep": "still useful"}
 
 
-def test_sweeper_lineage_hotspots_are_empty_for_clean_memory(db_manager) -> None:
+def test_sweeper_lineage_hotspots_are_empty_for_clean_memory(postgres_manager: PostgresConnectionManager) -> None:
     """Reports no lineage hotspots for a compact clean memory."""
-    repository = RelationalMemoryRepository(db_manager)
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
     record = repository.create_memory(
         title="Focused memory",
         content="One compact durable takeaway.",
@@ -102,10 +105,10 @@ def test_sweeper_lineage_hotspots_are_empty_for_clean_memory(db_manager) -> None
 
     result = handle_sweeper_task(
         ApplicationContext(
-            db_manager=db_manager,
+            db_manager=postgres_manager,
             repository=repository,
             workspace_id="workspace-a",
-            housekeeping=SQLiteMaintenanceHousekeeping(db_manager),
+            housekeeping=PostgresMaintenanceHousekeeping(postgres_manager),
         ),
         _task(),
     )
