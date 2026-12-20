@@ -4,7 +4,7 @@
 
 `mcp-memory` is the source repository for the MCP Memory Server and its runtime.
 It is a standalone Model Context Protocol server for persistent AI memory management.
-The active product shape is relational-first, backed by one shared global SQLite store, with a thin MCP stdio proxy, a daemon/runtime layer, background maintenance agents, and a small management API/dashboard.
+The active product shape is relational-first, backed by one shared global Postgres store, with a thin MCP stdio proxy, a daemon/runtime layer, background maintenance agents, and a small management API/dashboard.
 
 This repo is also the implementation of the memory tools that agents use while working here.
 That makes this repository a dogfooding environment: use the memory system heavily, and treat gaps in the memory experience as product feedback, not just workflow friction.
