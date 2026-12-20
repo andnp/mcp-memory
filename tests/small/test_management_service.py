@@ -23,9 +23,7 @@ from mcp_memory.management.models import ExecutionAttemptHealthPayload
 from mcp_memory.management.service import ManagementService
 from mcp_memory.operational_store_rows import EmbeddingIntegrityEventSummary
 from mcp_memory.relational.repository import RelationalMemoryRepository
-from mcp_memory.storage.sqlite_task_queue import (
-    SQLiteTaskQueue,
-)
+from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 
 pytestmark = pytest.mark.small
 
@@ -62,7 +60,7 @@ def _build_management_service(
     *,
     workspace_id: str | None,
     repository: RelationalMemoryRepository | None = None,
-    task_queue: SQLiteTaskQueue | None = None,
+    task_queue: PostgresTaskQueue | None = None,
 ) -> ManagementService:
     return ManagementService(
         ApplicationContext(
