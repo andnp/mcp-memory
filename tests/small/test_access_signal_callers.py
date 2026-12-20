@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 from mcp_memory.mcp.internal_services import (
@@ -7,7 +8,11 @@ from mcp_memory.mcp.internal_services import (
     internal_search_memory_records_service,
 )
 from mcp_memory.mcp.runtime import create_runtime
-from mcp_memory.mcp.services import read_memory_record_service, search_memory_records_service
+from mcp_memory.mcp.services import (
+    read_memory_record_service,
+    search_memory_records_async_service,
+    search_memory_records_service,
+)
 from mcp_memory.storage.shared_read_cache import SharedReadCache
 
 
@@ -47,6 +52,32 @@ def test_external_search_marks_results_surfaced(monkeypatch, tmp_path: Path) -> 
     assert payload["status"] == "ok"
     assert payload["results"], "external search should return the seeded record"
     assert runtime.repository.get_memory(memory_id).last_surfaced_at is not None
+
+
+def test_async_external_search_marks_results_surfaced(monkeypatch, tmp_path: Path) -> None:
+    runtime, memory_id = _runtime_with_memory(monkeypatch, tmp_path, "asyncsearch")
+
+    payload = asyncio.run(
+        search_memory_records_async_service(runtime, {"query": "asyncsearch", "limit": 5})
+    )
+
+    assert payload["status"] == "ok"
+    assert payload["results"], "async external search should return the seeded record"
+    assert runtime.repository.get_memory(memory_id).last_surfaced_at is not None
+
+
+def test_async_internal_search_does_not_mark_results_surfaced(monkeypatch, tmp_path: Path) -> None:
+    runtime, memory_id = _runtime_with_memory(monkeypatch, tmp_path, "asyncinternal")
+
+    payload = asyncio.run(
+        search_memory_records_async_service(
+            runtime, {"query": "asyncinternal", "limit": 5}, caller_kind="internal"
+        )
+    )
+
+    assert payload["status"] == "ok"
+    assert payload["results"], "async internal search should return the seeded record"
+    assert runtime.repository.get_memory(memory_id).last_surfaced_at is None
 
 
 def _access_signals(runtime, memory_id: str) -> tuple[int, float, str | None]:

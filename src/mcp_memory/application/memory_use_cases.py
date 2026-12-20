@@ -171,6 +171,15 @@ def _counts_as_external_use(caller_kind: str) -> bool:
     return caller_kind == "external"
 
 
+def _mark_results_surfaced(
+    ctx: MemoryReadDependencies, memory_ids: list[str], *, caller_kind: str
+) -> None:
+    surface_tracker = ctx.surface_tracker or ctx.repository
+    touch_last_surfaced = getattr(surface_tracker, "touch_last_surfaced", None)
+    if _counts_as_external_use(caller_kind) and memory_ids and callable(touch_last_surfaced):
+        touch_last_surfaced(memory_ids, datetime.now(UTC).isoformat(), best_effort=True)
+
+
 def _search_memory_records(
     ctx: MemoryReadDependencies,
     arguments: dict,
@@ -391,14 +400,7 @@ def _search_memory_records(
     )
     duration_ms = (perf_counter() - started_at) * 1000.0
     surfaced_memory_ids = [result.memory_id for result in results]
-    surface_tracker = ctx.surface_tracker or ctx.repository
-    touch_last_surfaced = getattr(surface_tracker, "touch_last_surfaced", None)
-    if _counts_as_external_use(caller_kind) and surfaced_memory_ids and callable(touch_last_surfaced):
-        touch_last_surfaced(
-            surfaced_memory_ids,
-            datetime.now(UTC).isoformat(),
-            best_effort=True,
-        )
+    _mark_results_surfaced(ctx, surfaced_memory_ids, caller_kind=caller_kind)
     search_epochs = (
         _resolve_search_epochs(ctx)
         if _shared_read_cache_enabled(
@@ -562,6 +564,7 @@ async def _search_memory_records_async(
     ]
     raw_search_results: Sequence[object] | None = outcome.results
     surfaced_memory_ids = [result.memory_id for result in results]
+    _mark_results_surfaced(ctx, surfaced_memory_ids, caller_kind=caller_kind)
     duration_ms = (perf_counter() - started_at) * 1000.0
     telemetry.record_search(
         caller_kind=caller_kind,
