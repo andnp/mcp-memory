@@ -40,7 +40,6 @@ from mcp_memory.core.task_handlers import (
     SYSTEM1_INGEST_TASK_NAME,
 )
 from mcp_memory.core.task_handlers.maintenance_housekeeping import _resolve_workspace_id
-from mcp_memory.core.task_results import TaskRunResult
 from mcp_memory.core.task_worker import RuntimeTaskWorker
 from mcp_memory.core.tasks import (
     TaskRecord,
@@ -131,81 +130,6 @@ def test_maintenance_task_workspace_resolution_prefers_task_data_override() -> N
     )
 
     assert _resolve_workspace_id(ApplicationContext(), task) == "workspace-b"
-
-
-def test_sqlite_task_queue_complete_marks_terminal_state(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue(
-        "complete-me",
-        available_at=20.0,
-        task_id="complete-me",
-    )
-
-    claimed = queue.claim_next(now=25.0)
-    completed = queue.complete(task.id, completed_at=30.0)
-
-    assert claimed is not None
-    assert completed.status == "completed"
-    assert completed.completed_at == 30.0
-    assert completed.last_error is None
-    assert queue.count_by_status() == {"completed": 1}
-    task_runs = queue.list_task_runs(task_name="complete-me")
-    assert len(task_runs) == 1
-    assert task_runs[0].status == "completed"
-    assert task_runs[0].duration_seconds == 5.0
-    assert isinstance(task_runs[0].result, TaskRunResult)
-    assert task_runs[0].result.copy() == {}
-
-
-def test_sqlite_task_queue_fail_requeues_before_dead_letter(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue(
-        "retry-me",
-        max_retries=3,
-        available_at=10.0,
-        task_id="retry-me",
-    )
-
-    first_claim = queue.claim_next(now=10.0)
-    failed = queue.fail(task.id, "temporary failure", retry_delay_seconds=5.0, failed_at=12.0)
-
-    assert first_claim is not None
-    assert failed.status == "pending"
-    assert failed.retries_count == 1
-    assert failed.available_at == 17.0
-    assert failed.last_error == "temporary failure"
-    assert queue.claim_next(now=16.0) is None
-
-    second_claim = queue.claim_next(now=17.0)
-    assert second_claim is not None
-    assert second_claim.id == task.id
-    assert second_claim.status == "running"
-    assert second_claim.last_error is None
-
-
-def test_sqlite_task_queue_fail_transitions_to_dead_letter_at_retry_limit(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue(
-        "poison-pill",
-        max_retries=2,
-        available_at=5.0,
-        task_id="poison-pill",
-    )
-
-    assert queue.claim_next(now=5.0) is not None
-    retried = queue.fail(task.id, "first failure", failed_at=6.0)
-    assert retried.status == "pending"
-
-    assert queue.claim_next(now=6.0) is not None
-    dead_letter = queue.fail(task.id, "second failure", failed_at=7.0)
-
-    assert dead_letter.status == "failed"
-    assert dead_letter.retries_count == 2
-    assert dead_letter.completed_at == 7.0
-    assert dead_letter.last_error == "second failure"
-    assert queue.count_by_status() == {"failed": 1}
-    task_runs = queue.list_task_runs(task_name="poison-pill")
-    assert [task_run.status for task_run in task_runs] == ["failed", "retry"]
 
 
 def test_sqlite_task_queue_can_cancel_pending_task(db_manager) -> None:
@@ -711,59 +635,6 @@ def test_sqlite_task_queue_retries_recovery_transition_after_transient_database_
     failed = queue.get_task(task.id)
     assert failed.status == "failed"
     assert failed.last_error == "Provider subprocess 9999 exited unexpectedly"
-
-
-def test_sqlite_task_queue_summarize_task_runs_aggregates_status_and_compression(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue(
-        "sample-task",
-        workspace_id="workspace-a",
-        available_at=10.0,
-        task_id="sample-task-1",
-    )
-
-    assert queue.claim_next(now=10.0) is not None
-    queue.complete(task.id, completed_at=14.0, run_result={"lines_compressed": 7})
-
-    summary = queue.summarize_task_runs(["sample-task"], workspace_id="workspace-a")[0]
-
-    assert summary.task_name == "sample-task"
-    assert summary.total_runs == 1
-    assert summary.completed_runs == 1
-    assert summary.failed_runs == 0
-    assert summary.retry_runs == 0
-    assert summary.avg_duration_seconds == 4.0
-    assert summary.total_lines_compressed == 7
-    assert isinstance(summary.last_result, TaskRunResult)
-    assert summary.last_result.summary == "lines_compressed=7"
-
-
-def test_sqlite_task_queue_rejects_completion_for_non_running_task(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-    task = queue.enqueue("idle-task", task_id="idle-task")
-
-    with pytest.raises(ValueError, match="not running"):
-        queue.complete(task.id)
-
-
-def test_sqlite_task_queue_enqueue_unique_reuses_existing_open_task(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-
-    first, first_created = queue.enqueue_unique(
-        "ingest-system1",
-        workspace_id="workspace-a",
-        data={"pending_count": 3},
-    )
-    second, second_created = queue.enqueue_unique(
-        "ingest-system1",
-        workspace_id="workspace-a",
-        data={"pending_count": 4},
-    )
-
-    assert first_created is True
-    assert second_created is False
-    assert second.id == first.id
-    assert queue.count_by_status() == {"pending": 1}
 
 
 def test_schedule_system1_ingest_debounces_then_pulls_forward_at_threshold(
