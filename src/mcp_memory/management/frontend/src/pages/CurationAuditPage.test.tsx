@@ -25,7 +25,6 @@ describe('CurationAuditPage', () => {
             run_states: { terminal: 1 },
             history: { applied_event_count: 1, restorable_event_count: 1 },
             verified_yield: 1,
-            specialist_routes: { total: 1, by_family: { taxonomist: 1 }, by_reason: { needs_different_specialist: 1 }, by_status: { open: 1 } },
             no_op_runs: 0,
           },
         });

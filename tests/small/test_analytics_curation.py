@@ -64,24 +64,6 @@ def test_curation_metrics_use_persisted_receipts_and_history_not_provider_claims
         """,
         (memory_id, "cooldown", 2, (now + timedelta(hours=2)).isoformat()),
     )
-    connection.execute(
-        """
-        INSERT INTO work_items (
-            id, family_key, execution_lane, payload_json, status,
-            available_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            str(uuid4()),
-            "graph_link_review",
-            "agentic",
-            json.dumps({"route_kind": "specialist_route", "primary_family": "graph_linker", "reason_code": "needs_different_specialist"}),
-            "pending",
-            now.timestamp(),
-            now.timestamp(),
-            now.timestamp(),
-        ),
-    )
     connection.commit()
 
     metrics = build_curation_metrics(db_manager, window_hours=24, now=now.timestamp())
@@ -92,7 +74,6 @@ def test_curation_metrics_use_persisted_receipts_and_history_not_provider_claims
     assert metrics.no_op_runs == 1
     assert metrics.candidate.no_op_candidates == 1
     assert metrics.candidate.cooldown_candidates == 1
-    assert metrics.specialist_routes.by_family == {"graph_linker": 1}
     assert metrics.provider_disclosure.by_provider == {"provider-claim-only": 1}
     assert metrics.history.restorable_event_count == 1
     assert metrics.history.restore_available is True
@@ -124,7 +105,7 @@ def test_curation_metrics_pass_explicit_query_adapter_to_runner() -> None:
     metrics = build_curation_metrics(db_manager, query_adapter=ExplicitAdapter(), now=0.0)
 
     assert metrics.run_states == {}
-    assert len(seen) == 7
+    assert len(seen) == 6
     assert all(manager is db_manager for manager in seen)
 
 

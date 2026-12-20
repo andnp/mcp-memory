@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import time
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -15,7 +15,6 @@ from mcp_memory.management.models import (
     CurationMetricsPayload,
     CurationProviderDisclosurePayload,
     CurationQualityMetricsPayload,
-    CurationSpecialistRouteMetricsPayload,
 )
 from mcp_memory.utils.sql_portable_runner import (
     ManagementQueryAdapter,
@@ -154,18 +153,6 @@ def build_curation_metrics(
     )
     restores = [row for row in restore_rows if _in_window(row.get("created_at"), cutoff)]
 
-    route_rows = runner.fetchall(
-        """
-        SELECT family_key, status, payload_json, created_at
-        FROM work_items
-        """
-    )
-    routes = [
-        row
-        for row in route_rows
-        if _in_window(row.get("created_at"), cutoff) and _is_specialist_route(row.get("payload_json"))
-    ]
-
     run_states = Counter(_text(row.get("state"), "unknown") for row in runs)
     run_outcomes = Counter(_text(row.get("outcome"), "unknown") for row in runs if row.get("outcome") is not None)
     rejection_reasons = Counter(
@@ -279,7 +266,6 @@ def build_curation_metrics(
             no_op_candidates=candidate_no_op_count,
             cooldown_candidates=cooldown_count,
         ),
-        specialist_routes=_build_specialist_routes(routes),
         provider_disclosure=CurationProviderDisclosurePayload(
             mutation_events_with_provider=sum(1 for row in events if row.get("provider_id") is not None),
             mutation_events_without_provider=sum(1 for row in events if row.get("provider_id") is None),
@@ -362,27 +348,6 @@ def build_curation_metrics(
     )
 
 
-def _build_specialist_routes(rows: Sequence[Mapping[str, object]]) -> CurationSpecialistRouteMetricsPayload:
-    by_family: Counter[str] = Counter()
-    by_reason: Counter[str] = Counter()
-    by_status: Counter[str] = Counter()
-    for row in rows:
-        payload = _json_mapping(row.get("payload_json"))
-        family = _text(payload.get("primary_family"), _text(row.get("family_key"), "unknown"))
-        reason = _text(payload.get("reason_code"), "unknown")
-        by_family[family] += 1
-        by_reason[reason] += 1
-        by_status[_text(row.get("status"), "unknown")] += 1
-    return CurationSpecialistRouteMetricsPayload(
-        total=len(rows),
-        by_family=dict(sorted(by_family.items())),
-        by_reason=dict(sorted(by_reason.items())),
-        by_status=dict(sorted(by_status.items())),
-    )
-
-
-def _is_specialist_route(value: object) -> bool:
-    return _json_mapping(value).get("route_kind") == "specialist_route"
 
 
 def _mutation_category(operation: str) -> str:

@@ -1148,13 +1148,6 @@ class CurationCandidateMetricsPayload(BaseModel):
     cooldown_candidates: int = 0
 
 
-class CurationSpecialistRouteMetricsPayload(BaseModel):
-    total: int = 0
-    by_family: dict[str, int] = Field(default_factory=dict)
-    by_reason: dict[str, int] = Field(default_factory=dict)
-    by_status: dict[str, int] = Field(default_factory=dict)
-
-
 class CurationProviderDisclosurePayload(BaseModel):
     mutation_events_with_provider: int = 0
     mutation_events_without_provider: int = 0
@@ -1202,7 +1195,6 @@ class CurationMetricsPayload(BaseModel):
     rejection_reasons: dict[str, int] = Field(default_factory=dict)
     no_op_runs: int = 0
     candidate: CurationCandidateMetricsPayload = Field(default_factory=CurationCandidateMetricsPayload)
-    specialist_routes: CurationSpecialistRouteMetricsPayload = Field(default_factory=CurationSpecialistRouteMetricsPayload)
     provider_disclosure: CurationProviderDisclosurePayload = Field(default_factory=CurationProviderDisclosurePayload)
     history: CurationHistoryMetricsPayload = Field(default_factory=CurationHistoryMetricsPayload)
     retrieval_quality: CurationQualityMetricsPayload = Field(default_factory=CurationQualityMetricsPayload)

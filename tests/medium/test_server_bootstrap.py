@@ -125,22 +125,10 @@ async def test_call_internal_memory_tool_can_claim_compatible_work_batches(monke
     assert runtime.work_items is not None
 
     try:
-        lightweight_specs = [
-            ("memory_tagging", "tag-memory"),
-            ("graph_link_review", "graph-memory"),
-            ("conflict_review", "conflict-memory"),
-        ]
         structural_specs = [
             ("memory_curation_review", ["curator-a", "curator-b"]),
             ("memory_dedup_review", ["dedup-a", "dedup-b"]),
         ]
-        for family_key, memory_id in lightweight_specs:
-            runtime.work_items.enqueue_unique(
-                family_key=family_key,
-                execution_lane="agentic",
-                workspace_id=runtime.workspace_id,
-                payload={"memory_id": memory_id, "workspace_id": runtime.workspace_id},
-            )
         for family_key, seed_memory_ids in structural_specs:
             runtime.work_items.enqueue_unique(
                 family_key=family_key,
@@ -148,29 +136,6 @@ async def test_call_internal_memory_tool_can_claim_compatible_work_batches(monke
                 workspace_id=runtime.workspace_id,
                 payload={"seed_memory_ids": seed_memory_ids, "workspace_id": runtime.workspace_id},
             )
-
-        lightweight_result = await call_internal_memory_tool(
-            runtime,
-            "internal_get_compatible_work_batch",
-            {
-                "task_id": "compat-lightweight-task",
-                "compatibility_group": "lightweight_review",
-                "execution_lane": "agentic",
-                "workspace_id": runtime.workspace_id,
-                "limit": 5,
-            },
-        )
-        lightweight_payload = json.loads(lightweight_result[0].text)
-
-        assert lightweight_payload["status"] == "ok"
-        assert lightweight_payload["compatibility_group"] == "lightweight_review"
-        assert lightweight_payload["family_keys"] == ["memory_tagging", "graph_link_review", "conflict_review"]
-        assert lightweight_payload["claimed_count"] == 3
-        assert {record["family_key"] for record in lightweight_payload["records"]} == {
-            "memory_tagging",
-            "graph_link_review",
-            "conflict_review",
-        }
 
         structural_result = await call_internal_memory_tool(
             runtime,

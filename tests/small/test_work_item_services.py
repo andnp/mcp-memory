@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core.ports.work_items import EXECUTION_LANE_AGENTIC, WORK_FAMILY_MEMORY_TAGGING
+from mcp_memory.core.ports.work_items import EXECUTION_LANE_AGENTIC, WORK_FAMILY_MEMORY_EMBEDDING_REPAIR
 from mcp_memory.core.task_handlers import CURATOR_TASK_NAME
 from mcp_memory.core.tasks import SQLiteTaskQueue
 from mcp_memory.mcp.internal_tools import get_internal_maintenance_tools
@@ -72,14 +72,14 @@ def test_internal_get_work_batch_claims_family_specific_work_items(db_manager) -
     ctx = _build_ctx(db_manager)
     assert ctx.work_items is not None
     first, created_first = ctx.work_items.enqueue_unique(
-        family_key=WORK_FAMILY_MEMORY_TAGGING,
+        family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
         execution_lane=EXECUTION_LANE_AGENTIC,
         workspace_id="workspace-a",
         idempotency_key="memory_tagging:one",
         payload={"memory_id": "memory-one"},
     )
     second, created_second = ctx.work_items.enqueue_unique(
-        family_key=WORK_FAMILY_MEMORY_TAGGING,
+        family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
         execution_lane=EXECUTION_LANE_AGENTIC,
         workspace_id="workspace-a",
         idempotency_key="memory_tagging:two",
@@ -91,7 +91,7 @@ def test_internal_get_work_batch_claims_family_specific_work_items(db_manager) -
         ctx,
         {
             "task_id": "sample-task-work-batch",
-            "family_key": WORK_FAMILY_MEMORY_TAGGING,
+            "family_key": WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
             "execution_lane": EXECUTION_LANE_AGENTIC,
             "workspace_id": "workspace-a",
             "limit": 2,
@@ -104,7 +104,7 @@ def test_internal_get_work_batch_claims_family_specific_work_items(db_manager) -
         {"memory_id": "memory-one"},
         {"memory_id": "memory-two"},
     ]
-    running_items = ctx.work_items.list_items(status="running", family_key=WORK_FAMILY_MEMORY_TAGGING)
+    running_items = ctx.work_items.list_items(status="running", family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR)
     assert [record.lease_owner for record in running_items] == ["sample-task-work-batch", "sample-task-work-batch"]
 
 
@@ -127,14 +127,14 @@ def test_internal_get_work_batch_uses_running_task_scope_for_global_tasks(db_man
         workspace_id=None,
     )
     global_item, created_global = ctx.work_items.enqueue_unique(
-        family_key=WORK_FAMILY_MEMORY_TAGGING,
+        family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
         execution_lane=EXECUTION_LANE_AGENTIC,
         workspace_id=None,
         idempotency_key="memory_tagging:global",
         payload={"memory_id": "memory-global"},
     )
     _, created_local = ctx.work_items.enqueue_unique(
-        family_key=WORK_FAMILY_MEMORY_TAGGING,
+        family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
         execution_lane=EXECUTION_LANE_AGENTIC,
         workspace_id="workspace-a",
         idempotency_key="memory_tagging:local",
@@ -146,7 +146,7 @@ def test_internal_get_work_batch_uses_running_task_scope_for_global_tasks(db_man
         ctx,
         {
             "task_id": "sample-task-global-task",
-            "family_key": WORK_FAMILY_MEMORY_TAGGING,
+            "family_key": WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
             "execution_lane": EXECUTION_LANE_AGENTIC,
             "limit": 2,
         },
@@ -161,7 +161,7 @@ def test_internal_get_work_batch_treats_global_workspace_argument_as_global_scop
     ctx = _build_ctx(db_manager)
     assert ctx.work_items is not None
     global_item, created = ctx.work_items.enqueue_unique(
-        family_key=WORK_FAMILY_MEMORY_TAGGING,
+        family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
         execution_lane=EXECUTION_LANE_AGENTIC,
         workspace_id=None,
         idempotency_key="memory_tagging:legacy-global",
@@ -173,7 +173,7 @@ def test_internal_get_work_batch_treats_global_workspace_argument_as_global_scop
         ctx,
         {
             "task_id": "sample-task-global-argument",
-            "family_key": WORK_FAMILY_MEMORY_TAGGING,
+            "family_key": WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
             "execution_lane": EXECUTION_LANE_AGENTIC,
             "workspace_id": "global",
             "limit": 1,
@@ -240,7 +240,7 @@ def test_internal_work_item_lifecycle_tools_heartbeat_complete_and_reclaim_expir
     ctx = _build_ctx(db_manager)
     assert ctx.work_items is not None
     created, is_new = ctx.work_items.enqueue_unique(
-        family_key=WORK_FAMILY_MEMORY_TAGGING,
+        family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
         execution_lane=EXECUTION_LANE_AGENTIC,
         workspace_id="workspace-a",
         idempotency_key="memory_tagging:lifecycle",
@@ -252,7 +252,7 @@ def test_internal_work_item_lifecycle_tools_heartbeat_complete_and_reclaim_expir
         ctx,
         {
             "task_id": "sample-task-first",
-            "family_key": WORK_FAMILY_MEMORY_TAGGING,
+            "family_key": WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
             "execution_lane": EXECUTION_LANE_AGENTIC,
             "workspace_id": "workspace-a",
             "limit": 1,
@@ -275,7 +275,7 @@ def test_internal_work_item_lifecycle_tools_heartbeat_complete_and_reclaim_expir
     assert heartbeat_payload["record"]["lease_expires_at"] > first_expiry
 
     reclaimed = ctx.work_items.claim_batch(
-        family_key=WORK_FAMILY_MEMORY_TAGGING,
+        family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
         execution_lane=EXECUTION_LANE_AGENTIC,
         lease_owner="sample-task-second",
         limit=1,
@@ -301,14 +301,14 @@ def test_internal_work_item_lifecycle_tools_defer_and_release(db_manager) -> Non
     ctx = _build_ctx(db_manager)
     assert ctx.work_items is not None
     first, first_created = ctx.work_items.enqueue_unique(
-        family_key=WORK_FAMILY_MEMORY_TAGGING,
+        family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
         execution_lane=EXECUTION_LANE_AGENTIC,
         workspace_id="workspace-a",
         idempotency_key="memory_tagging:defer",
         payload={"memory_id": "memory-defer"},
     )
     second, second_created = ctx.work_items.enqueue_unique(
-        family_key=WORK_FAMILY_MEMORY_TAGGING,
+        family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
         execution_lane=EXECUTION_LANE_AGENTIC,
         workspace_id="workspace-a",
         idempotency_key="memory_tagging:release",
@@ -320,7 +320,7 @@ def test_internal_work_item_lifecycle_tools_defer_and_release(db_manager) -> Non
         ctx,
         {
             "task_id": "sample-task-batch",
-            "family_key": WORK_FAMILY_MEMORY_TAGGING,
+            "family_key": WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
             "execution_lane": EXECUTION_LANE_AGENTIC,
             "workspace_id": "workspace-a",
             "limit": 2,

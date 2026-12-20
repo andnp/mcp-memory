@@ -672,12 +672,6 @@ export interface CurationMetricsPayload {
     no_op_candidates: number;
     cooldown_candidates: number;
   };
-  specialist_routes: {
-    total: number;
-    by_family: Record<string, number>;
-    by_reason: Record<string, number>;
-    by_status: Record<string, number>;
-  };
   provider_disclosure: {
     mutation_events_with_provider: number;
     mutation_events_without_provider: number;

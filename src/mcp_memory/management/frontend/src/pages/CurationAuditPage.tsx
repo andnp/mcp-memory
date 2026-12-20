@@ -225,7 +225,6 @@ export function CurationAuditPage() {
     [selectedRecords],
   );
   const curation = metricsQuery.data?.curation;
-  const specialistRoutes = curation?.specialist_routes;
   const protections = eligibilityQuery.data?.protections ?? {};
   const selectedProtections = protectionMemoryId ? protections[protectionMemoryId] ?? [] : [];
   const canRestore = Boolean(
@@ -360,7 +359,6 @@ export function CurationAuditPage() {
           <article className="metric-card"><p className="panel-title">Applied history</p><p className="mt-1 text-lg font-semibold text-text">{curation?.history.applied_event_count ?? '—'}</p></article>
           <article className="metric-card"><p className="panel-title">Restorable events</p><p className="mt-1 text-lg font-semibold text-text">{curation?.history.restorable_event_count ?? '—'}</p></article>
           <article className="metric-card"><p className="panel-title">Verified yield</p><p className="mt-1 text-lg font-semibold text-text">{curation ? `${(curation.verified_yield * 100).toFixed(1)}%` : '—'}</p></article>
-          <article className="metric-card"><p className="panel-title">Specialist routes</p><p className="mt-1 text-lg font-semibold text-text">{specialistRoutes?.total ?? '—'}</p></article>
           <article className="metric-card"><p className="panel-title">No-op runs</p><p className="mt-1 text-lg font-semibold text-text">{curation?.no_op_runs ?? '—'}</p></article>
         </section>
         <section className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -438,15 +436,6 @@ export function CurationAuditPage() {
                   <div className="rounded-lg border border-border bg-ink/60 p-2.5"><p className="panel-title">Action</p><p className="mt-1 break-words text-xs text-text">{receipt ? `${receipt.operation} · ${receipt.action_id.slice(0, 12)}` : '—'}</p><p className="mt-1 text-[10px] text-muted">{receipt?.affected_ids.length ?? 0} affected record(s)</p></div>
                 </div>
                 {run?.rejection_codes?.length ? <p className="mt-3 text-xs text-yellow-200">Rejections: {run.rejection_codes.join(', ')}</p> : null}
-              </section>
-
-              <section className="panel p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="panel-title">Specialist routing</p><h2 className="mt-1 text-base font-semibold text-text">Ownership and route evidence</h2></div><span className="text-xs text-text">Selected family: {selectedEvent.family ?? '—'}</span></div>
-                <div className="mt-3 space-y-2 text-xs text-muted">
-                  <p>Total routes: <span className="text-text">{specialistRoutes?.total ?? 0}</span> · by family: <span className="text-text">{formatCountMap(specialistRoutes?.by_family)}</span></p>
-                  <p>Reasons: <span className="text-text">{formatCountMap(specialistRoutes?.by_reason)}</span></p>
-                  <p>Status: <span className="text-text">{formatCountMap(specialistRoutes?.by_status)}</span></p>
-                </div>
               </section>
 
               <section className="panel p-4">
