@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import cast
@@ -9,7 +10,6 @@ import pytest
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.curation_records import CurationActionReceipt, CurationReceiptState, CurationRun
-from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.daemon_dispatch import dispatch_management_request
 from mcp_memory.daemon_ports import ManagementControllerPort
 from mcp_memory.management.service import ManagementService
@@ -20,18 +20,35 @@ from mcp_memory.mutation_history import (
     RecordRevision,
     RevisionRole,
 )
-from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
+from mcp_memory.storage.postgres import ensure_postgres_schema
+from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_curation_store import PostgresCurationStore
+from mcp_memory.storage.postgres_mutation_history_store import PostgresMutationHistoryStore
+from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
 
 pytestmark = pytest.mark.medium
 
 
-def _service(db_manager, mutation_history, curation) -> ManagementService:
+@pytest.fixture
+def runtime(postgres_storage_config) -> Iterator[SimpleNamespace]:
+    ensure_postgres_schema(postgres_storage_config)
+    manager = PostgresConnectionManager(postgres_storage_config)
+    yield SimpleNamespace(
+        repository=PostgresRelationalMemoryRepository(manager),
+        mutation_history=PostgresMutationHistoryStore(manager),
+        curation=PostgresCurationStore(manager),
+    )
+    manager.close()
+
+
+def _service(runtime, tmp_path) -> ManagementService:
     return ManagementService(
         ApplicationContext(
-            db_manager=db_manager,
-            memory_path=db_manager.db_path.parent,
-            mutation_history=mutation_history,
-            curation=curation,
+            db_manager=None,
+            memory_path=tmp_path,
+            repository=runtime.repository,
+            mutation_history=runtime.mutation_history,
+            curation=runtime.curation,
         ).management_view(),
         cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
     )
@@ -41,6 +58,16 @@ def _seed_event(runtime, *, created_at: datetime, with_receipt: bool = False) ->
     event_id = uuid4()
     run_id = uuid4() if with_receipt else None
     action_id = uuid4() if with_receipt else None
+    memory_id = uuid4()
+    if run_id is not None:
+        runtime.curation.create_run(
+            CurationRun(
+                run_id=run_id,
+                frontier_key="frontier",
+                context_fingerprint="fingerprint",
+            )
+        )
+    runtime.repository.create_memory("Before title", "content", ["workspace"], memory_id=str(memory_id))
     event = runtime.mutation_history.append_event(
         MutationEvent(
             id=event_id,
@@ -54,7 +81,6 @@ def _seed_event(runtime, *, created_at: datetime, with_receipt: bool = False) ->
             created_at=created_at,
         )
     )
-    memory_id = uuid4()
     runtime.mutation_history.append_record_revisions(
         [
             RecordRevision(
@@ -71,13 +97,6 @@ def _seed_event(runtime, *, created_at: datetime, with_receipt: bool = False) ->
         ]
     )
     if run_id is not None and action_id is not None:
-        runtime.curation.create_run(
-            CurationRun(
-                run_id=run_id,
-                frontier_key="frontier",
-                context_fingerprint="fingerprint",
-            )
-        )
         runtime.curation.put_receipt(
             CurationActionReceipt(
                 run_id=run_id,
@@ -94,17 +113,12 @@ def _seed_event(runtime, *, created_at: datetime, with_receipt: bool = False) ->
     return event
 
 
-def test_management_history_is_paginated_filtered_and_receipt_linked(db_manager) -> None:
-    runtime = SimpleNamespace(
-        db_manager=db_manager,
-        mutation_history=SQLiteMutationHistoryStore(db_manager),
-        curation=SQLiteCurationStore(db_manager),
-    )
+def test_management_history_is_paginated_filtered_and_receipt_linked(runtime, tmp_path) -> None:
     now = datetime.now(UTC)
     newest = _seed_event(runtime, created_at=now, with_receipt=True)
     _seed_event(runtime, created_at=now - timedelta(seconds=1))
     _seed_event(runtime, created_at=now - timedelta(seconds=2))
-    service = _service(db_manager, runtime.mutation_history, runtime.curation)
+    service = _service(runtime, tmp_path)
 
     page = dispatch_management_request(
         SimpleNamespace(service=service),
@@ -119,14 +133,9 @@ def test_management_history_is_paginated_filtered_and_receipt_linked(db_manager)
     assert page["events"][0]["receipt"]["mutation_event_id"] == str(newest.id)
 
 
-def test_management_history_detail_and_diff_use_bounded_authoritative_revisions(db_manager) -> None:
-    runtime = SimpleNamespace(
-        db_manager=db_manager,
-        mutation_history=SQLiteMutationHistoryStore(db_manager),
-        curation=SQLiteCurationStore(db_manager),
-    )
+def test_management_history_detail_and_diff_use_bounded_authoritative_revisions(runtime, tmp_path) -> None:
     event = _seed_event(runtime, created_at=datetime.now(UTC), with_receipt=True)
-    service = _service(db_manager, runtime.mutation_history, runtime.curation)
+    service = _service(runtime, tmp_path)
 
     detail = dispatch_management_request(
         SimpleNamespace(service=service),
