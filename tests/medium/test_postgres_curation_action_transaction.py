@@ -529,3 +529,31 @@ def test_postgres_committed_action_invalidates_affected_derivative_caches(postgr
     assert cache.load_projection_entry(str(first.id)) is None
     assert cache.load_search_response(request) is None
     manager.close()
+
+
+def test_postgres_action_commits_content_link_and_keyword_index_together(postgres_storage_config) -> None:
+    """A committed multi-record action makes its content, link, and keyword index changes visible together."""
+    manager, repository, run, first, second = _seed(postgres_storage_config)
+
+    def apply(transaction):
+        transaction.update_memory(str(first.id), content="Updated content", tags=["new"])
+        transaction.add_link(str(first.id), str(second.id), "supports", "action link")
+        return MutationResult("rewrite_memory", [first.id, second.id])
+
+    receipt = PostgresCurationActionStore(manager).execute_action(
+        run_id=run.run_id,
+        action_id=uuid4(),
+        target_ids=[str(second.id), str(first.id), str(first.id)],
+        expected_tokens={str(first.id): record_token(first), str(second.id): record_token(second)},
+        apply=apply,
+        operation="rewrite_memory",
+    )
+
+    assert receipt.status.value == "applied_unverified"
+    assert receipt.mutation_event_id is not None
+    updated = repository.get_memory(str(first.id))
+    assert updated is not None
+    assert updated.content == "Updated content"
+    assert repository.get_links(str(first.id))[0].link_type == "SUPPORTS"
+    assert repository.search_keyword_memory_ids("new") == [str(first.id)]
+    manager.close()
