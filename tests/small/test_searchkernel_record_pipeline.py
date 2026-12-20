@@ -656,7 +656,7 @@ def test_pipeline_keeps_fusion_and_expansion_disabled_by_default() -> None:
     assert kernel_config.synonym_expansion_enabled is False
     assert kernel_config.rerank_budget == 10
     assert pipeline._pipeline._routing_fingerprint == (
-        "record-search-v1:rerank:cross_encoder:10:BAAI/bge-reranker-v2-m3:blend0.5"
+        "record-search-v1:rerank:cross_encoder:10:cross-encoder/ms-marco-MiniLM-L-6-v2:blend0.5"
     )
     assert kernel_config.artifact_confidence_threshold == (
         RecordSearchConfig().artifact_confidence_threshold

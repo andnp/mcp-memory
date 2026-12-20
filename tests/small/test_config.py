@@ -157,10 +157,10 @@ def test_searchkernel_defaults_to_lenient_failure_mode() -> None:
     assert config.query_expansion_policy == "vector"
     assert config.rerank_policy == "cross_encoder"
     assert config.rerank_budget == 10
-    assert config.rerank_model == "BAAI/bge-reranker-v2-m3"
+    assert config.rerank_model == "cross-encoder/ms-marco-MiniLM-L-6-v2"
     assert config.rerank_blend_weight == 0.5
     assert config.active_feature_fingerprint() == (
-        "rerank:cross_encoder:10:BAAI/bge-reranker-v2-m3:blend0.5"
+        "rerank:cross_encoder:10:cross-encoder/ms-marco-MiniLM-L-6-v2:blend0.5"
     )
 
 
@@ -339,7 +339,7 @@ def test_default_config_is_created_once(tmp_path: Path) -> None:
     assert loaded.daemon.port == 4242
     assert loaded.searchkernel.rerank_policy == "cross_encoder"
     assert loaded.searchkernel.rerank_budget == 10
-    assert loaded.searchkernel.rerank_model == "BAAI/bge-reranker-v2-m3"
+    assert loaded.searchkernel.rerank_model == "cross-encoder/ms-marco-MiniLM-L-6-v2"
     assert loaded.maintenance.archived_memory_retention_days == 90
     assert loaded.maintenance.memory_gc_batch_size == 100
     assert loaded.maintenance.dangling_link_gc_batch_size == 100

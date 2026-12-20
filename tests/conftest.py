@@ -65,10 +65,9 @@ def _fake_cross_encoder_scorer(model_name: str) -> Callable[[str, list[str]], li
 def stub_cross_encoder_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the default cross_encoder rerank policy from loading a real model.
 
-    The default policy now builds a real cross-encoder pipeline, and this
-    machine may have BAAI/bge-reranker-v2-m3 cached locally from unrelated
-    use, so tests would otherwise load ~2GB of real weights whenever a test
-    builds a pipeline with an unmodified default config.
+    The default policy builds a real cross-encoder pipeline, so tests would
+    otherwise load (or try to download) real weights whenever a test builds
+    a pipeline with an unmodified default config.
     """
     monkeypatch.setattr(
         searchkernel_record_pipeline, "_load_cross_encoder", _fake_cross_encoder_scorer
