@@ -1,5 +1,3 @@
-from mcp_memory.curation_store import SQLiteCurationStore
-from mcp_memory.mutation_history_store import SQLiteMutationHistoryStore
 
 from .bootstrap import StorageBootstrapState
 from .factory import build_storage_runtime_components
@@ -48,8 +46,6 @@ __all__ = [
     "PostgresRuntimeLogRepository",
     "PostgresStructuredLogHandler",
     "PostgresTaskExecutionAttemptRepository",
-    "SQLiteCurationStore",
-    "SQLiteMutationHistoryStore",
     "SessionManager",
     "StorageBackendResources",
     "StorageBootstrapSpec",
