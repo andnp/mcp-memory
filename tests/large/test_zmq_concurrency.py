@@ -77,6 +77,7 @@ async def test_zmq_server_handles_concurrent_clients_and_request_workspace_conte
             "record_thought",
             "search_memory_records",
             "read_memory_records",
+            "update_memory_record",
         }
 
         first_result = _decode_tool_response(first_payload)
