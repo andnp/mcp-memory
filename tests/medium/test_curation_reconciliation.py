@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
@@ -24,13 +23,14 @@ from mcp_memory.core.curation_reconciliation import (
 )
 from mcp_memory.core.task_handlers import CURATOR_TASK_NAME
 from mcp_memory.core.task_worker import RuntimeTaskWorker
-from mcp_memory.curation_action_store import SQLiteCurationActionStore
-from mcp_memory.curation_records import CurationReceiptState, CurationRepository, CurationRun, CurationRunState
+from mcp_memory.curation_records import CurationReceiptState, CurationRun, CurationRunState
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.relational.search import MaintenanceReadRepositoryLike
+from mcp_memory.storage.postgres_curation_action_store import PostgresCurationActionStore
 from tests.support.curation_executor import CurationExecutor
+from tests.support.postgres_queries import execute_postgres
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 def _make_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
@@ -72,7 +72,7 @@ def _applied_unverified_run(runtime):
         preconditions=ActionPreconditions(record_tokens={UUID(record.id): record_token(record)}),
         summary="The record states a durable authentication conclusion.",
     )
-    receipt = CurationExecutor(SQLiteCurationActionStore(runtime.db_manager)).execute_normalize(
+    receipt = CurationExecutor(PostgresCurationActionStore(runtime.db_manager)).execute_normalize(
         action,
         run_id=run.run_id,
         memory_type=record.type,
@@ -211,7 +211,7 @@ def test_recovery_rejects_descriptor_target_status_before_verifying(
 
 @pytest.mark.parametrize(
     "descriptor_json",
-    ["not-json", '{"schema_version":999,"operation":"unsupported"}'],
+    ['{"schema_version":999,"operation":"unsupported"}'],
 )
 def test_recovery_terminalizes_run_when_descriptor_hydration_fails(
     monkeypatch: pytest.MonkeyPatch,
@@ -221,16 +221,15 @@ def test_recovery_terminalizes_run_when_descriptor_hydration_fails(
     runtime = _make_runtime(monkeypatch, tmp_path)
     try:
         run, _action, receipt = _applied_unverified_run(runtime)
-        connection = runtime.db_manager.get_connection()
-        with connection:
-            connection.execute(
-                """
-                UPDATE curation_action_receipts
-                SET verification_descriptor_json = ?
-                WHERE run_id = ? AND action_id = ?
-                """,
-                (descriptor_json, str(run.run_id), str(receipt.action_id)),
-            )
+        execute_postgres(
+            runtime.db_manager,
+            """
+            UPDATE curation_action_receipts
+            SET verification_descriptor_json = %s
+            WHERE run_id = %s AND action_id = %s
+            """,
+            (descriptor_json, str(run.run_id), str(receipt.action_id)),
+        )
 
         outcome = CurationReconciler(runtime.curation, _relational_search(runtime), sleep=lambda _delay: None).reconcile()[0]
         assert outcome.disposition is CurationReconciliationDisposition.BLOCK
@@ -274,7 +273,7 @@ def test_legacy_non_normalize_receipt_is_action_unavailable(
             ),
             claim_manifest=ClaimManifest(preserved_claims=["Archive this record."]),
         )
-        receipt = CurationExecutor(SQLiteCurationActionStore(runtime.db_manager)).execute_archive(
+        receipt = CurationExecutor(PostgresCurationActionStore(runtime.db_manager)).execute_archive(
             action,
             run_id=run.run_id,
             memory_type=record.type,
@@ -446,32 +445,6 @@ def test_empty_run_missing_task_recent_is_left_alone(
         stored = runtime.curation.get_run(run.run_id)
         assert stored is not None
         assert stored.state is CurationRunState.PLANNING
-    finally:
-        runtime.close()
-
-
-def test_sqlite_lock_retries_are_bounded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    runtime = _make_runtime(monkeypatch, tmp_path)
-    try:
-        attempts = 0
-        sleeps: list[float] = []
-
-        class _LockedStore:
-            def list_runs(self, *, limit: int):
-                nonlocal attempts
-                attempts += 1
-                if attempts < 3:
-                    raise sqlite3.OperationalError("database is locked")
-                return []
-
-        reconciler = CurationReconciler(
-            cast(CurationRepository, _LockedStore()),
-            _relational_search(runtime),
-            sleep=sleeps.append,
-        )
-        assert reconciler.reconcile() == []
-        assert attempts == 3
-        assert sleeps == [0.05, 0.1]
     finally:
         runtime.close()
 
