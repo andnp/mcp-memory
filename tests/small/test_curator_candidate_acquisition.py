@@ -10,7 +10,6 @@ import pytest
 
 from mcp_memory.core.curation_models import CampaignHypothesis, CampaignRetrievalProblem
 from mcp_memory.core.task_handlers import curator_support
-from mcp_memory.core.task_handlers.constants import CURATOR_TASK_NAME
 from mcp_memory.core.task_handlers.curator_support import (
     CuratorCandidateRequest,
     acquire_curator_candidates,
@@ -19,98 +18,17 @@ from mcp_memory.core.task_handlers.curator_support import (
     select_curator_seed_batch,
     select_curator_support_records,
 )
-from mcp_memory.core.tasks import TaskRecord
 from mcp_memory.curation_records import CandidateDisposition, CurationCandidateState
 from mcp_memory.curation_store import SQLiteCurationStore
 from mcp_memory.mutation_history import MutationActorKind
-from mcp_memory.relational.repository import MemoryRecord
+from tests.support.curator_candidate_fixtures import BackendRepository, make_record, make_task
 
 pytestmark = pytest.mark.small
 
 
-def _record(
-    memory_id: str,
-    *,
-    updated_at: str,
-    title: str | None = None,
-    tags: list[str] | None = None,
-    summary: str | None = None,
-    content: str | None = None,
-    memory_type: str = "fact",
-    metadata: dict[str, object] | None = None,
-) -> MemoryRecord:
-    return MemoryRecord(
-        id=memory_id,
-        title=title or memory_id,
-        content=content or f"Durable content for {memory_id}.",
-        summary=summary or f"Summary for {memory_id}.",
-        type=memory_type,
-        status="active",
-        created_at=updated_at,
-        updated_at=updated_at,
-        read_count=0,
-        access_score=0.0,
-        last_accessed_at=None,
-        last_surfaced_at=None,
-        workspace_ids=["workspace-other"],
-        tags=tags or [],
-        metadata=metadata or {},
-    )
-
-
-def _task(strategy: str | None = None) -> TaskRecord:
-    return TaskRecord(
-        id="curator-whole-corpus-task",
-        task_name=CURATOR_TASK_NAME,
-        data={} if strategy is None else {"strategy": strategy},
-        workspace_id="workspace-task",
-        status="running",
-        priority=100,
-        retries_count=0,
-        max_retries=3,
-        created_at=0.0,
-        updated_at=0.0,
-        available_at=0.0,
-        claimed_at=0.0,
-        started_at=0.0,
-        completed_at=None,
-        last_error=None,
-    )
-
-
-class _BackendRepository:
-    def __init__(self, records_by_strategy: dict[str, list[MemoryRecord]]) -> None:
-        self.records_by_strategy = records_by_strategy
-        self.calls: list[dict[str, object]] = []
-        self.by_id = {
-            record.id: record
-            for records in records_by_strategy.values()
-            for record in records
-        }
-
-    def query_maintenance_candidates(self, strategy: str, **kwargs: object) -> list[MemoryRecord]:
-        self.calls.append({"strategy": strategy, **kwargs})
-        records = self.records_by_strategy.get(strategy, [])
-        limit = kwargs.get("limit")
-        return records[: int(limit)] if isinstance(limit, int) else records
-
-    def get_memory(self, memory_id: str) -> MemoryRecord | None:
-        return self.by_id.get(memory_id)
-
-    def get_links(self, _memory_id: str, direction: str = "outgoing") -> list[object]:
-        _ = direction
-        return []
-
-    def has_incoming_link(self, _memory_id: str, _link_type: str) -> bool:
-        return False
-
-    def count_incoming_links(self, _memory_id: str) -> int:
-        return 0
-
-
 def test_seed_uses_global_bounded_queries_without_task_workspace_filter() -> None:
-    old_record = _record("old-global-record", updated_at="2020-01-01T00:00:00+00:00")
-    repository = _BackendRepository({
+    old_record = make_record("old-global-record", updated_at="2020-01-01T00:00:00+00:00")
+    repository = BackendRepository({
         "retrieval-quality": [],
         "cold-storage": [old_record],
         "never-surfaced": [],
@@ -126,7 +44,7 @@ def test_seed_uses_global_bounded_queries_without_task_workspace_filter() -> Non
         workspace_id=None,
     )
 
-    batch = select_curator_seed_batch(ctx, _task("cold-storage"), seed_limit=1)
+    batch = select_curator_seed_batch(ctx, make_task("cold-storage"), seed_limit=1)
 
     assert [record.id for record in batch.records] == [old_record.id]
     assert {call["strategy"] for call in repository.calls} == {
@@ -148,11 +66,11 @@ def _days_ago(days: int) -> str:
 
 
 def test_curator_cold_storage_samples_only_long_quiet_memories(monkeypatch) -> None:
-    quiet = _record("cold-quiet", updated_at=_days_ago(90))
-    accessed = replace(_record("cold-accessed", updated_at=_days_ago(90)), last_accessed_at=_days_ago(3))
-    surfaced = replace(_record("cold-surfaced", updated_at=_days_ago(90)), last_surfaced_at=_days_ago(3))
-    young = _record("cold-young", updated_at=_days_ago(5))
-    repository = _BackendRepository({
+    quiet = make_record("cold-quiet", updated_at=_days_ago(90))
+    accessed = replace(make_record("cold-accessed", updated_at=_days_ago(90)), last_accessed_at=_days_ago(3))
+    surfaced = replace(make_record("cold-surfaced", updated_at=_days_ago(90)), last_surfaced_at=_days_ago(3))
+    young = make_record("cold-young", updated_at=_days_ago(5))
+    repository = BackendRepository({
         "retrieval-quality": [],
         "cold-storage": [accessed, surfaced, young, quiet],
         "never-surfaced": [],
@@ -170,17 +88,17 @@ def test_curator_cold_storage_samples_only_long_quiet_memories(monkeypatch) -> N
     # The recency lane admits any recent record by design; blank it to isolate the cold-sampled lanes.
     monkeypatch.setattr(curator_support, "sort_recent_curator_candidates", lambda _candidates: [])
 
-    batch = select_curator_seed_batch(ctx, _task("cold-storage"), seed_limit=10)
+    batch = select_curator_seed_batch(ctx, make_task("cold-storage"), seed_limit=10)
 
     assert [record.id for record in batch.records] == ["cold-quiet"]
 
 
 def test_curator_cold_storage_run_keeps_explicit_goal_records() -> None:
     expected_id = uuid4()
-    expected = _record(str(expected_id), updated_at=_days_ago(5))
-    repository = _BackendRepository({
+    expected = make_record(str(expected_id), updated_at=_days_ago(5))
+    repository = BackendRepository({
         "retrieval-quality": [],
-        "cold-storage": [_record("cold-quiet", updated_at=_days_ago(90))],
+        "cold-storage": [make_record("cold-quiet", updated_at=_days_ago(90))],
         "never-surfaced": [],
         "oversized/thin": [],
         "orphan/low-support": [],
@@ -216,8 +134,8 @@ def test_curator_cold_storage_run_keeps_explicit_goal_records() -> None:
 
 def test_quality_signal_route_can_revisit_cooled_failed_repair(db_manager) -> None:
     candidate_id = str(uuid4())
-    record = _record(candidate_id, updated_at="2020-01-01T00:00:00+00:00")
-    repository = _BackendRepository({
+    record = make_record(candidate_id, updated_at="2020-01-01T00:00:00+00:00")
+    repository = BackendRepository({
         "retrieval-quality": [],
         "cold-storage": [],
         "never-surfaced": [],
@@ -245,19 +163,19 @@ def test_quality_signal_route_can_revisit_cooled_failed_repair(db_manager) -> No
         )
     )
 
-    assert select_curator_seed_batch(ctx, _task("semantic"), seed_limit=1).records == []
-    quality_batch = select_curator_seed_batch(ctx, _task("quality-signal"), seed_limit=1)
+    assert select_curator_seed_batch(ctx, make_task("semantic"), seed_limit=1).records == []
+    quality_batch = select_curator_seed_batch(ctx, make_task("quality-signal"), seed_limit=1)
 
     assert [item.id for item in quality_batch.records] == [candidate_id]
 
 
 def test_retrieval_friction_flags_match_generic_summary_forms() -> None:
-    covers = _record(
+    covers = make_record(
         "covers-summary",
         updated_at="2026-01-01T00:00:00+00:00",
         summary="Covers a broad thing.",
     )
-    added = _record(
+    added = make_record(
         "added-summary",
         updated_at="2026-01-01T00:00:00+00:00",
         summary="Added a broad thing.",
@@ -268,7 +186,7 @@ def test_retrieval_friction_flags_match_generic_summary_forms() -> None:
 
 
 def test_retrieval_friction_flags_mark_raw_ingress_quality() -> None:
-    record = _record(
+    record = make_record(
         "raw-ingress",
         updated_at="2026-01-01T00:00:00+00:00",
         content="x" * 1_601,
@@ -281,7 +199,7 @@ def test_retrieval_friction_flags_mark_raw_ingress_quality() -> None:
 
 
 def test_retrieval_friction_flags_low_conversion_high_exposure() -> None:
-    record = _record(
+    record = make_record(
         "low-conversion",
         updated_at="2026-01-01T00:00:00+00:00",
         metadata={
@@ -296,7 +214,7 @@ def test_retrieval_friction_flags_low_conversion_high_exposure() -> None:
 
 
 def test_retrieval_friction_flags_mark_dated_work_logs() -> None:
-    record = _record(
+    record = make_record(
         "dated-log",
         updated_at="2026-01-01T00:00:00+00:00",
         memory_type="journal",
@@ -308,7 +226,7 @@ def test_retrieval_friction_flags_mark_dated_work_logs() -> None:
 
 
 def test_retrieval_friction_flags_preserve_durable_date_context() -> None:
-    record = _record(
+    record = make_record(
         "durable-date",
         updated_at="2026-01-01T00:00:00+00:00",
         title="2026-01-15 release deadline",
@@ -319,7 +237,7 @@ def test_retrieval_friction_flags_preserve_durable_date_context() -> None:
 
 
 def test_retrieval_friction_flags_mark_status_execution_and_mixed_content() -> None:
-    record = _record(
+    record = make_record(
         "mixed-status",
         updated_at="2026-01-01T00:00:00+00:00",
         content="Decision: keep the boundary. Completed the migration after debugging; ran tests with a temporary workaround.",
@@ -332,10 +250,10 @@ def test_retrieval_friction_flags_mark_status_execution_and_mixed_content() -> N
 
 
 def test_support_uses_global_queries_and_keeps_adjacent_metadata() -> None:
-    seed = _record("seed", updated_at="2026-01-01T00:00:00+00:00", tags=["auth"])
-    adjacent = _record("adjacent", updated_at="2020-01-01T00:00:00+00:00")
-    tagged = _record("tagged", updated_at="2020-01-02T00:00:00+00:00", tags=["auth"])
-    repository = _BackendRepository({
+    seed = make_record("seed", updated_at="2026-01-01T00:00:00+00:00", tags=["auth"])
+    adjacent = make_record("adjacent", updated_at="2020-01-01T00:00:00+00:00")
+    tagged = make_record("tagged", updated_at="2020-01-02T00:00:00+00:00", tags=["auth"])
+    repository = BackendRepository({
         "cold-storage": [tagged],
         "never-surfaced": [],
         "oversized/thin": [],
@@ -356,7 +274,7 @@ def test_support_uses_global_queries_and_keeps_adjacent_metadata() -> None:
         workspace_id=None,
     )
 
-    support = select_curator_support_records(ctx, _task(), [seed], support_limit=2)
+    support = select_curator_support_records(ctx, make_task(), [seed], support_limit=2)
 
     assert {record.id for record in support} == {adjacent.id, tagged.id}
     assert all("workspace_id" not in call for call in repository.calls)
@@ -364,8 +282,8 @@ def test_support_uses_global_queries_and_keeps_adjacent_metadata() -> None:
 
 
 def test_semantic_candidates_do_not_prefetch_remote_search() -> None:
-    anchor = _record("semantic-anchor", updated_at="2026-01-01T00:00:00+00:00")
-    repository = _BackendRepository({
+    anchor = make_record("semantic-anchor", updated_at="2026-01-01T00:00:00+00:00")
+    repository = BackendRepository({
         "cold-storage": [],
         "never-surfaced": [],
         "oversized/thin": [],
@@ -388,7 +306,7 @@ def test_semantic_candidates_do_not_prefetch_remote_search() -> None:
         workspace_id=None,
     )
 
-    batch = select_curator_seed_batch(ctx, _task("semantic"), seed_limit=2)
+    batch = select_curator_seed_batch(ctx, make_task("semantic"), seed_limit=2)
 
     assert [record.id for record in batch.records] == [anchor.id]
     assert search_calls == []
@@ -396,10 +314,10 @@ def test_semantic_candidates_do_not_prefetch_remote_search() -> None:
 
 def test_explicit_campaign_hypothesis_prioritizes_expected_and_query_hits() -> None:
     expected_id = uuid4()
-    expected = _record(str(expected_id), updated_at="2020-01-01T00:00:00+00:00")
-    query_hit = _record("query-hit", updated_at="2020-01-02T00:00:00+00:00")
-    heuristic = _record("heuristic", updated_at="2020-01-03T00:00:00+00:00")
-    repository = _BackendRepository({
+    expected = make_record(str(expected_id), updated_at="2020-01-01T00:00:00+00:00")
+    query_hit = make_record("query-hit", updated_at="2020-01-02T00:00:00+00:00")
+    heuristic = make_record("heuristic", updated_at="2020-01-03T00:00:00+00:00")
+    repository = BackendRepository({
         "cold-storage": [heuristic],
         "never-surfaced": [],
         "oversized/thin": [],
@@ -444,10 +362,10 @@ def test_explicit_campaign_hypothesis_prioritizes_expected_and_query_hits() -> N
 
 def test_explicit_goal_anchors_survive_suppression_into_planner_batch(db_manager) -> None:
     expected_id = uuid4()
-    expected = _record(str(expected_id), updated_at="2020-01-01T00:00:00+00:00")
+    expected = make_record(str(expected_id), updated_at="2020-01-01T00:00:00+00:00")
     query_hit_id = uuid4()
-    query_hit = _record(str(query_hit_id), updated_at="2020-01-02T00:00:00+00:00")
-    repository = _BackendRepository({
+    query_hit = make_record(str(query_hit_id), updated_at="2020-01-02T00:00:00+00:00")
+    repository = BackendRepository({
         "cold-storage": [],
         "never-surfaced": [],
         "oversized/thin": [],
@@ -513,8 +431,8 @@ def test_explicit_goal_anchors_survive_suppression_into_planner_batch(db_manager
 @pytest.mark.parametrize("suppression", ["cooldown", "recent-edit"])
 def test_legacy_candidates_remain_filtered_during_acquisition(db_manager, suppression: str) -> None:
     candidate_id = uuid4()
-    candidate = _record(str(candidate_id), updated_at="2020-01-01T00:00:00+00:00")
-    repository = _BackendRepository({
+    candidate = make_record(str(candidate_id), updated_at="2020-01-01T00:00:00+00:00")
+    repository = BackendRepository({
         "cold-storage": [candidate],
         "never-surfaced": [],
         "oversized/thin": [],
@@ -568,8 +486,8 @@ def test_legacy_candidates_remain_filtered_during_acquisition(db_manager, suppre
 
 
 def test_legacy_campaign_hypothesis_keeps_heuristic_acquisition() -> None:
-    heuristic = _record("heuristic", updated_at="2020-01-01T00:00:00+00:00")
-    repository = _BackendRepository({
+    heuristic = make_record("heuristic", updated_at="2020-01-01T00:00:00+00:00")
+    repository = BackendRepository({
         "cold-storage": [heuristic],
         "never-surfaced": [],
         "oversized/thin": [],
@@ -599,9 +517,9 @@ def test_legacy_campaign_hypothesis_keeps_heuristic_acquisition() -> None:
 
 
 def test_typed_candidate_service_matches_compatibility_wrapper_with_exclusions() -> None:
-    first = _record("first", updated_at="2020-01-01T00:00:00+00:00")
-    second = _record("second", updated_at="2020-01-02T00:00:00+00:00")
-    repository = _BackendRepository({
+    first = make_record("first", updated_at="2020-01-01T00:00:00+00:00")
+    second = make_record("second", updated_at="2020-01-02T00:00:00+00:00")
+    repository = BackendRepository({
         "cold-storage": [first, second],
         "never-surfaced": [],
         "oversized/thin": [],
@@ -615,7 +533,7 @@ def test_typed_candidate_service_matches_compatibility_wrapper_with_exclusions()
         db_manager=None,
         workspace_id=None,
     )
-    task = _task("cold-storage")
+    task = make_task("cold-storage")
 
     direct = acquire_curator_candidates(
         ctx,
@@ -647,10 +565,10 @@ def test_typed_candidate_service_matches_compatibility_wrapper_with_exclusions()
 
 def test_legacy_task_record_handles_large_candidate_pool_without_oversized_records() -> None:
     records = [
-        _record(f"candidate-{index:02d}", updated_at=f"2020-01-{index + 1:02d}T00:00:00+00:00")
+        make_record(f"candidate-{index:02d}", updated_at=f"2020-01-{index + 1:02d}T00:00:00+00:00")
         for index in range(17)
     ]
-    repository = _BackendRepository({
+    repository = BackendRepository({
         "cold-storage": records,
         "never-surfaced": [],
         "oversized/thin": [],
@@ -665,14 +583,14 @@ def test_legacy_task_record_handles_large_candidate_pool_without_oversized_recor
         workspace_id=None,
     )
 
-    batch = select_curator_seed_batch(ctx, _task("cold-storage"), seed_limit=1)
+    batch = select_curator_seed_batch(ctx, make_task("cold-storage"), seed_limit=1)
 
     assert len(batch.records) == 1
 
 
 def test_legacy_task_limit_sizes_backend_queries_without_overriding_typed_limit() -> None:
-    record = _record("candidate", updated_at="2020-01-01T00:00:00+00:00")
-    repository = _BackendRepository({
+    record = make_record("candidate", updated_at="2020-01-01T00:00:00+00:00")
+    repository = BackendRepository({
         "cold-storage": [record],
         "never-surfaced": [],
         "oversized/thin": [],
@@ -685,7 +603,7 @@ def test_legacy_task_limit_sizes_backend_queries_without_overriding_typed_limit(
         db_manager=None,
         workspace_id=None,
     )
-    legacy_task = _task("cold-storage")
+    legacy_task = make_task("cold-storage")
     legacy_task.data["limit"] = 7
 
     select_curator_seed_batch(ctx, legacy_task, seed_limit=1)
