@@ -5,8 +5,7 @@ This runbook is the operator path for using `mcp-memory` with Postgres as the au
 Use this mode when you want one shared memory store across machines.
 Do **not** use Syncthing or similar live file-sync tools against an active SQLite store for that job.
 
-SQLite remains the default backend overall.
-In shared mode, Postgres is authoritative.
+Postgres is the only storage backend and is authoritative.
 If shared-mode cache is enabled, the runtime may also create a local SQLite sidecar under `.../memories/cache/shared_read_cache.sqlite3`; that sidecar is derivative and non-authoritative.
 
 ## 1. Bring up Postgres locally with Docker Compose
@@ -58,7 +57,7 @@ application_name = "mcp-memory"
 Important invariants:
 
 - when `storage.backend = "postgres"`, Postgres is authoritative
-- the runtime must not silently fall back to SQLite
+- the runtime must not fall back to any local store
 - local filesystem state may still exist for sockets, logs, embeddings, and runtime support, but it is not the source of truth
 
 Optional shared-mode cache:
@@ -121,7 +120,7 @@ uv run mcp-memory admin search health
 
 Recommended smoke flow:
 
-1. confirm `uv run mcp-memory admin health --json` reports `storage_backend` as `postgres`
+1. confirm `uv run mcp-memory admin health --json` reports `status` as `ok`
 2. if shared-mode cache is enabled, confirm the health snapshot reports the expected cache `mode`, `state`, and `path`
 3. record a new thought through your MCP client
 4. search for that memory
@@ -130,8 +129,7 @@ Recommended smoke flow:
 
 ## 5. Backups and restore
 
-In shared mode, Postgres owns durability.
-SQLite snapshot guidance is no longer the primary backup story.
+Postgres owns durability.
 
 A simple logical backup:
 
@@ -154,7 +152,7 @@ If shared-mode cache is enabled, treat the local sidecar as disposable support s
 ### Postgres unavailable at startup
 
 Expected behavior: startup should fail clearly.
-It must not degrade into implicit SQLite.
+It must not degrade into a local store.
 
 Check:
 
