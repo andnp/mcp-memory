@@ -366,13 +366,12 @@ async def test_daemon_session_uses_typed_bundle_for_startup_and_cleanup(monkeypa
         await asyncio.Event().wait()
         return {}
 
-    async def _pending_bool() -> bool:
-        await asyncio.Event().wait()
-        return False
+    async def _warmed() -> bool:
+        return True
 
     def _warmup(daemon) -> Coroutine[object, object, bool]:
         events.append("warmup.create")
-        return _pending_bool()
+        return _warmed()
 
     def _backup(daemon):
         events.append("backup.create")

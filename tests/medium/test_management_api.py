@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import logging
 import re
@@ -27,7 +28,12 @@ from mcp_memory.daemon_transport import DaemonZmqServer, request_daemon_json
 from mcp_memory.hook_reminders import HookReminderService
 from mcp_memory.management.service import ManagementService
 from mcp_memory.mcp.internal_read_services import internal_search_memory_records_service
-from mcp_memory.mcp.runtime import create_runtime
+from mcp_memory.mcp.runtime import (
+    RuntimeComposition,
+    create_runtime,
+    create_runtime_composition,
+    resolve_workspace_runtime_spec,
+)
 from mcp_memory.mcp.services import read_memory_record_service
 from mcp_memory.provider_usage_store import ProviderUsageRepository
 from mcp_memory.runtime_logging import SQLiteStructuredLogHandler
@@ -626,6 +632,12 @@ async def test_management_api_health_and_overview_include_cache_metrics(monkeypa
     assert overview["cache"]["metrics"]["recent"]["validated_read_hits"] == 2
 
 
+def _composition_with_embedder(workspace: Path, embedder: object) -> RuntimeComposition:
+    base = create_runtime_composition(resolve_workspace_runtime_spec(cwd=workspace))
+    assert base.resources is not None
+    return dataclasses.replace(base, resources=dataclasses.replace(base.resources, embedder=embedder))
+
+
 @pytest.mark.asyncio
 async def test_daemon_lifespan_attempts_embedding_model_cache(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -633,7 +645,6 @@ async def test_daemon_lifespan_attempts_embedding_model_cache(monkeypatch, tmp_p
 
     workspace = tmp_path / "workspace"
     workspace.mkdir(parents=True)
-    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
     cache_calls: list[str] = []
 
     class FakeEmbedder:
@@ -643,8 +654,8 @@ async def test_daemon_lifespan_attempts_embedding_model_cache(monkeypatch, tmp_p
             cache_calls.append("called")
             return True
 
-    runtime.embedder = FakeEmbedder()
-    monkeypatch.setattr("mcp_memory.daemon_app.create_runtime_from_spec", lambda spec: runtime)
+    composition = _composition_with_embedder(workspace, FakeEmbedder())
+    monkeypatch.setattr("mcp_memory.daemon_app.create_runtime_composition", lambda spec: composition)
 
     app = create_daemon_app()
 
@@ -653,7 +664,7 @@ async def test_daemon_lifespan_attempts_embedding_model_cache(monkeypatch, tmp_p
             await asyncio.sleep(0.05)
             assert cache_calls == ["called"]
     finally:
-        runtime.close()
+        composition.close()
 
 
 @pytest.mark.asyncio
@@ -663,7 +674,6 @@ async def test_daemon_lifespan_waits_for_embedding_model_cache_before_ready(monk
 
     workspace = tmp_path / "workspace"
     workspace.mkdir(parents=True)
-    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
     cache_started = threading.Event()
     release_cache = threading.Event()
 
@@ -675,8 +685,8 @@ async def test_daemon_lifespan_waits_for_embedding_model_cache_before_ready(monk
             assert release_cache.wait(timeout=1.0)
             return True
 
-    runtime.embedder = FakeEmbedder()
-    monkeypatch.setattr("mcp_memory.daemon_app.create_runtime_from_spec", lambda spec: runtime)
+    composition = _composition_with_embedder(workspace, FakeEmbedder())
+    monkeypatch.setattr("mcp_memory.daemon_app.create_runtime_composition", lambda spec: composition)
 
     app = create_daemon_app()
     lifespan = app.router.lifespan_context(app)
@@ -700,7 +710,7 @@ async def test_daemon_lifespan_waits_for_embedding_model_cache_before_ready(monk
                 await enter_task
         elif enter_task is not None:
             await lifespan.__aexit__(None, None, None)
-        runtime.close()
+        composition.close()
 
 
 @pytest.mark.asyncio

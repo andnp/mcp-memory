@@ -126,6 +126,7 @@ class DaemonRuntimeSession:
                 socket_path=self.socket_path,
                 metadata_provider=metadata_provider,
             )
+            await asyncio.wait([self.warmup_task])
             await self.transport.start()
 
             service = ManagementService(
