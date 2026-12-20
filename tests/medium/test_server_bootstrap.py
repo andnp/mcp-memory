@@ -50,10 +50,15 @@ def test_get_memory_tools_returns_expected_names() -> None:
         "record_thought",
         "record_skill_observation",
         "resolve_skill_observation",
+        "update_memory_record",
         "get_skill_review_ledger",
         "search_memory_records",
         "read_memory_records",
     ]
+
+    update_tool = next(tool for tool in tools if tool.name == "update_memory_record")
+    assert update_tool.input_schema["required"] == ["memory_ref"]
+    assert update_tool.input_schema["properties"]["status"] == {"type": "string", "enum": ["archived"]}
 
     search_tool = next(tool for tool in tools if tool.name == "search_memory_records")
     assert search_tool.description is not None

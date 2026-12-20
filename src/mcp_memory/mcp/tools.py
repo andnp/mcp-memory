@@ -5,6 +5,7 @@ PUBLIC_MEMORY_TOOL_NAMES = frozenset(
         "record_thought",
         "record_skill_observation",
         "resolve_skill_observation",
+        "update_memory_record",
         "get_skill_review_ledger",
         "search_memory_records",
         "read_memory_records",
@@ -97,6 +98,24 @@ def get_memory_tools(tool_scope: str | None = None) -> list[Tool]:
                     "note": {"type": "string"},
                 },
                 "required": ["memory_id", "resolution", "note"],
+            },
+        ),
+        Tool(
+            name="update_memory_record",
+            description=(
+                "Correct or retire a memory record you find wrong or stale. Pass memory_ref and at least one change; "
+                "status can only be archived."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "memory_ref": {"type": "string"},
+                    "title": {"type": "string"},
+                    "summary": {"type": "string"},
+                    "content": {"type": "string"},
+                    "status": {"type": "string", "enum": ["archived"]},
+                },
+                "required": ["memory_ref"],
             },
         ),
         Tool(
