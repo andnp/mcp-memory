@@ -18,6 +18,7 @@ from searchkernel.ports import EmbeddingBatchProvider
 from searchkernel.utils.similarity import cosine_similarity_lists
 
 from mcp_memory.config import EmbeddingsConfig
+from mcp_memory.embedding_records import EmbeddingRecord, is_fallback_embedding_model
 from mcp_memory.utils.db import DatabaseManager
 
 logger = logging.getLogger(__name__)
@@ -30,17 +31,6 @@ _TORCH_THREAD_CAP_INITIALIZED = False
 _TORCH_THREAD_CAP_LOCK = threading.Lock()
 _OLLAMA_REQUEST_SEMAPHORES: dict[tuple[str, str, int], threading.BoundedSemaphore] = {}
 _OLLAMA_REQUEST_SEMAPHORES_LOCK = threading.Lock()
-
-
-@dataclass(slots=True)
-class EmbeddingRecord:
-    source_kind: str
-    source_id: str
-    workspace_id: str | None
-    model_name: str
-    embedding: list[float]
-    updated_at: float
-    memory_updated_at: str | None = None
 
 
 @dataclass(slots=True)
@@ -666,11 +656,6 @@ def build_embedder(config: EmbeddingsConfig) -> EmbeddingBatchProvider | None:
     if config.provider == "ollama":
         return OllamaEmbedder(config)
     return SentenceTransformerEmbedder(config)
-
-
-def is_fallback_embedding_model(model_name: str) -> bool:
-    normalized_model_name = model_name.strip().lower()
-    return normalized_model_name.startswith("hash:") or normalized_model_name == "hashing-local"
 
 
 def describe_embedder(embedder: Any) -> EmbedderStatus | None:

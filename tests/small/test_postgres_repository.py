@@ -18,7 +18,7 @@ from mcp_memory.core.ports.memory import (
     MemoryMutationPort,
     MemoryReadPort,
 )
-from mcp_memory.embeddings import EmbeddingRecord
+from mcp_memory.embedding_records import EmbeddingRecord
 from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
 from tests.small.maintenance_candidate_query_contract import (

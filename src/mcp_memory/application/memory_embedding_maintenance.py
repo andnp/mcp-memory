@@ -22,7 +22,8 @@ from mcp_memory.core.ports.work_items import (
     WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
 )
 from mcp_memory.core.search_repair import EmbeddingRepairScheduler
-from mcp_memory.embeddings import is_fallback_embedding_model, with_local_embedding_cache
+from mcp_memory.embedding_records import is_fallback_embedding_model
+from mcp_memory.embeddings import with_local_embedding_cache
 from mcp_memory.integrations.searchkernel_ingestion import MemoryRecordIngestor
 
 logger = logging.getLogger(__name__)
