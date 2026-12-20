@@ -92,7 +92,7 @@ async def test_backup_loop_skips_recent_postgres_startup_snapshot(
 
     monkeypatch.setattr(daemon_background, "resolve_backup_dir", lambda: backup_dir)
     monkeypatch.setattr(daemon_background.asyncio, "sleep", _stop_after_check)
-    monkeypatch.setattr(daemon_app_module, "create_and_prune_postgres_backup", _unexpected_backup)
+    monkeypatch.setattr(daemon_background, "create_and_prune_postgres_backup", _unexpected_backup)
 
     with pytest.raises(KeyboardInterrupt):
         await daemon_app_module._run_periodic_backup_loop(daemon)

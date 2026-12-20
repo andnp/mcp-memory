@@ -42,8 +42,6 @@ from mcp_memory.daemon_process import find_free_port
 from mcp_memory.daemon_runtime import DaemonRuntimeSession
 from mcp_memory.hook_reminders import HookReminderService
 from mcp_memory.mcp.runtime import create_runtime_composition, resolve_global_daemon_bootstrap_spec
-from mcp_memory.postgres_backup import create_and_prune_postgres_backup
-from mcp_memory.sqlite_backup import create_and_prune_sqlite_backup
 
 logger = logging.getLogger(__name__)
 # This is the sleep at the top of every _shutdown_daemon_when_idle poll
@@ -174,11 +172,7 @@ async def _cancel_background_task(app: FastAPI, task_name: str) -> None:
 async def _run_periodic_backup_loop(runtime) -> None:
     from mcp_memory.daemon_background import run_periodic_backup_loop
 
-    await run_periodic_backup_loop(
-        runtime,
-        backup_fn=create_and_prune_sqlite_backup,
-        postgres_backup_fn=create_and_prune_postgres_backup,
-    )
+    await run_periodic_backup_loop(runtime)
 
 
 def _flush_record_thought_writeback_once(runtime) -> int:

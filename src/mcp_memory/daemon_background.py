@@ -10,9 +10,7 @@ from mcp_memory.backup_retention import has_recent_backup, log_shared_storage_ri
 from mcp_memory.config import resolve_backup_dir
 from mcp_memory.core.journal_operations import flush_record_thought_writeback_outbox
 from mcp_memory.daemon_ports import (
-    BackupPort,
     EmbeddingModelPort,
-    PostgresBackupPort,
     WritebackDependencies,
     WritebackFlushPort,
 )
@@ -55,9 +53,6 @@ def consume_embedding_warmup_result(task: asyncio.Task[bool]) -> None:
 
 async def run_periodic_backup_loop(
     daemon: DaemonCapabilityBundle,
-    *,
-    backup_fn: BackupPort = create_and_prune_sqlite_backup,
-    postgres_backup_fn: PostgresBackupPort = create_and_prune_postgres_backup,
 ) -> None:
     config = daemon.memory.config
     db_manager = daemon.resources.storage.db_manager
@@ -96,14 +91,14 @@ async def run_periodic_backup_loop(
         try:
             if postgres_dsn is None:
                 result = await asyncio.to_thread(
-                    backup_fn,
+                    create_and_prune_sqlite_backup,
                     memory_path / "indices" / "memory.db",
                     backup_dir,
                     max_snapshots=backup_config.max_snapshots,
                 )
             else:
                 result = await asyncio.to_thread(
-                    postgres_backup_fn,
+                    create_and_prune_postgres_backup,
                     postgres_dsn,
                     backup_dir,
                     max_snapshots=backup_config.max_snapshots,

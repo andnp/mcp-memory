@@ -12,7 +12,6 @@ from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.ports.tasks import TaskQueue
 from mcp_memory.daemon_models import DaemonControllerView, DaemonMetadata
 from mcp_memory.daemon_ports import (
-    BackupPort,
     DaemonMetadataProvider,
     DashboardBuilderPort,
     EmbeddingModelPort,
@@ -24,7 +23,6 @@ from mcp_memory.daemon_ports import (
     WritebackFlushPort,
 )
 from mcp_memory.daemon_transport import DaemonTransportDiagnosticsSnapshot
-from mcp_memory.sqlite_backup import SQLiteBackupResult
 from mcp_memory.storage.shared_read_cache import SharedReadCache
 
 pytestmark = pytest.mark.small
@@ -78,9 +76,6 @@ async def test_daemon_lifecycle_ports_accept_small_compatible_fakes(tmp_path: Pa
     async def warm(embedder: EmbeddingModelPort | None) -> bool:
         return embedder is not None and embedder.cache_model()
 
-    def backup(db_path: Path, backup_dir: Path, *, max_snapshots: int) -> SQLiteBackupResult:
-        return SQLiteBackupResult(db_path, (backup_dir / str(max_snapshots),))
-
     def flush(
         journal: System1JournalPort | None,
         *,
@@ -96,12 +91,10 @@ async def test_daemon_lifecycle_ports_accept_small_compatible_fakes(tmp_path: Pa
         static_root.mkdir()
 
     warm_port: EmbeddingWarmupPort = warm
-    backup_port: BackupPort = backup
     flush_port: WritebackFlushPort = flush
     dashboard_port: DashboardBuilderPort = build_dashboard
 
     assert await warm_port(_Embedding()) is True
-    assert backup_port(tmp_path / "memory.sqlite3", tmp_path, max_snapshots=2).pruned_paths
     assert (
         flush_port(
             cast(System1JournalPort, None),

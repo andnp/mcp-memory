@@ -751,7 +751,7 @@ async def test_postgres_backup_loop_takes_a_postgres_snapshot(
 
     called: list[bool] = []
     monkeypatch.setattr(
-        "mcp_memory.daemon_app.create_and_prune_sqlite_backup",
+        "mcp_memory.daemon_background.create_and_prune_sqlite_backup",
         lambda *args, **kwargs: called.append(True),
     )
     dumped: list[str] = []
@@ -761,7 +761,7 @@ async def test_postgres_backup_loop_takes_a_postgres_snapshot(
         raise KeyboardInterrupt
 
     monkeypatch.setattr(
-        "mcp_memory.daemon_app.create_and_prune_postgres_backup",
+        "mcp_memory.daemon_background.create_and_prune_postgres_backup",
         _fake_postgres_backup,
     )
 
