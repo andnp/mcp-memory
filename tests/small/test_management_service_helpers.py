@@ -21,7 +21,7 @@ from mcp_memory.storage.postgres_embedding_integrity_event_store import Postgres
 pytestmark = pytest.mark.small
 
 
-class _SQLiteDbManagerStub:
+class _UntouchedDbManagerStub:
     def get_connection(self) -> object:
         raise AssertionError("helper construction should not touch the database")
 
@@ -34,7 +34,7 @@ class _PostgresSessionManagerStub:
 def _make_context_stub(**overrides: object) -> Any:
     values: dict[str, object] = {
         "workspace_id": "workspace-a",
-        "db_manager": _SQLiteDbManagerStub(),
+        "db_manager": _UntouchedDbManagerStub(),
         "config": None,
     }
     values.update(overrides)
