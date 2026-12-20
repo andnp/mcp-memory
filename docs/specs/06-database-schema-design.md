@@ -3,9 +3,9 @@
 **Status:** Active
 
 ## 1. Core Principle
-SQLite is the default local backend for operational state. When shared mode
-selects Postgres, Postgres is authoritative; any local SQLite state is
-derivative support state rather than a second source of truth.
+Postgres is the authoritative store for operational state. Any local SQLite
+state is derivative support state (the shared-read cache), not a second source
+of truth.
 
 The schema should be:
 - rigid for core memory/task/link relationships
