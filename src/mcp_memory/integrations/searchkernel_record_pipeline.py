@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import os
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -515,6 +516,22 @@ def _unit_scale(values: list[float]) -> list[float]:
     return [(value - low) / (high - low) for value in values]
 
 
+RERANK_TORCH_THREADS = 8
+
+
+def _load_cross_encoder(model_name: str) -> Callable[[str, list[str]], list[float]]:
+    """Load the cross-encoder with torch's intra-op threads capped.
+
+    torch defaults to one thread per physical core; on a busy host that
+    oversubscribes the CPU and made a 10-document rerank ~3x slower than
+    with 8 threads. The reranker is the daemon's only torch workload.
+    """
+    import torch
+
+    torch.set_num_threads(min(RERANK_TORCH_THREADS, os.cpu_count() or 1))
+    return sentence_transformers_cross_encoder(model_name)
+
+
 def _build_reranker(
     searchkernel_config: SearchKernelConfig, diagnostics: list[str]
 ) -> Reranker | None:
@@ -528,7 +545,7 @@ def _build_reranker(
         return None
     model_name = searchkernel_config.rerank_model
     try:
-        score = sentence_transformers_cross_encoder(model_name)
+        score = _load_cross_encoder(model_name)
     except Exception as error:
         diagnostics.append(f"reranker unavailable ({type(error).__name__}); skipping rerank")
         return None

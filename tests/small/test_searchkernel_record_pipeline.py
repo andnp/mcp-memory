@@ -768,7 +768,7 @@ def test_pipeline_builds_cross_encoder_reranker_when_configured(
         return lambda query, documents: [1.0] * len(documents)
 
     monkeypatch.setattr(
-        record_pipeline, "sentence_transformers_cross_encoder", fake_scorer_factory
+        record_pipeline, "_load_cross_encoder", fake_scorer_factory
     )
     config = Config(
         searchkernel=SearchKernelConfig(
@@ -800,7 +800,7 @@ def test_pipeline_fails_open_when_reranker_load_fails(
         raise RuntimeError("no cached weights and no network")
 
     monkeypatch.setattr(
-        record_pipeline, "sentence_transformers_cross_encoder", failing_scorer_factory
+        record_pipeline, "_load_cross_encoder", failing_scorer_factory
     )
     config = Config(
         searchkernel=SearchKernelConfig(rerank_policy="cross_encoder", rerank_budget=4)
@@ -1234,3 +1234,24 @@ def test_semantic_admission_ignores_a_weaker_candidate_seen_first() -> None:
 
     assert weak is False
     assert strong is True
+
+
+_REAL_LOAD_CROSS_ENCODER = record_pipeline._load_cross_encoder
+
+
+def test_cross_encoder_load_caps_torch_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Loading the reranker caps torch's intra-op threads so a busy host is not oversubscribed."""
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(
+        record_pipeline,
+        "sentence_transformers_cross_encoder",
+        lambda model_name: lambda query, documents: [1.0] * len(documents),
+    )
+    monkeypatch.setattr(record_pipeline.os, "cpu_count", lambda: 32)
+    original_threads = torch.get_num_threads()
+    try:
+        torch.set_num_threads(16)
+        _REAL_LOAD_CROSS_ENCODER("test/cross-encoder-model")
+        assert torch.get_num_threads() == record_pipeline.RERANK_TORCH_THREADS
+    finally:
+        torch.set_num_threads(original_threads)

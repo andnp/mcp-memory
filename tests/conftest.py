@@ -71,7 +71,7 @@ def stub_cross_encoder_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
     builds a pipeline with an unmodified default config.
     """
     monkeypatch.setattr(
-        searchkernel_record_pipeline, "sentence_transformers_cross_encoder", _fake_cross_encoder_scorer
+        searchkernel_record_pipeline, "_load_cross_encoder", _fake_cross_encoder_scorer
     )
 
 
