@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from mcp_memory.utils.migration_runner import Migration, apply_migrations
 
-POSTGRES_SCHEMA_VERSION = 36
+POSTGRES_SCHEMA_VERSION = 37
 
 PostgresMigration = Migration
 
@@ -12,6 +12,16 @@ _RECORD_SCHEMA_VERSION_STATEMENT = """
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
     """
 
+
+_SKILL_OBSERVATION_IDS_SQL = """
+    SELECT m.id FROM memories m
+    WHERE m.type = 'observation'
+      AND EXISTS (
+        SELECT 1 FROM memory_tags mt
+        JOIN tags t ON t.id = mt.tag_id
+        WHERE mt.memory_id = m.id AND t.name = 'skill-observation'
+      )
+"""
 
 POSTGRES_MIGRATIONS = (
     PostgresMigration(
@@ -1040,6 +1050,30 @@ POSTGRES_MIGRATIONS = (
             "ALTER TABLE ai_conversations ADD COLUMN IF NOT EXISTS curation_packet_id TEXT",
             "CREATE INDEX IF NOT EXISTS idx_provider_usage_curation_packet_id ON provider_usage(curation_packet_id)",
             "CREATE INDEX IF NOT EXISTS idx_ai_conversations_curation_packet_id ON ai_conversations(curation_packet_id)",
+        ),
+    ),
+    PostgresMigration(
+        version=37,
+        name="drop_skill_review_records",
+        statements=(
+            f"DELETE FROM links WHERE source_id IN ({_SKILL_OBSERVATION_IDS_SQL}) OR target_id IN ({_SKILL_OBSERVATION_IDS_SQL})",
+            f"DELETE FROM memory_search_documents WHERE memory_id IN ({_SKILL_OBSERVATION_IDS_SQL})",
+            f"DELETE FROM embedding_repair_queue WHERE memory_id IN ({_SKILL_OBSERVATION_IDS_SQL})",
+            f"DELETE FROM curation_candidate_state WHERE memory_id IN ({_SKILL_OBSERVATION_IDS_SQL})",
+            f"DELETE FROM memory_protections WHERE memory_id IN ({_SKILL_OBSERVATION_IDS_SQL})",
+            f"DELETE FROM embeddings WHERE source_kind = 'memory' AND source_id IN ({_SKILL_OBSERVATION_IDS_SQL})",
+            f"DELETE FROM memories WHERE id IN ({_SKILL_OBSERVATION_IDS_SQL})",
+            """
+            DELETE FROM tags t
+            WHERE (
+                t.name = 'skill-observation'
+                OR t.name LIKE 'skill:%'
+                OR t.name LIKE 'kind:%'
+                OR t.name LIKE 'privacy:%'
+            )
+              AND NOT EXISTS (SELECT 1 FROM memory_tags mt WHERE mt.tag_id = t.id)
+            """,
+            "DROP TABLE IF EXISTS skill_review_commits",
         ),
     ),
 )

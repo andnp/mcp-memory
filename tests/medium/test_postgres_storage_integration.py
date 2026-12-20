@@ -356,6 +356,110 @@ def test_postgres_schema_upgrade_backfills_search_projection(postgres_storage_co
     assert row[1] is True
 
 
+def test_postgres_schema_upgrade_removes_skill_observations_and_review_table(postgres_storage_config) -> None:
+    """Drop skill observations with their links, search rows and tags, keep ordinary observations, and retire the review table."""
+    ensure_postgres_schema(postgres_storage_config)
+
+    with PostgresConnectionManager(postgres_storage_config) as manager:
+        with manager.open_connection() as connection:
+            with connection.cursor() as cursor:
+                for memory_id, memory_type in (("skill-memory", "observation"), ("plain-memory", "observation")):
+                    cursor.execute(
+                        "INSERT INTO memories (id, title, content, summary, type, status, created_at, updated_at, read_count, access_score, metadata) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)",
+                        (
+                            memory_id,
+                            f"{memory_id} title",
+                            f"{memory_id} content",
+                            f"{memory_id} summary",
+                            memory_type,
+                            "active",
+                            "2026-03-28T00:00:00+00:00",
+                            "2026-03-28T00:00:00+00:00",
+                            0,
+                            0.0,
+                            "{}",
+                        ),
+                    )
+                    cursor.execute(
+                        "INSERT INTO memory_workspaces (memory_id, workspace_id) VALUES (%s, %s)",
+                        (memory_id, "workspace-a"),
+                    )
+                    cursor.execute(
+                        """
+                        INSERT INTO memory_search_documents (memory_id, title, summary, content, tags_text, search_document)
+                        VALUES (%s, %s, %s, %s, %s, to_tsvector('simple', %s))
+                        """,
+                        (memory_id, f"{memory_id} title", "summary", "content", "", memory_id),
+                    )
+                tag_ids: dict[str, object] = {}
+                for tag_name in ("skill-observation", "skill:task-observer", "user-note"):
+                    cursor.execute("INSERT INTO tags (name) VALUES (%s) RETURNING id", (tag_name,))
+                    tag_row = cursor.fetchone()
+                    assert tag_row is not None
+                    tag_ids[tag_name] = tag_row[0]
+                for memory_id, tag_name in (
+                    ("skill-memory", "skill-observation"),
+                    ("skill-memory", "skill:task-observer"),
+                    ("plain-memory", "user-note"),
+                ):
+                    cursor.execute(
+                        "INSERT INTO memory_tags (memory_id, tag_id) VALUES (%s, %s)",
+                        (memory_id, tag_ids[tag_name]),
+                    )
+                cursor.execute(
+                    "INSERT INTO links (source_id, target_id, type, context) VALUES (%s, %s, %s, %s)",
+                    ("plain-memory", "skill-memory", "RELATED", ""),
+                )
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS skill_review_commits (
+                        review_run_id TEXT PRIMARY KEY,
+                        request_digest TEXT NOT NULL,
+                        request_json JSONB NOT NULL,
+                        response_json JSONB NOT NULL,
+                        created_at TEXT NOT NULL
+                    )
+                    """
+                )
+                cursor.execute(
+                    "INSERT INTO skill_review_commits (review_run_id, request_digest, request_json, response_json, created_at) VALUES (%s, %s, %s::jsonb, %s::jsonb, %s)",
+                    ("run-1", "digest", "{}", "{}", "2026-03-28T00:00:00+00:00"),
+                )
+                cursor.execute(
+                    "UPDATE schema_metadata SET value = %s WHERE key = %s",
+                    ("36", "schema_version"),
+                )
+            connection.commit()
+
+    state = ensure_postgres_schema(postgres_storage_config)
+    remaining_memories: list[object] = []
+    remaining_links: list[tuple[object, ...]] = []
+    search_memory_ids: list[object] = []
+    tag_names: list[object] = []
+    review_tables: list[object] = []
+
+    with PostgresConnectionManager(postgres_storage_config) as manager:
+        with manager.open_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT id FROM memories ORDER BY id")
+                remaining_memories = [row[0] for row in cursor.fetchall()]
+                cursor.execute("SELECT source_id, target_id FROM links")
+                remaining_links = cursor.fetchall()
+                cursor.execute("SELECT memory_id FROM memory_search_documents ORDER BY memory_id")
+                search_memory_ids = [row[0] for row in cursor.fetchall()]
+                cursor.execute("SELECT name FROM tags ORDER BY name")
+                tag_names = [row[0] for row in cursor.fetchall()]
+                cursor.execute("SELECT to_regclass('public.skill_review_commits')")
+                review_tables = [row[0] for row in cursor.fetchall()]
+
+    assert state.schema_version == POSTGRES_SCHEMA_VERSION
+    assert remaining_memories == ["plain-memory"]
+    assert remaining_links == []
+    assert search_memory_ids == ["plain-memory"]
+    assert tag_names == ["user-note"]
+    assert review_tables == [None]
+
+
 def test_postgres_integration_create_runtime_uses_default_postgres_config(
     postgres_storage_config,
     monkeypatch: pytest.MonkeyPatch,
