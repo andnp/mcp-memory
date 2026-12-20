@@ -32,7 +32,9 @@ from mcp_memory.mcp.internal_service_support import (
 )
 from mcp_memory.mcp.validation import validate_ingest_mutation_payload
 from mcp_memory.serialization import internal_mutation_record_payload
-from mcp_memory.storage.ingress_mutation_transaction import IngressMutationResult
+from mcp_memory.storage.ingress_mutation_uow import (
+    IngressMutationResult,
+)
 from mcp_memory.toolkit.arg_validation import (
     optional_object,
     optional_string,

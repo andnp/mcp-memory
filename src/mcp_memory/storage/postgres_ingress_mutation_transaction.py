@@ -39,7 +39,6 @@ from mcp_memory.storage.session import CursorLike, DbConnectionLike, SessionMana
 __all__ = [
     "IngressDomainTransaction",
     "IngressMutationInjectedFailure",
-    "IngressMutationResult",
     "PostgresIngressMutationStore",
 ]
 

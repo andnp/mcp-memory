@@ -16,9 +16,11 @@ from uuid import uuid4
 import pytest
 
 from mcp_memory.core.ports.ingress import IngressActionReceiptIdentityConflictError
+from mcp_memory.storage.ingress_mutation_uow import (
+    IngressMutationResult,
+)
 from mcp_memory.storage.postgres_ingress_mutation_transaction import (
     IngressMutationInjectedFailure,
-    IngressMutationResult,
     PostgresIngressMutationStore,
 )
 from mcp_memory.storage.session import DbConnectionLike, SessionManager

@@ -38,9 +38,11 @@ from mcp_memory.storage.ingress_evidence_store import SQLiteIngressActionReceipt
 from mcp_memory.storage.ingress_mutation_transaction import (
     IngressActionReceipt,
     IngressDomainTransaction,
-    IngressMutationResult,
     SourceCoverage,
     SQLiteIngressMutationStore,
+)
+from mcp_memory.storage.ingress_mutation_uow import (
+    IngressMutationResult,
 )
 
 pytestmark = pytest.mark.small

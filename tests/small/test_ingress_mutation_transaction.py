@@ -8,8 +8,10 @@ from mcp_memory.core.ports.ingress import IngressActionReceiptIdentityConflictEr
 from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.storage.ingress_mutation_transaction import (
     IngressMutationInjectedFailure,
-    IngressMutationResult,
     SQLiteIngressMutationStore,
+)
+from mcp_memory.storage.ingress_mutation_uow import (
+    IngressMutationResult,
 )
 from mcp_memory.utils.db import DatabaseManager
 

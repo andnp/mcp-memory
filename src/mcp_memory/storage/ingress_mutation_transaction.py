@@ -39,7 +39,6 @@ from mcp_memory.utils.db import DatabaseManager
 __all__ = [
     "IngressDomainTransaction",
     "IngressMutationInjectedFailure",
-    "IngressMutationResult",
     "SQLiteIngressMutationStore",
 ]
 
