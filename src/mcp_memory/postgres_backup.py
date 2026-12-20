@@ -30,7 +30,8 @@ def create_postgres_backup(dsn: str, backup_dir: Path, *, now: float | None = No
     timestamp = datetime.fromtimestamp(time.time() if now is None else now, tz=UTC).strftime("%Y%m%dT%H%M%SZ")
     destination = backup_dir / f"memory-pg-{timestamp}{BACKUP_SUFFIX}"
     temp_destination = destination.with_suffix(f"{BACKUP_SUFFIX}.tmp")
-    temp_destination.unlink(missing_ok=True)
+    for orphaned_partial in backup_dir.glob(f"memory-pg-*{BACKUP_SUFFIX}.tmp"):
+        orphaned_partial.unlink(missing_ok=True)
 
     environment = dict(os.environ)
     if components.password:

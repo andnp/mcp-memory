@@ -68,6 +68,22 @@ def test_create_postgres_backup_leaves_no_partial_file_when_pg_dump_fails(tmp_pa
     assert list(backup_dir.iterdir()) == []
 
 
+def test_create_postgres_backup_sweeps_partial_dumps_orphaned_by_a_restart(tmp_path, monkeypatch) -> None:
+    """Clear partial dumps a killed daemon left behind without touching finished snapshots."""
+    monkeypatch.setenv("PATH", f"{_fake_pg_dump(tmp_path)}{os.pathsep}{os.environ['PATH']}")
+    backup_dir = tmp_path / "backups"
+    backup_dir.mkdir()
+    orphan = backup_dir / "memory-pg-20200101T000000Z.dump.tmp"
+    orphan.write_bytes(b"partial")
+    finished = backup_dir / "memory-pg-20200101T000000Z.dump"
+    finished.write_bytes(b"PGDMP-finished")
+
+    create_postgres_backup(DSN, backup_dir, now=1_700_000_000.0)
+
+    assert not orphan.exists()
+    assert finished.read_bytes() == b"PGDMP-finished"
+
+
 def test_create_postgres_backup_keeps_the_password_out_of_the_error(tmp_path, monkeypatch) -> None:
     """Keep the DSN password out of logs when pg_dump echoes it back."""
     fake_bin = _fake_pg_dump(tmp_path, exit_code=1, stderr="auth failed for s3cret")
