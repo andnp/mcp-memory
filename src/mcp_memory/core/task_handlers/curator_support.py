@@ -1223,7 +1223,6 @@ def _query_curator_backend_candidates(
         telemetry = RetrievalTelemetryRepository(
             getattr(ctx, "db_manager", None),
             workspace_id=getattr(ctx, "workspace_id", None),
-            storage_backend=getattr(ctx, "storage_backend", None),
         )
         engagement_stats = telemetry.engagement_stats
     if engagement_stats is None:

@@ -250,7 +250,6 @@ def _retrieval_telemetry_repository(
         repository = RetrievalTelemetryRepository(
             ctx.db_manager,
             workspace_id=ctx.workspace_id,
-            storage_backend=ctx.storage_backend,
         )
         ctx.retrieval_telemetry = repository
     return repository

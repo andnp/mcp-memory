@@ -15,6 +15,7 @@ from mcp_memory.mcp.internal_tools import get_internal_maintenance_tools
 from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
 from tests.small.maintenance_read_repository_contract import assert_maintenance_read_preserves_telemetry
+from tests.small.recording_retrieval_telemetry import RecordingRetrievalTelemetry
 
 pytestmark = pytest.mark.small
 
@@ -32,6 +33,7 @@ def _context(db_manager) -> tuple[ApplicationContext, RelationalMemoryRepository
         repository=repository,
         relational_search=RelationalMemorySearchService(repository, Config()),
         read_cache=_ExplodingReadCache(),
+        retrieval_telemetry=RecordingRetrievalTelemetry(),
     )
     return context, repository
 
@@ -88,12 +90,9 @@ def test_internal_maintenance_reads_are_bounded_authoritative_and_instrumented(d
     assert adjacency["neighbors"][0]["record"]["memory_ref"] == f"mem-{neighbor.memory_ref}"
     assert "budget" not in adjacency
 
-    context.retrieval_telemetry.flush()
-    rows = db_manager.get_connection().execute(
-        "SELECT event_kind, caller_kind, memory_id FROM memory_tool_events WHERE caller_kind = 'internal'"
-    ).fetchall()
-    assert {str(row[0]) for row in rows} == {"read", "search"}
-    assert all(str(row[1]) == "internal" for row in rows)
+    internal_events = [event for event in context.retrieval_telemetry.events if event[1] == "internal"]
+    assert {kind for kind, _caller, _memory_id in internal_events} == {"read", "search"}
+    assert len(internal_events) == len(context.retrieval_telemetry.events)
 
     after = repository.get_memory(root.id)
     assert after is not None

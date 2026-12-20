@@ -17,6 +17,7 @@ from mcp_memory.mcp.services import (
 )
 from mcp_memory.relational.repository import RelationalMemoryRepository
 from mcp_memory.relational.search import RelationalMemorySearchService
+from tests.small.recording_retrieval_telemetry import RecordingRetrievalTelemetry
 
 pytestmark = pytest.mark.small
 
@@ -67,6 +68,7 @@ def _context(db_manager) -> tuple[ApplicationContext, RelationalMemoryRepository
             workspace_id="workspace-alpha",
             repository=repository,
             relational_search=RelationalMemorySearchService(repository, Config()),
+            retrieval_telemetry=RecordingRetrievalTelemetry(),
         ),
         repository,
     )
@@ -112,14 +114,11 @@ def test_agent_search_read_batch_workflow_uses_stable_references(db_manager) -> 
     assert legacy["status"] == "ok"
     assert legacy["records"][0]["memory_ref"] == f"mem-{first.memory_ref}"
 
-    context.retrieval_telemetry.flush()
-    rows = db_manager.get_connection().execute(
-        "SELECT memory_id FROM memory_tool_events WHERE event_kind = 'read'"
-    ).fetchall()
+    read_ids = {memory_id for kind, _caller, memory_id in context.retrieval_telemetry.events if kind == "read"}
     expected_read_ids = {
         repository.resolve_memory_id(reference) for reference in references
     } | {first.id}
-    assert {str(row[0]) for row in rows} == expected_read_ids
+    assert read_ids == expected_read_ids
 
 
 def test_batch_read_deduplicates_references_and_enforces_bound(db_manager) -> None:

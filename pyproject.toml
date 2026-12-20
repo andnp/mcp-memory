@@ -200,6 +200,7 @@ ignore = [
 "tests/medium/test_postgres_searchkernel_vector_parity.py" = ["E501"]
 "tests/medium/test_postgres_storage_integration.py" = ["E501"]
 "tests/medium/test_providers.py" = ["E501"]
+"tests/medium/test_retrieval_analytics_runtime.py" = ["E501"]
 "tests/medium/test_server_bootstrap.py" = ["E501"]
 "tests/medium/test_task_execution_runtime.py" = ["E501"]
 "tests/small/curation_repository_contract.py" = ["E501"]
