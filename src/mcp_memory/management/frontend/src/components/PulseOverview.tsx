@@ -27,6 +27,10 @@ export function PulseOverview({ overview }: PulseOverviewProps) {
           {label === 'Provider Tokens (24h)' ? (
             <p className="mt-1 text-xs text-muted">
               {overview.token_usage.provider_calls_last_day} provider calls · {overview.token_usage.output_tokens_last_day} output tokens
+              · {overview.token_usage.cost_last_day.toFixed(2)} billing units
+              {overview.token_usage.unpriced_calls_last_day > 0
+                ? ` (partial: ${overview.token_usage.unpriced_calls_last_day} unpriced calls)`
+                : ''}
             </p>
           ) : null}
         </article>
