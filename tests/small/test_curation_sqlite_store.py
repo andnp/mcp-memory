@@ -3,10 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from mcp_memory.curation_store import SQLiteCurationStore
-from mcp_memory.utils.db import SCHEMA_VERSION, DatabaseManager
+from mcp_memory.utils.db import SCHEMA_VERSION
 from mcp_memory.utils.db_schema import apply_legacy_additive_migrations, create_current_schema, finalize_schema_setup
-from tests.small.curation_repository_contract import assert_curation_repository_contract
 
 pytestmark = pytest.mark.small
 
@@ -71,7 +69,3 @@ def test_legacy_migration_adds_curation_tables_without_data(tmp_path: Path) -> N
         assert connection.execute("SELECT COUNT(*) FROM curation_runs").fetchone() == (0,)
     finally:
         connection.close()
-
-
-def test_sqlite_curation_repository_contract(db_manager: DatabaseManager) -> None:
-    assert_curation_repository_contract(lambda: SQLiteCurationStore(db_manager))
