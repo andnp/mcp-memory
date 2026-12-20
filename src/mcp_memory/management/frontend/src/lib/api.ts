@@ -951,11 +951,6 @@ export interface Protection {
   created_at?: string | null;
 }
 
-export interface ProtectionListResponse {
-  memory_id: string;
-  protections: Protection[];
-}
-
 export interface RestoreEligibilityResponse {
   event_id: string;
   eligible: boolean;
@@ -1156,10 +1151,6 @@ export function fetchMutationHistoryDiff(eventId: string): Promise<MutationHisto
 
 export function fetchRestoreEligibility(eventId: string): Promise<RestoreEligibilityResponse> {
   return requestJson<RestoreEligibilityResponse>(`/api/mutation-history/${eventId}/restore-eligibility`);
-}
-
-export function fetchProtections(memoryId: string): Promise<ProtectionListResponse> {
-  return requestJson<ProtectionListResponse>(`/api/memories/${memoryId}/protections`);
 }
 
 export function setProtection(params: {
