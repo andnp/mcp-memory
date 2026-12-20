@@ -32,7 +32,6 @@ from mcp_memory.management.reporting_rows import (
     fetch_memory_metrics_row,
     fetch_pending_journal_metrics_row,
     fetch_task_count_rows,
-    summarize_token_usage,
 )
 from mcp_memory.management.usage_cost import estimate_usage_cost
 from mcp_memory.serialization import compact_memory_record_payload, task_payload
@@ -120,6 +119,31 @@ def build_provider_usage(
     ]
 
 
+def build_token_usage_summary(provider_usage: list[ProviderUsagePayload]) -> TokenUsageSummaryPayload:
+    cost_last_hour, cost_last_day, unpriced_calls_last_day = build_cost_totals(provider_usage)
+    source_values = {row.token_usage_source for row in provider_usage if row.token_usage_source}
+    return TokenUsageSummaryPayload(
+        provider_calls_last_hour=sum(row.calls_last_hour for row in provider_usage),
+        provider_calls_last_day=sum(row.calls_last_day for row in provider_usage),
+        input_tokens_last_hour=sum(row.input_tokens_last_hour for row in provider_usage),
+        input_tokens_last_day=sum(row.input_tokens_last_day for row in provider_usage),
+        output_tokens_last_hour=sum(row.output_tokens_last_hour for row in provider_usage),
+        output_tokens_last_day=sum(row.output_tokens_last_day for row in provider_usage),
+        cached_input_tokens_last_hour=sum(row.cached_input_tokens_last_hour for row in provider_usage),
+        cached_input_tokens_last_day=sum(row.cached_input_tokens_last_day for row in provider_usage),
+        cache_write_tokens_last_hour=sum(row.cache_write_tokens_last_hour for row in provider_usage),
+        cache_write_tokens_last_day=sum(row.cache_write_tokens_last_day for row in provider_usage),
+        reasoning_tokens_last_hour=sum(row.reasoning_tokens_last_hour for row in provider_usage),
+        reasoning_tokens_last_day=sum(row.reasoning_tokens_last_day for row in provider_usage),
+        total_tokens_last_hour=sum(row.total_tokens_last_hour for row in provider_usage),
+        total_tokens_last_day=sum(row.total_tokens_last_day for row in provider_usage),
+        token_usage_source=next(iter(source_values)) if len(source_values) == 1 else ("mixed" if source_values else None),
+        cost_last_hour=cost_last_hour,
+        cost_last_day=cost_last_day,
+        unpriced_calls_last_day=unpriced_calls_last_day,
+    )
+
+
 def build_cost_totals(provider_usage: list[ProviderUsagePayload]) -> tuple[float, float, int]:
     return (
         sum(row.cost_last_hour or 0.0 for row in provider_usage),
@@ -175,29 +199,8 @@ def build_overview(
         sqlite_bytes = sqlite_path.stat().st_size
 
     memory_metrics = build_memory_metrics(db_manager, None, task_queue)
-    token_usage_summary = summarize_token_usage(provider_usage_repo, workspace_id=None)
     provider_usage = build_provider_usage(provider_usage_repo, None, model_prices)
-    cost_last_hour, cost_last_day, unpriced_calls_last_day = build_cost_totals(provider_usage)
-    token_usage = TokenUsageSummaryPayload(
-        provider_calls_last_hour=token_usage_summary.provider_calls_last_hour,
-        provider_calls_last_day=token_usage_summary.provider_calls_last_day,
-        input_tokens_last_hour=token_usage_summary.input_tokens_last_hour,
-        input_tokens_last_day=token_usage_summary.input_tokens_last_day,
-        output_tokens_last_hour=token_usage_summary.output_tokens_last_hour,
-        output_tokens_last_day=token_usage_summary.output_tokens_last_day,
-        cached_input_tokens_last_hour=token_usage_summary.cached_input_tokens_last_hour,
-        cached_input_tokens_last_day=token_usage_summary.cached_input_tokens_last_day,
-        cache_write_tokens_last_hour=token_usage_summary.cache_write_tokens_last_hour,
-        cache_write_tokens_last_day=token_usage_summary.cache_write_tokens_last_day,
-        reasoning_tokens_last_hour=token_usage_summary.reasoning_tokens_last_hour,
-        reasoning_tokens_last_day=token_usage_summary.reasoning_tokens_last_day,
-        total_tokens_last_hour=token_usage_summary.total_tokens_last_hour,
-        total_tokens_last_day=token_usage_summary.total_tokens_last_day,
-        token_usage_source=token_usage_summary.token_usage_source,
-        cost_last_hour=cost_last_hour,
-        cost_last_day=cost_last_day,
-        unpriced_calls_last_day=unpriced_calls_last_day,
-    )
+    token_usage = build_token_usage_summary(provider_usage)
     agent_runs = build_agent_runs(task_queue, None)
     recent_agent_runs = build_recent_agent_runs(db_manager, None, limit=20)
     recent_logs = [
