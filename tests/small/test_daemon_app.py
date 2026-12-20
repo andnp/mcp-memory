@@ -6,12 +6,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 import mcp_memory.core.journal_operations as journal_operations_module
 import mcp_memory.daemon_app as daemon_app_module
-from mcp_memory.core.journal import System1Journal
+from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.daemon_ports import WritebackDependencies
 from mcp_memory.storage.shared_read_cache import SharedReadCache
 
@@ -144,7 +145,6 @@ async def test_record_thought_writeback_flush_loop_runs_immediately_then_polls(
 
 @pytest.mark.asyncio
 async def test_record_thought_writeback_flush_loop_shutdown_does_not_wait_for_timed_out_authoritative_thread(
-    db_manager,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -162,10 +162,7 @@ async def test_record_thought_writeback_flush_loop_shutdown_does_not_wait_for_ti
     release = threading.Event()
     completed = threading.Event()
 
-    class SlowJournal(System1Journal):
-        def __init__(self) -> None:
-            super().__init__(db_manager)
-
+    class SlowJournal:
         def record_with_timestamp(
             self,
             content: str,
@@ -176,13 +173,12 @@ async def test_record_thought_writeback_flush_loop_shutdown_does_not_wait_for_ti
             started.set()
             try:
                 assert release.wait(timeout=1.0)
-                return super().record_with_timestamp(content, workspace_id=workspace_id, timestamp=timestamp)
             finally:
                 completed.set()
 
     daemon = SimpleNamespace(
         writeback=WritebackDependencies(
-            journal=SlowJournal(),
+            journal=cast(System1JournalPort, SlowJournal()),
             task_queue=None,
             writeback_cache=cache,
         ),
