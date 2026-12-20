@@ -24,6 +24,7 @@ from mcp_memory.application.memory_use_cases import (
 )
 from mcp_memory.application.ports import MemoryReadContext, MemoryReadDependencies
 from mcp_memory.context import ApplicationContext
+from mcp_memory.core.ports.memory import parse_memory_ref
 from mcp_memory.mcp.adapters import (
     parse_batch_read_arguments,
     parse_commit_skill_review_arguments,
@@ -118,6 +119,12 @@ def record_thought_service(ctx: ApplicationContext, arguments: dict) -> dict:
         writeback_cache=cache_state.writeback_cache,
         max_outbox_entries=cache_state.max_outbox_entries,
     ).execute(content)
+
+
+def resolve_public_memory_ref(ctx: ApplicationContext, memory_ref: str) -> str | None:
+    if parse_memory_ref(memory_ref) is None or ctx.repository is None:
+        return None
+    return ctx.repository.resolve_memory_id(memory_ref)
 
 
 def record_skill_observation_service(ctx: ApplicationContext, arguments: dict) -> dict:
@@ -230,6 +237,7 @@ __all__ = [
     "read_memory_records_service",
     "record_skill_observation_service",
     "record_thought_service",
+    "resolve_public_memory_ref",
     "resolve_skill_observation_service",
     "search_memory_records_async_service",
     "search_memory_records_service",
