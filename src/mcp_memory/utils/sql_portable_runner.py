@@ -29,26 +29,6 @@ class ManagementQueryAdapter(Protocol):
         params: Sequence[object] | None = None,
     ) -> list[dict[str, object]]: ...
 
-    def uses_sqlite_connection_api(self) -> bool: ...
-
-
-class SQLiteManagementQueryAdapter:
-    def adapt_query(self, query: str) -> str:
-        return query
-
-    def uses_sqlite_connection_api(self) -> bool:
-        return True
-
-    def fetchall(
-        self,
-        db_manager: Any,
-        query: str,
-        params: Sequence[object] | None = None,
-    ) -> list[dict[str, object]]:
-        conn = db_manager.get_connection()
-        rows = conn.execute(self.adapt_query(query), list(params or [])).fetchall()
-        return [_row_to_mapping(row) for row in rows]
-
 
 class PostgresManagementQueryAdapter:
     def adapt_query(self, query: str) -> str:
@@ -58,9 +38,6 @@ class PostgresManagementQueryAdapter:
             .replace("GROUP_CONCAT(DISTINCT tags.name)", "STRING_AGG(DISTINCT tags.name, ',')")
             .replace("?", "%s")
         )
-
-    def uses_sqlite_connection_api(self) -> bool:
-        return False
 
     def fetchall(
         self,
@@ -84,20 +61,11 @@ class ManagementQueryRunner:
         adapter: ManagementQueryAdapter | None = None,
     ) -> None:
         self._db_manager = db_manager
-        self._adapter = adapter if adapter is not None else self._select_adapter(db_manager)
-
-    @staticmethod
-    def _select_adapter(db_manager) -> ManagementQueryAdapter:
-        if db_manager is not None and hasattr(db_manager, "get_connection"):
-            return SQLiteManagementQueryAdapter()
-        return PostgresManagementQueryAdapter()
+        self._adapter = adapter if adapter is not None else PostgresManagementQueryAdapter()
 
     @property
     def available(self) -> bool:
         return self._db_manager is not None
-
-    def uses_sqlite_connection_api(self) -> bool:
-        return self.available and self._adapter.uses_sqlite_connection_api()
 
     def adapt_query(self, query: str) -> str:
         return self._adapter.adapt_query(query)
