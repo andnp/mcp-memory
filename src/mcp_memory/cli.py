@@ -2,12 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import sys
 import time
 import webbrowser
 from collections.abc import Callable
-from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -34,7 +32,6 @@ from mcp_memory.cli_hook_runner_commands import build_hook_runner_command
 from mcp_memory.cli_memory import build_memory_group
 from mcp_memory.cli_proxy import stdio_proxy_command_family
 from mcp_memory.cli_tui import run_monitor_tui
-from mcp_memory.config import load_config, resolve_memory_path
 from mcp_memory.core.maintenance_idle import resume_paused_recurring_maintenance
 from mcp_memory.core.task_handlers import TRIGGERABLE_BACKGROUND_TASK_NAMES
 from mcp_memory.daemon import (
@@ -63,7 +60,6 @@ from mcp_memory.runtime_logging import (
     configure_cli_logging,
     configure_global_daemon_logging,
 )
-from mcp_memory.storage.sqlite_to_postgres_migration import migrate_sqlite_to_postgres
 
 console = Console()
 workspace_root_option = click.option("--workspace-root", help="Override the active workspace root")
@@ -596,81 +592,6 @@ def _import_markdown_files(
         console.print(f"[green]Imported total:[/] {len(imported_records)}")
 
     _with_runtime(workspace_root, _run)
-
-
-def _resolve_default_sqlite_db_path() -> Path:
-    config = load_config()
-    return resolve_memory_path(config) / "indices" / "memory.db"
-
-
-@contextmanager
-def _suppress_config_bootstrap_logging(enabled: bool):
-    if not enabled:
-        yield
-        return
-    config_logger = logging.getLogger("mcp_memory.config")
-    previous_disabled = config_logger.disabled
-    config_logger.disabled = True
-    try:
-        yield
-    finally:
-        config_logger.disabled = previous_disabled
-
-
-@contextmanager
-def _suppress_all_logging(enabled: bool):
-    if not enabled:
-        yield
-        return
-    previous_disable_level = logging.root.manager.disable
-    logging.disable(logging.CRITICAL)
-    try:
-        yield
-    finally:
-        logging.disable(previous_disable_level)
-
-
-def _migrate_sqlite_to_postgres_command(
-    sqlite_path: Path | None,
-    postgres_dsn: str | None,
-    dry_run: bool,
-    allow_non_empty_target: bool,
-    json_output: bool,
-) -> None:
-    with _suppress_all_logging(json_output):
-        with _suppress_config_bootstrap_logging(json_output):
-            config = load_config()
-            default_sqlite_path = _resolve_default_sqlite_db_path() if sqlite_path is None else sqlite_path
-        resolved_sqlite_path = default_sqlite_path.expanduser().resolve()
-        resolved_postgres_dsn = postgres_dsn.strip() if isinstance(postgres_dsn, str) and postgres_dsn.strip() else config.storage.postgres.dsn.strip()
-        if not resolved_postgres_dsn:
-            raise click.UsageError("Provide --postgres-dsn or set storage.postgres.dsn in config.toml.")
-
-        summary = migrate_sqlite_to_postgres(
-            resolved_sqlite_path,
-            replace(config.storage.postgres, dsn=resolved_postgres_dsn),
-            dry_run=dry_run,
-            allow_non_empty_target=allow_non_empty_target,
-        )
-    if json_output:
-        click.echo(json.dumps(summary.to_dict(), sort_keys=True))
-        return
-
-    mode_label = "Dry run" if dry_run else "Migration complete"
-    console.print(f"[green]{mode_label}:[/] SQLite → Postgres")
-    console.print(f"sqlite_path={summary.sqlite_path}")
-    console.print(f"target_existing_memories={summary.target_existing_memories}")
-    console.print(
-        "counts "
-        f"memories={summary.memories} "
-        f"workspace_mappings={summary.workspace_mappings} "
-        f"tag_names={summary.tag_names} "
-        f"tag_mappings={summary.tag_mappings} "
-        f"links={summary.links} "
-        f"skipped_links={summary.skipped_links}"
-    )
-    if allow_non_empty_target:
-        console.print("[yellow]Non-empty target mode enabled[/]")
 
 
 def _render_logs_table(payload) -> None:
@@ -2110,36 +2031,15 @@ def _admin_prefetch_model_command_action(workspace_root: str | None) -> None:
     _run_or_exit(lambda: _prefetch_embedding_model(workspace_root))
 
 
-def _admin_migrate_sqlite_to_postgres_command_action(
-    sqlite_path: Path | None,
-    postgres_dsn: str | None,
-    dry_run: bool,
-    allow_non_empty_target: bool,
-    json_output: bool,
-) -> None:
-    _run_or_exit(
-        lambda: _migrate_sqlite_to_postgres_command(
-            sqlite_path,
-            postgres_dsn,
-            dry_run,
-            allow_non_empty_target,
-            json_output,
-        )
-    )
-
-
 _admin_utility_command_cluster = build_admin_utility_command_cluster(
     workspace_root_option,
     install_command_action=_admin_install_command_action,
     prefetch_model=_admin_prefetch_model_command_action,
-    migrate_sqlite_to_postgres=_admin_migrate_sqlite_to_postgres_command_action,
 )
 install = _admin_utility_command_cluster.install_command
 prefetch_model = _admin_utility_command_cluster.prefetch_model_command
-migrate_sqlite_to_postgres_cli = _admin_utility_command_cluster.migrate_sqlite_to_postgres_command
 admin_group.add_command(install)
 admin_group.add_command(prefetch_model)
-admin_group.add_command(migrate_sqlite_to_postgres_cli)
 
 
 def _build_management_service(runtime, workspace_id: str | None | object = ... ) -> ManagementService:
