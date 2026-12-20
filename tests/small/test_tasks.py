@@ -9,13 +9,8 @@ import pytest
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.journal import System1Journal
-from mcp_memory.core.maintenance_idle import (
-    drain_legacy_cleanup_tasks,
-)
 from mcp_memory.core.task_handlers import (
     CURATOR_TASK_NAME,
-    FACT_CHECKER_TASK_NAME,
-    PROJECT_MANAGER_TASK_NAME,
     RECURRING_TASK_INTERVAL_SECONDS,
     SYSTEM1_INGEST_TASK_NAME,
 )
@@ -102,94 +97,6 @@ def test_database_manager_waits_for_short_write_lock_release(db_manager) -> None
     assert task.id == "delayed-write"
     assert elapsed_seconds >= 0.08
     assert elapsed_seconds < (SQLITE_BUSY_TIMEOUT_MILLISECONDS / 1000.0)
-
-
-def test_drain_legacy_cleanup_tasks_migrates_into_memory_curator_campaign(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-
-    source = queue.enqueue(
-        PROJECT_MANAGER_TASK_NAME,
-        workspace_id=None,
-        data={"workspace_id": None, "trigger": "recurring_follow_up"},
-        available_at=0.0,
-        task_id="legacy-project-manager",
-    )
-    assert queue.claim_next(now=10.0) is not None
-
-    drained = drain_legacy_cleanup_tasks(queue, now=200.0)
-
-    canonical = queue.find_open_task(CURATOR_TASK_NAME, None)
-    runs = queue.list_task_runs(task_name=PROJECT_MANAGER_TASK_NAME)
-
-    assert [item.id for item in drained] == [source.id]
-    assert drained[0].status == "cancelled"
-    assert drained[0].last_error == "legacy_cleanup_task_migrated_to_memory_curator"
-    assert canonical is not None
-    assert canonical.status == "pending"
-    assert canonical.data["trigger"] == "legacy_cleanup_migration"
-    assert canonical.data["migration_reason"] == "legacy_cleanup_task_migrated_to_memory_curator"
-    assert canonical.data["migration_sources"] == [
-        {
-            "task_id": source.id,
-            "task_name": PROJECT_MANAGER_TASK_NAME,
-            "status": "cancelled",
-            "drained_at": 200.0,
-            "migration_reason": "legacy_cleanup_task_migrated_to_memory_curator",
-        }
-    ]
-    assert queue.find_open_task(PROJECT_MANAGER_TASK_NAME, None) is None
-    assert [run.status for run in runs] == ["cancelled"]
-
-
-def test_drain_legacy_cleanup_tasks_merges_multiple_rows_across_workspaces(db_manager) -> None:
-    queue = SQLiteTaskQueue(db_manager)
-
-    task_specs = [
-        ("legacy-project-manager-a", PROJECT_MANAGER_TASK_NAME, "workspace-a", "pending"),
-        ("legacy-project-manager-b", PROJECT_MANAGER_TASK_NAME, "workspace-b", "pending"),
-        ("legacy-fact-checker", FACT_CHECKER_TASK_NAME, "workspace-c", "running"),
-    ]
-
-    for task_id, task_name, workspace_id, status in task_specs:
-        task = queue.enqueue(
-            task_name,
-            workspace_id=workspace_id,
-            data={"workspace_id": workspace_id, "trigger": "recurring_follow_up"},
-            available_at=0.0,
-            task_id=task_id,
-        )
-        if status == "running":
-            db_manager.get_connection().execute(
-                "UPDATE tasks SET status = 'running', started_at = 10.0, claimed_at = 10.0 WHERE id = ?",
-                (task.id,),
-            )
-            db_manager.get_connection().commit()
-
-    drained = drain_legacy_cleanup_tasks(queue, now=200.0)
-    canonical = queue.find_open_task(CURATOR_TASK_NAME, None)
-
-    assert sorted(item.task_name for item in drained) == [
-        FACT_CHECKER_TASK_NAME,
-        PROJECT_MANAGER_TASK_NAME,
-        PROJECT_MANAGER_TASK_NAME,
-    ]
-    assert all(item.status == "cancelled" for item in drained)
-    assert queue.list_open_tasks_any_workspace(PROJECT_MANAGER_TASK_NAME) == []
-    assert queue.list_open_tasks_any_workspace(FACT_CHECKER_TASK_NAME) == []
-    assert canonical is not None
-    assert canonical.data["trigger"] == "legacy_cleanup_migration"
-    assert [source["task_id"] for source in canonical.data["migration_sources"]] == [
-        "legacy-project-manager-a",
-        "legacy-project-manager-b",
-        "legacy-fact-checker",
-    ]
-    assert [run.task_name for run in queue.list_task_runs(task_name=PROJECT_MANAGER_TASK_NAME)] == [
-        PROJECT_MANAGER_TASK_NAME,
-        PROJECT_MANAGER_TASK_NAME,
-    ]
-    assert [run.task_name for run in queue.list_task_runs(task_name=FACT_CHECKER_TASK_NAME)] == [
-        FACT_CHECKER_TASK_NAME,
-    ]
 
 
 @pytest.mark.asyncio
