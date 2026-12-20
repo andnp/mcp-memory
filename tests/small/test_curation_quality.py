@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import sqlite3
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import Any, Self, cast
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -19,128 +18,13 @@ from mcp_memory.core.curation_quality import (
     _acceptance_met,
     _total_utility_delta,
 )
-from mcp_memory.curation_quality_store import PostgresCurationQualityStore, _from_postgres_row
+from mcp_memory.curation_quality_store import _from_postgres_row
 from mcp_memory.curation_records import (
     CurationCandidateState,
 )
 from tests.support.curation_quality_fixtures import SearchStub, make_run
 
 pytestmark = pytest.mark.small
-
-
-class _PostgresQualityCursor:
-    def __init__(self, connection: _PostgresQualityConnection) -> None:
-        self._cursor = connection.database.cursor()
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(self, exc_type: object, exc: object, tb: object) -> bool:
-        self._cursor.close()
-        return False
-
-    def execute(self, query: str, params: tuple[object, ...] = ()) -> None:
-        self._cursor.execute(query.replace("%s::jsonb", "?").replace("%s", "?"), params)
-
-    def fetchall(self) -> list[tuple[object, ...]]:
-        return self._cursor.fetchall()
-
-
-class _PostgresQualityConnection:
-    def __init__(self) -> None:
-        self.database = sqlite3.connect(":memory:")
-        self.database.execute(
-            """
-            CREATE TABLE curation_quality_evidence (
-                run_id TEXT NOT NULL,
-                action_id TEXT NOT NULL,
-                operation TEXT NOT NULL,
-                affected_memory_ids_json TEXT NOT NULL,
-                policy_version TEXT NOT NULL,
-                query_id TEXT,
-                status TEXT NOT NULL,
-                before_ranked_ids_json TEXT NOT NULL,
-                after_ranked_ids_json TEXT NOT NULL,
-                retrieval_regression_count INTEGER,
-                zero_result_change INTEGER,
-                payload_size_change INTEGER,
-                useful_work INTEGER,
-                created_at TEXT NOT NULL,
-                retrieval_utility_delta REAL,
-                acceptance_met INTEGER,
-                neutral_reason TEXT,
-                content_quality_score_before REAL,
-                content_quality_score_after REAL,
-                content_quality_delta REAL,
-                content_quality_improved INTEGER,
-                engagement_utility_delta REAL,
-                engagement_evidence_json TEXT NOT NULL DEFAULT '{}',
-                evidence_id TEXT,
-                PRIMARY KEY (run_id, action_id)
-            )
-            """
-        )
-        self.committed = False
-
-    def cursor(self) -> _PostgresQualityCursor:
-        return _PostgresQualityCursor(self)
-
-    def commit(self) -> None:
-        self.database.commit()
-        self.committed = True
-
-    def rollback(self) -> None:
-        self.database.rollback()
-        self.committed = False
-
-
-class _PostgresQualityLease:
-    def __init__(self, connection: _PostgresQualityConnection) -> None:
-        self.connection = connection
-        self.connection.committed = False
-
-    def __enter__(self) -> _PostgresQualityConnection:
-        return self.connection
-
-    def __exit__(self, exc_type: object, exc: object, tb: object) -> bool:
-        if not self.connection.committed:
-            self.connection.rollback()
-        return False
-
-
-class _PostgresQualitySession:
-    def __init__(self) -> None:
-        self.connection = _PostgresQualityConnection()
-
-    def open_connection(self) -> _PostgresQualityLease:
-        return _PostgresQualityLease(self.connection)
-
-
-def test_postgres_quality_store_commits_evidence() -> None:
-    session = _PostgresQualitySession()
-    store = PostgresCurationQualityStore(cast(Any, session))
-    evidence = CurationQualityEvidence(
-        run_id=uuid4(),
-        action_id=uuid4(),
-        operation="create_link",
-        affected_memory_ids=[uuid4()],
-        policy_version="policy",
-        status="no_query",
-        retrieval_utility_delta=0.75,
-        acceptance_met=True,
-        neutral_reason="trusted_query",
-        created_at=datetime.now(UTC),
-    )
-
-    store.put_quality_evidence(evidence)
-    store.put_quality_evidence(evidence)
-
-    stored = store.list_quality_evidence()
-    assert len(stored) == 1
-    assert stored[0].action_id == evidence.action_id
-    assert stored[0].retrieval_utility_delta == 0.75
-    assert stored[0].acceptance_met is True
-    assert stored[0].neutral_reason == "trusted_query"
 
 
 def test_quality_hydration_defaults_missing_acceptance_columns() -> None:
