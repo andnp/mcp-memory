@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from uuid import uuid4
 
-from mcp_memory.embedding_repair_store import (
+from mcp_memory.embedding_repair_records import (
     DEFAULT_EMBEDDING_REPAIR_LEASE_TTL_SECONDS,
     EMBEDDING_REPAIR_STATUS_COMPLETED,
     EMBEDDING_REPAIR_STATUS_PENDING,
