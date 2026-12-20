@@ -20,7 +20,7 @@ from mcp_memory.mcp.services import (
     search_memory_records_service,
 )
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("postgres_runtime")]
 
 
 def test_runtime_composition_routes_typed_capabilities_to_consumers(tmp_path: Path) -> None:
