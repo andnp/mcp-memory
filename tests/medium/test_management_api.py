@@ -504,17 +504,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
             "status": "error",
             "error": "deprecated_manual_cleanup_endpoint:/api/admin/links/delete use /api/admin/agents/run task_name=memory-curator",
         }
-        assert "MCP Memory Dashboard" in dashboard or "MCP Memory Command Center" in dashboard
-        assert "Command Bar" in dashboard or '<div id="root"></div>' in dashboard
-        if "MCP Memory Dashboard" in dashboard:
-            assert "Background Agents" in dashboard
-            assert "Memory Metrics" in dashboard
-            assert "Embedding Backend" in dashboard
-            assert "Recent Agent Runs" in dashboard
-            assert "Recent Logs" in dashboard
-            assert "AI Provider Usage" in dashboard
-            assert "Refresh Logs" in dashboard
-            assert "Agent Controls" in dashboard
+        assert dashboard is not None and '<div id="root"></div>' in dashboard
 
 
 @pytest.mark.asyncio

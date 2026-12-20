@@ -234,7 +234,6 @@ class ManagementService:
             )
         )
         self._dashboard_static_root = Path(__file__).with_name("static")
-        self._dashboard_static_path = self._dashboard_static_root / "index.html"
         self._dashboard_dist_path = self._dashboard_static_root / "dist" / "index.html"
         self._dashboard_asset_root = self._dashboard_static_root / "dist" / "assets"
         self._runtime_log_service = RuntimeLogService(
@@ -243,7 +242,6 @@ class ManagementService:
                 runtime_logs=self._runtime_logs,
                 workspace_id=self._workspace_id,
                 dashboard_static_root=self._dashboard_static_root,
-                dashboard_static_path=self._dashboard_static_path,
                 dashboard_dist_path=self._dashboard_dist_path,
                 dashboard_asset_root=self._dashboard_asset_root,
             )

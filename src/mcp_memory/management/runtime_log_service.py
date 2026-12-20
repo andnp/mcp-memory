@@ -20,7 +20,6 @@ class RuntimeLogServiceDependencies:
     runtime_logs: Any
     workspace_id: str | None
     dashboard_static_root: Path
-    dashboard_static_path: Path
     dashboard_dist_path: Path
     dashboard_asset_root: Path
 
@@ -143,14 +142,11 @@ class RuntimeLogService:
             max_log_age_days=resolved_max_log_age_days,
         )
 
-    def load_dashboard_html(self) -> str:
-        dependencies = self._dependencies
-        html_path = (
-            dependencies.dashboard_dist_path
-            if dependencies.dashboard_dist_path.exists()
-            else dependencies.dashboard_static_path
-        )
-        return _ensure_dashboard_base_href(html_path.read_text(encoding="utf-8"))
+    def load_dashboard_html(self) -> str | None:
+        dist_path = self._dependencies.dashboard_dist_path
+        if not dist_path.exists():
+            return None
+        return _ensure_dashboard_base_href(dist_path.read_text(encoding="utf-8"))
 
     def resolve_dashboard_asset_path(self, asset_path: str) -> Path | None:
         asset_root = self._dependencies.dashboard_asset_root

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from mcp_memory.config import resolve_workspace_id, resolve_workspace_root
 from mcp_memory.core.journal_operations import flush_record_thought_writeback_outbox
@@ -293,9 +293,12 @@ def create_daemon_app(
 
     @app.get("/dashboard", response_class=HTMLResponse)
     @app.get("/dashboard/{dashboard_path:path}", response_class=HTMLResponse)
-    async def dashboard_html(dashboard_path: str = "") -> HTMLResponse:
+    async def dashboard_html(dashboard_path: str = "") -> Response:
         await _record_http_activity(app)
-        return HTMLResponse(app.state.routes.service.load_dashboard_html())
+        dashboard_html_text = app.state.routes.service.load_dashboard_html()
+        if dashboard_html_text is None:
+            return PlainTextResponse("dashboard not built", status_code=503)
+        return HTMLResponse(dashboard_html_text)
 
     @app.get("/assets/{asset_path:path}")
     @app.get("/dashboard/assets/{asset_path:path}")
