@@ -31,6 +31,7 @@ from mcp_memory.storage.shared_read_cache import (
     SharedReadCacheProjectionUpsert,
     SharedReadCacheSearchRequest,
 )
+from tests.support.postgres_queries import query_postgres
 
 pytestmark = pytest.mark.medium
 
@@ -229,6 +230,37 @@ def test_postgres_action_identity_collision_rejects_mismatched_intent(postgres_s
             cursor.execute("SELECT COUNT(*) FROM curation_action_receipts")
             row = cursor.fetchone()
             assert row is not None and row[0] == 1
+    manager.close()
+
+
+def test_postgres_action_stale_record_token_writes_nothing(postgres_storage_config) -> None:
+    """A record token that no longer matches the stored record rejects the action before any write."""
+    manager, repository, run, first, _second = _seed(postgres_storage_config)
+    called = False
+
+    def apply(transaction):
+        nonlocal called
+        called = True
+        transaction.update_memory(str(first.id), content="must not be written")
+        return MutationResult("rewrite_memory", [first.id])
+
+    with pytest.raises(CurationActionStaleError):
+        PostgresCurationActionStore(manager).execute_action(
+            run_id=run.run_id,
+            action_id=uuid4(),
+            target_ids=[str(first.id)],
+            expected_tokens={str(first.id): "v1:stale"},
+            apply=apply,
+            operation="rewrite_memory",
+        )
+
+    assert not called
+    unchanged = repository.get_memory(str(first.id))
+    assert unchanged is not None
+    assert unchanged.content == first.content
+    assert query_postgres(manager, "SELECT COUNT(*) FROM curation_action_receipts") == [(0,)]
+    assert query_postgres(manager, "SELECT COUNT(*) FROM memory_mutation_events") == [(0,)]
+    assert query_postgres(manager, "SELECT COUNT(*) FROM embedding_repair_queue") == [(0,)]
     manager.close()
 
 
