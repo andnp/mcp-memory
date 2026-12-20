@@ -2243,7 +2243,7 @@ def test_bootstrap_background_tasks_preserves_idle_paused_recurring_maintenance(
     from mcp_memory.context import ApplicationContext
 
     journal = PostgresSystem1Journal(db_manager)
-    monkeypatch.setattr("mcp_memory.core.journal.time.time", lambda: 100.0)
+    monkeypatch.setattr("mcp_memory.storage.postgres_journal.time.time", lambda: 100.0)
     journal.record("old thought", workspace_id="workspace-a")
 
     paused = queue.enqueue(
