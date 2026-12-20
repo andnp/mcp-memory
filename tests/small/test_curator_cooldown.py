@@ -96,15 +96,15 @@ def test_noop_cooldown_is_bounded_and_exact_expiry_is_eligible(db_manager) -> No
     first = ctx.curation.get_candidate_state(UUID(record.id))
     assert first is not None
     assert first.disposition is CandidateDisposition.COOLDOWN
-    assert first.cooldown_until == now + timedelta(hours=1)
+    assert first.cooldown_until == now + timedelta(hours=6)
 
     assert filter_curator_candidates(ctx, [record], now=first.cooldown_until) == [record]
 
-    record_curator_no_op_dispositions(ctx, [record], now=now + timedelta(hours=1))
+    record_curator_no_op_dispositions(ctx, [record], now=first.cooldown_until)
     second = ctx.curation.get_candidate_state(UUID(record.id))
     assert second is not None
     assert second.consecutive_no_op_count == 2
-    assert second.cooldown_until == now + timedelta(hours=3)
+    assert second.cooldown_until == now + timedelta(hours=18)
 
 
 @pytest.mark.parametrize("change", ["revision", "adjacency"])
