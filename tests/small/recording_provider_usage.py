@@ -29,7 +29,6 @@ class RecordedCall:
     execution_epoch: int | None = None
     attempt: int | None = None
     attempt_identity: str | None = None
-    curation_packet_id: str | None = None
     subprocess_pid: int | None = None
 
 
@@ -39,7 +38,6 @@ class RecordedConversation:
     attempt: int
     execution_epoch: int | None
     attempt_identity: str | None
-    curation_packet_id: str | None
     task_name: str | None
     task_id: str | None
     provider_key: str
@@ -131,7 +129,6 @@ class RecordingProviderUsage:
         task_name: str | None,
         task_id: str | None,
         execution_epoch: int | None = None,
-        curation_packet_id: str | None = None,
         request_id: str | None,
         attempt: int | None = None,
         attempt_identity: str | None = None,
@@ -167,7 +164,6 @@ class RecordingProviderUsage:
                 execution_epoch=execution_epoch,
                 attempt=attempt,
                 attempt_identity=attempt_identity,
-                curation_packet_id=curation_packet_id,
                 subprocess_pid=subprocess_pid,
             )
         )
@@ -180,7 +176,6 @@ class RecordingProviderUsage:
         task_name: str | None,
         task_id: str | None,
         execution_epoch: int | None = None,
-        curation_packet_id: str | None = None,
         attempt_identity: str | None = None,
         provider_key: str,
         provider_name: str,
@@ -203,7 +198,6 @@ class RecordingProviderUsage:
             attempt=attempt,
             execution_epoch=execution_epoch,
             attempt_identity=attempt_identity,
-            curation_packet_id=curation_packet_id,
             task_name=task_name,
             task_id=task_id,
             provider_key=provider_key,

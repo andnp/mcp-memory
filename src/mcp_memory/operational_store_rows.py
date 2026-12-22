@@ -214,7 +214,6 @@ class AIConversationRecord:
     reasoning_tokens: int | None = None
     total_tokens: int | None = None
     token_usage_source: str | None = None
-    curation_packet_id: str | None = None
 
     @classmethod
     def from_postgres_row(cls, row: Sequence[object]) -> Self:
@@ -247,7 +246,6 @@ class AIConversationRecord:
             reasoning_tokens=_optional_int(row[25]) if len(row) > 25 else None,
             total_tokens=_optional_int(row[26]) if len(row) > 26 else None,
             token_usage_source=_optional_str(row[27]) if len(row) > 27 else None,
-            curation_packet_id=_optional_str(row[28]) if len(row) > 28 else None,
         )
 
 
@@ -346,7 +344,6 @@ class ProviderUsageSample:
     reasoning_tokens: int | None = None
     total_tokens: int | None = None
     token_usage_source: str | None = None
-    curation_packet_id: str | None = None
 
     @classmethod
     def from_postgres_row(cls, row: Sequence[object]) -> Self:
@@ -371,7 +368,6 @@ class ProviderUsageSample:
             reasoning_tokens=_optional_int(row[17]) if len(row) > 17 else None,
             total_tokens=_optional_int(row[18]) if len(row) > 18 else None,
             token_usage_source=_optional_str(row[19]) if len(row) > 19 else None,
-            curation_packet_id=_optional_str(row[20]) if len(row) > 20 else None,
         )
 
     @property

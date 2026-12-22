@@ -1743,7 +1743,7 @@ def test_postgres_provider_usage_summary_defaults_to_all_workspaces(postgres_sto
 
 
 def test_postgres_provider_usage_leaves_unattributed_rows_null(postgres_storage_config) -> None:
-    """Calls and conversations recorded without task, packet, or identity keep those columns empty."""
+    """Calls and conversations recorded without task or identity keep those columns empty."""
     ensure_postgres_schema(postgres_storage_config)
 
     with PostgresConnectionManager(postgres_storage_config) as manager:
@@ -1780,18 +1780,18 @@ def test_postgres_provider_usage_leaves_unattributed_rows_null(postgres_storage_
         )
         call_rows = query_postgres(
             manager,
-            "SELECT task_id, execution_epoch, request_id, attempt_identity, curation_packet_id "
+            "SELECT task_id, execution_epoch, request_id, attempt_identity "
             "FROM provider_usage WHERE provider_key = %s",
             ("gemini-cli",),
         )
         conversation_rows = query_postgres(
             manager,
-            "SELECT task_id, curation_packet_id FROM ai_conversations WHERE request_id = %s",
+            "SELECT task_id FROM ai_conversations WHERE request_id = %s",
             ("req-unattributed",),
         )
 
-        assert call_rows == [(None, None, None, None, None)]
-        assert conversation_rows == [(None, None)]
+        assert call_rows == [(None, None, None, None)]
+        assert conversation_rows == [(None,)]
 
 
 def test_postgres_provider_usage_summary_totals_token_usage(postgres_storage_config) -> None:
