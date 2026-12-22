@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -477,6 +478,40 @@ async def test_daemon_transport_returns_structured_timeout_payload_for_slow_requ
         "timeout_seconds": 0.01,
     }
     assert elapsed < 0.5
+
+
+@pytest.mark.asyncio
+async def test_daemon_transport_records_arrival_of_health_probes(tmp_path) -> None:
+    """Health probes refresh the last-request time that idle shutdown reads."""
+    daemon_transport = _daemon_transport_module()
+    socket_path = tmp_path / "daemon.sock"
+
+    constructed_after = time.monotonic()
+    server = daemon_transport.DaemonZmqServer(
+        context_factory=lambda _arguments: ApplicationContext(),
+        hook_handlers={},
+        routes_provider=cast(DaemonRoutesProvider, lambda: None),
+        socket_path=socket_path,
+        metadata_provider=cast(DaemonMetadataProvider, lambda: {"pid": 1}),
+    )
+    assert constructed_after <= server.last_request_at <= time.monotonic()
+
+    await server.start()
+    await asyncio.sleep(0.01)
+    try:
+        metadata = SimpleNamespace(socket_path=str(socket_path), transport="zmq")
+        probe_sent_at = time.monotonic()
+        await asyncio.to_thread(
+            daemon_transport.request_daemon_json,
+            metadata,
+            "/internal/health",
+            None,
+            timeout_seconds=1,
+        )
+    finally:
+        await server.stop()
+
+    assert server.last_request_at >= probe_sent_at
 
 
 @pytest.mark.asyncio

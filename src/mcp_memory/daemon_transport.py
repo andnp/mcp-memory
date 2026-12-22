@@ -256,6 +256,11 @@ class DaemonZmqServer:
         self._recent_request_diagnostics: deque[DaemonTransportRequestDiagnostic] = deque(maxlen=_RECENT_TRANSPORT_SAMPLE_LIMIT)
         self._active_requests: dict[int, _TrackedDaemonTransportRequest] = {}
         self._next_request_id = 0
+        self._last_request_at = time_module.monotonic()
+
+    @property
+    def last_request_at(self) -> float:
+        return self._last_request_at
 
     def get_diagnostics_snapshot(self) -> DaemonTransportDiagnosticsSnapshot:
         samples = tuple(self._recent_request_samples)
@@ -436,6 +441,7 @@ class DaemonZmqServer:
                     self._request_semaphore.release()
 
     def _track_request(self, path: str) -> _TrackedDaemonTransportRequest:
+        self._last_request_at = time_module.monotonic()
         self._next_request_id += 1
         tracked_request = _TrackedDaemonTransportRequest(
             request_id=self._next_request_id,
