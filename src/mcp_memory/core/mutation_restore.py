@@ -296,6 +296,18 @@ class RestoreExecutor:
                 ),
             )
 
+        for change in inverse.record_changes:
+            if expected_tokens[str(change.memory_id)] != change.expected_current_token:
+                return self._finish(
+                    request,
+                    request_id,
+                    self._conflict_result(
+                        request,
+                        RestoreConflictCode.STALE_STATE,
+                        f"memory {change.memory_id} changed after the event",
+                    ),
+                )
+
         restore_run_id = run_id or event.curation_run_id or uuid4()
         if self._curation_store is not None and self._curation_store.get_run(restore_run_id) is None:
             self._curation_store.create_run(

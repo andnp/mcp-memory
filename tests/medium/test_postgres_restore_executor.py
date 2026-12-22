@@ -198,6 +198,37 @@ class TestNormalizeRestore:
 
         assert result.status is RestoreResultStatus.CONFLICT
         assert result.conflict_details["code"] == "stale_state"
+
+    def test_restore_refuses_tokens_read_after_a_later_edit(self, manager: PostgresConnectionManager) -> None:
+        """Fresh tokens for an edited record do not let restore overwrite the edit."""
+        repository, run, memory_id = _seed(manager)
+        before = repository.get_memory(str(memory_id))
+        assert before is not None
+        original = CurationExecutor(PostgresCurationActionStore(manager)).execute_normalize(
+            _normalize(memory_id, record_token(before)),
+            run_id=run.run_id,
+            memory_type=before.type,
+        )
+        edited = repository.update_memory(str(memory_id), title="Later human edit")
+        assert edited is not None
+
+        result = RestoreExecutor(
+            PostgresCurationActionStore(manager),
+            PostgresMutationHistoryStore(manager),
+            curation_store=PostgresCurationStore(manager),
+        ).execute(
+            RestoreRequest(
+                target_event_id=original.mutation_event_id,  # type: ignore[arg-type]
+                expected_record_tokens={memory_id: record_token(edited)},
+                reason="must not overwrite a later edit",
+                idempotency_key="restore-fresh-token-1",
+            )
+        )
+
+        assert result.status is RestoreResultStatus.CONFLICT
+        current = repository.get_memory(str(memory_id))
+        assert current is not None
+        assert current.title == "Later human edit"
         assert repository.get_memory(str(memory_id)).title == "Later human edit"  # type: ignore[union-attr]
 
 
