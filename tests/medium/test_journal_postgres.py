@@ -33,3 +33,22 @@ def test_system1_journal_release_orphaned_claims_only_releases_non_running_tasks
     assert [entry.id for entry in journal.get_pending(workspace_id="workspace-a")] == [orphaned_entry.id]
     assert journal.count_by_status(workspace_id="workspace-a") == {"claimed": 1, "pending": 1}
     assert running_entry.id not in released_ids
+
+
+def test_system1_journal_counts_each_claim_across_releases(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """Every claim increments the thought's count, and releasing a claim does not reset it."""
+    journal = PostgresSystem1Journal(postgres_manager)
+    entry = journal.record("thought returned to pending twice", workspace_id="workspace-a")
+
+    for claimed_at in (1.0, 2.0):
+        journal.claim_pending(task_id="claiming-ingest", limit=1, workspace_id="workspace-a", claimed_at=claimed_at)
+        journal.release_claims("claiming-ingest")
+
+    rows: list[tuple[object, ...]] = []
+    with postgres_manager.open_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT claim_count FROM system1_journal WHERE id = %s", (entry.id,))
+            rows = cursor.fetchall()
+    assert rows == [(2,)]

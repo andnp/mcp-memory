@@ -124,7 +124,7 @@ class PostgresSystem1Journal:
                     return []
                 placeholders = ",".join(["%s"] * len(entry_ids))
                 cursor.execute(
-                    f"UPDATE system1_journal SET status = 'claimed', claim_task_id = %s, claimed_at = %s WHERE id IN ({placeholders}) AND status = 'pending'",
+                    f"UPDATE system1_journal SET status = 'claimed', claim_task_id = %s, claimed_at = %s, claim_count = claim_count + 1 WHERE id IN ({placeholders}) AND status = 'pending'",
                     tuple([task_id.strip(), now, *entry_ids]),
                 )
                 if int(getattr(cursor, "rowcount", 0) or 0) != len(entry_ids):
