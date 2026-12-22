@@ -1352,6 +1352,11 @@ class AIConversationListPayload(BaseModel):
     conversations: list[AIConversationPayload] = Field(default_factory=list)
 
 
+class PipelineAlertPayload(BaseModel):
+    key: str
+    message: str
+
+
 class OverviewPayload(BaseModel):
     memories: OverviewCounts
     embeddings: EmbeddingStatusPayload = Field(default_factory=EmbeddingStatusPayload)
@@ -1370,6 +1375,7 @@ class OverviewPayload(BaseModel):
     top_read_memories_active: list[CompactMemoryRecord] = Field(default_factory=list)
     tasks: TaskStatusSummary
     failed_tasks: list[dict] = Field(default_factory=list)
+    pipeline_alerts: list[PipelineAlertPayload] = Field(default_factory=list)
     journal: JournalSummary
     storage: StorageSummary
 

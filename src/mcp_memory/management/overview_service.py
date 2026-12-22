@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -7,12 +8,15 @@ from typing import Any
 from mcp_memory.application.ports import MemorySearchPort
 from mcp_memory.config import ModelPrice
 from mcp_memory.core.ports import SearchHealthPort
+from mcp_memory.core.ports.journal import System1JournalPort
+from mcp_memory.core.ports.tasks import TaskQueue
 from mcp_memory.management.models import (
     CacheHealthPayload,
     EmbeddingIntegrityEventSummaryPayload,
     OverviewPayload,
 )
 from mcp_memory.management.overview_reporting import build_overview
+from mcp_memory.management.pipeline_alerts import collect_pipeline_alerts
 from mcp_memory.mcp.telemetry import search_diagnostics_snapshot
 
 
@@ -32,6 +36,8 @@ class OverviewServiceDependencies:
     cache_health: Callable[[], CacheHealthPayload]
     embedding_integrity_summary: Callable[[], EmbeddingIntegrityEventSummaryPayload]
     model_prices: dict[str, ModelPrice]
+    journal_port: System1JournalPort | None = None
+    task_queue_port: TaskQueue | None = None
     search_health: SearchHealthPort | None = None
 
 
@@ -63,4 +69,9 @@ class OverviewService:
             embedding_integrity_summary=dependencies.embedding_integrity_summary(),
             recent_limit=recent_limit,
             failed_limit=failed_limit,
+            pipeline_alerts=collect_pipeline_alerts(
+                journal=dependencies.journal_port,
+                task_queue=dependencies.task_queue_port,
+                now=time.time(),
+            ),
         )

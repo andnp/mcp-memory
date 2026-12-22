@@ -268,6 +268,8 @@ class ManagementService:
         self._overview_service = OverviewService(
             OverviewServiceDependencies(
                 memory_queries=self._memory_queries,
+                journal_port=self._journal.journal,
+                task_queue_port=self._task_queue.task_queue,
                 repository=self._repository,
                 task_queue=self._task_queue,
                 runtime_info=self._runtime_info,

@@ -18,12 +18,14 @@ from mcp_memory.management.models import (
     MemoryMetricsPayload,
     OverviewCounts,
     OverviewPayload,
+    PipelineAlertPayload,
     ProviderUsagePayload,
     RuntimeLogPayload,
     StorageSummary,
     TaskStatusSummary,
     TokenUsageSummaryPayload,
 )
+from mcp_memory.management.pipeline_alerts import PipelineAlert
 from mcp_memory.management.reporting_rows import (
     MemoryMetricsRow,
     PendingJournalMetricsRow,
@@ -156,6 +158,7 @@ def build_overview(
     search_diagnostics: dict[str, object] | None = None,
     recent_limit: int = 10,
     failed_limit: int = 10,
+    pipeline_alerts: list[PipelineAlert],
 ) -> OverviewPayload:
     records = [] if memory_queries is None else memory_queries.list_memories(
         workspace_id=None,
@@ -229,6 +232,7 @@ def build_overview(
             failed_count=task_counts.get("failed", 0),
         ),
         failed_tasks=failed_tasks,
+        pipeline_alerts=[PipelineAlertPayload(key=alert.key, message=alert.message) for alert in pipeline_alerts],
         journal=JournalSummary(pending_count=memory_metrics.thought_buffer_entries),
         storage=StorageSummary(
             sqlite_bytes=sqlite_bytes,
