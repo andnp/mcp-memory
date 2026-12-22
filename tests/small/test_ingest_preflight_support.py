@@ -21,7 +21,7 @@ class _JournalStub:
         return []
 
 
-def test_build_ingest_preflight_state_collects_scoping_and_grouping_defaults() -> None:
+def test_build_ingest_preflight_state_collects_scoping_and_batch_limits() -> None:
     ctx = ApplicationContext(
         workspace_id="ctx-workspace",
         journal=_JournalStub(pending_count=3),
@@ -40,4 +40,3 @@ def test_build_ingest_preflight_state_collects_scoping_and_grouping_defaults() -
     assert preflight.max_batches_per_run == 4
     assert preflight.pending_count_before_run == 3
     assert preflight.provider is None
-    assert preflight.grouping_strategy_used in {"lexical-seeded", "semantic-seeded"}

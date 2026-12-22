@@ -1,16 +1,10 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from random import Random
 from typing import Any, cast
-
-from searchkernel.ingestion import embed_in_batches
-from searchkernel.utils.similarity import cosine_similarity_lists
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ingest_apply import IngestWriteContext, apply_decisions
@@ -130,14 +124,8 @@ def _memory_ids_for_dispositions(entry_dispositions: list[dict[str, Any]], inclu
     )
 
 # ---------------------------------------------------------------------------
-# ingest_batch_support: batch grouping and processing
+# ingest_batch_support: deciding and applying one claimed batch
 # ---------------------------------------------------------------------------
-
-SEMANTIC_CLUSTER_SIZE = 5
-SEMANTIC_SIMILARITY_THRESHOLD = 0.3
-TOKEN_PATTERN = re.compile(r"[a-zA-Z0-9_:-]+")
-FIFO_GROUPING_STRATEGY = "fifo"
-
 
 async def process_ingest_batch(
     ctx: ApplicationContext,
@@ -203,203 +191,6 @@ async def process_ingest_batch(
     }
 
 
-def build_ingest_groups(
-    ctx: ApplicationContext,
-    entries,
-    workspace_id: str,
-    *,
-    task_id: str | None = None,
-    grouping_strategy: str = FIFO_GROUPING_STRATEGY,
-):
-    return _build_ingest_groups(
-        ctx,
-        entries,
-        workspace_id,
-        task_id=task_id,
-        grouping_strategy=grouping_strategy,
-    )
-
-
-def resolve_entry_workspace_ids(entries, fallback_workspace_id: str) -> list[str]:
-    return _resolve_entry_workspace_ids(entries, fallback_workspace_id)
-
-
-def format_entries(entries) -> str:
-    return _format_entries(entries)
-
-
-def _group_related_entries(entries, threshold: float = 0.3, *, seed_entries=None):
-    if not entries:
-        return []
-
-    ordered_seed_entries = list(entries if seed_entries is None else seed_entries)
-    word_sets = {entry.id: set(entry.content.lower().split()) for entry in entries}
-    entry_by_id = {entry.id: entry for entry in entries}
-    used: set[int] = set()
-    groups = []
-
-    for entry in ordered_seed_entries:
-        if entry.id in used:
-            continue
-        group = [entry_by_id[entry.id]]
-        used.add(entry.id)
-
-        for candidate in entries:
-            if candidate.id in used or candidate.id == entry.id:
-                continue
-            intersection = len(word_sets[entry.id] & word_sets[candidate.id])
-            union = len(word_sets[entry.id] | word_sets[candidate.id])
-            if union > 0 and intersection / union >= threshold:
-                group.append(candidate)
-                used.add(candidate.id)
-
-        groups.append(group)
-
-    return groups
-
-
-def _build_ingest_groups(
-    ctx: ApplicationContext,
-    entries,
-    workspace_id: str,
-    *,
-    task_id: str | None = None,
-    grouping_strategy: str = FIFO_GROUPING_STRATEGY,
-):
-    embedder = getattr(ctx, "embedder", None)
-    vector_store = getattr(ctx, "vector_store", None)
-    seed_entries = _seed_entries_for_grouping(entries, task_id=task_id, grouping_strategy=grouping_strategy)
-    if embedder is None or vector_store is None:
-        return _group_related_entries(entries, seed_entries=seed_entries)
-
-    entry_map = {entry.id: entry for entry in entries}
-    embeddings = embed_in_batches(
-        [entry.content for entry in entries],
-        provider=embedder,
-        batch_size=max(len(entries), 1),
-    )
-    by_id = {}
-    for entry, embedding in zip(entries, embeddings, strict=True):
-        by_id[entry.id] = embedding
-        vector_store.upsert(
-            source_kind="thought",
-            source_id=str(entry.id),
-            workspace_id=workspace_id,
-            model_name=embedder.model_name,
-            embedding=embedding,
-        )
-
-    pending_ids = [entry.id for entry in entries]
-    remaining = set(pending_ids)
-    groups = []
-    for entry in seed_entries:
-        if entry.id not in remaining:
-            continue
-        seed_embedding = by_id[entry.id]
-        scored = [
-            (
-                candidate_id,
-                _entry_similarity(
-                    entry_map[entry.id].content,
-                    entry_map[candidate_id].content,
-                    cosine_similarity_lists(seed_embedding, by_id[candidate_id]),
-                ),
-            )
-            for candidate_id in pending_ids
-            if candidate_id in remaining
-        ]
-        scored.sort(key=lambda item: item[1], reverse=True)
-        group_ids = [
-            candidate_id
-            for candidate_id, score in scored
-            if candidate_id == entry.id or score >= SEMANTIC_SIMILARITY_THRESHOLD
-        ][:SEMANTIC_CLUSTER_SIZE]
-        for group_id in group_ids:
-            remaining.discard(group_id)
-        groups.append([entry_map[group_id] for group_id in group_ids])
-
-    return groups or _group_related_entries(entries, seed_entries=seed_entries)
-
-
-def _entry_similarity(left: str, right: str, semantic_similarity: float) -> float:
-    left_tokens = {token.lower() for token in TOKEN_PATTERN.findall(left)}
-    right_tokens = {token.lower() for token in TOKEN_PATTERN.findall(right)}
-    lexical_similarity = 0.0
-    if left_tokens and right_tokens:
-        lexical_similarity = len(left_tokens & right_tokens) / len(left_tokens | right_tokens)
-    return max(semantic_similarity, lexical_similarity)
-
-
-def _seed_entries_for_grouping(entries, *, task_id: str | None, grouping_strategy: str):
-    if grouping_strategy == FIFO_GROUPING_STRATEGY or not entries:
-        return list(entries)
-    rng = Random(task_id or "ingest-grouping")
-    seeded_entries = list(entries)
-    rng.shuffle(seeded_entries)
-    return seeded_entries
-
-
-def _resolve_entry_workspace_ids(entries, fallback_workspace_id: str) -> list[str]:
-    workspace_ids = sorted(
-        {
-            entry.workspace_id.strip()
-            for entry in entries
-            if isinstance(entry.workspace_id, str) and entry.workspace_id.strip()
-        }
-    )
-    if workspace_ids:
-        return workspace_ids
-    return [fallback_workspace_id]
-
-
-def _format_entries(entries) -> str:
-    lines: list[str] = []
-    for entry in entries:
-        timestamp = datetime.fromtimestamp(entry.timestamp, tz=UTC)
-        lines.append(f"- [{timestamp.strftime('%Y-%m-%d %H:%M')}] {entry.content}")
-    return "\n".join(lines)
-
-# ---------------------------------------------------------------------------
-# ingest_grouping_strategy_support: grouping strategy resolution
-# ---------------------------------------------------------------------------
-
-SEMANTIC_SEEDED_GROUPING_STRATEGY = "semantic-seeded"
-LEXICAL_SEEDED_GROUPING_STRATEGY = "lexical-seeded"
-INGEST_GROUPING_STRATEGIES = (
-    FIFO_GROUPING_STRATEGY,
-    SEMANTIC_SEEDED_GROUPING_STRATEGY,
-    LEXICAL_SEEDED_GROUPING_STRATEGY,
-)
-
-
-def _requested_grouping_strategy(values: dict[str, Any]) -> str | None:
-    raw_value = values.get("grouping_strategy")
-    if isinstance(raw_value, str) and raw_value.strip():
-        return raw_value.strip()
-    return None
-
-
-def _resolve_grouping_strategy(
-    ctx: ApplicationContext,
-    *,
-    requested_strategy: str | None,
-) -> tuple[str, str | None]:
-    embedder = getattr(ctx, "embedder", None)
-    vector_store = getattr(ctx, "vector_store", None)
-    default_strategy = (
-        SEMANTIC_SEEDED_GROUPING_STRATEGY
-        if embedder is not None and vector_store is not None
-        else LEXICAL_SEEDED_GROUPING_STRATEGY
-    )
-    if requested_strategy is None:
-        return default_strategy, None
-    if requested_strategy not in INGEST_GROUPING_STRATEGIES:
-        return default_strategy, "unknown_requested_grouping_strategy"
-    if requested_strategy == SEMANTIC_SEEDED_GROUPING_STRATEGY and (embedder is None or vector_store is None):
-        return LEXICAL_SEEDED_GROUPING_STRATEGY, "semantic_grouping_unavailable"
-    return requested_strategy, None
-
-
 # ---------------------------------------------------------------------------
 # ingest_run_support: run accumulator
 # ---------------------------------------------------------------------------
@@ -425,14 +216,7 @@ class IngestRunAccumulator:
         self.meaningful_actions += int(batch_result["meaningful_actions"])
         self.mutations += int(batch_result["mutations"])
 
-    def build_handler_result(
-        self,
-        *,
-        requested_grouping_strategy: str | None,
-        grouping_strategy_used: str,
-        grouping_fallback_reason: str | None,
-        pending_remaining: int,
-    ) -> dict[str, Any]:
+    def build_handler_result(self, *, pending_remaining: int) -> dict[str, Any]:
         result = _build_ingest_result(
             created_ids=self.created_ids,
             claimed_ids=sorted(set(self.claimed_ids)),
@@ -446,9 +230,6 @@ class IngestRunAccumulator:
         return result | {
             "summary": ", ".join(f"{count} {name}" for name, count in sorted(counts.items())),
             "mutations": self.mutations,
-            "requested_grouping_strategy": requested_grouping_strategy,
-            "grouping_strategy_used": grouping_strategy_used,
-            "grouping_fallback_reason": grouping_fallback_reason,
             "batches_processed": self.batches_processed,
             "pending_remaining": pending_remaining,
         }
@@ -473,9 +254,6 @@ class IngestPreflightState:
     batch_size: int
     max_batches_per_run: int
     pending_count_before_run: int
-    requested_grouping_strategy: str | None
-    grouping_strategy_used: str
-    grouping_fallback_reason: str | None
     provider: Any
 
 
@@ -498,20 +276,12 @@ def build_ingest_preflight_state(
         task,
         fallback="workspace-unknown",
     ) or "workspace-unknown"
-    requested_grouping_strategy = _requested_grouping_strategy(task.data)
-    grouping_strategy_used, grouping_fallback_reason = _resolve_grouping_strategy(
-        ctx,
-        requested_strategy=requested_grouping_strategy,
-    )
     return IngestPreflightState(
         journal_workspace_id=journal_workspace_id,
         workspace_id=workspace_id,
         batch_size=batch_size,
         max_batches_per_run=max_batches_per_run,
         pending_count_before_run=pending_count_before_run,
-        requested_grouping_strategy=requested_grouping_strategy,
-        grouping_strategy_used=grouping_strategy_used,
-        grouping_fallback_reason=grouping_fallback_reason,
         provider=provider,
     )
 
@@ -520,7 +290,7 @@ def build_ingest_preflight_state(
 # Main handlers
 # ---------------------------------------------------------------------------
 
-def _idle_ingest_result(preflight: IngestPreflightState, *, reason: str) -> dict[str, Any]:
+def _idle_ingest_result(*, reason: str) -> dict[str, Any]:
     return {
         **_build_ingest_result(
             created_ids=[],
@@ -530,9 +300,6 @@ def _idle_ingest_result(preflight: IngestPreflightState, *, reason: str) -> dict
             released_ids=[],
             meaningful_actions=0,
         ),
-        "requested_grouping_strategy": preflight.requested_grouping_strategy,
-        "grouping_strategy_used": preflight.grouping_strategy_used,
-        "grouping_fallback_reason": preflight.grouping_fallback_reason,
         "reason": reason,
     }
 
@@ -554,10 +321,10 @@ async def handle_ingest_system1_task(
     journal = ctx.journal
     preflight = build_ingest_preflight_state(ctx, task, provider)
     if preflight.pending_count_before_run <= 0:
-        return _idle_ingest_result(preflight, reason="no_pending_entries")
+        return _idle_ingest_result(reason="no_pending_entries")
     provider = preflight.provider
     if provider is None:
-        return _idle_ingest_result(preflight, reason="no_provider")
+        return _idle_ingest_result(reason="no_provider")
 
     run_state = IngestRunAccumulator()
 
@@ -587,9 +354,6 @@ async def handle_ingest_system1_task(
                 break
 
         return run_state.build_handler_result(
-            requested_grouping_strategy=preflight.requested_grouping_strategy,
-            grouping_strategy_used=preflight.grouping_strategy_used,
-            grouping_fallback_reason=preflight.grouping_fallback_reason,
             pending_remaining=journal.count_by_status(workspace_id=preflight.journal_workspace_id).get("pending", 0),
         )
     except BaseException:

@@ -2,7 +2,6 @@ import asyncio
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import cast
 
 import pytest
 
@@ -30,16 +29,11 @@ from mcp_memory.core.task_handlers.curator_support import (
 from mcp_memory.core.task_handlers.curator_support import (
     select_curator_seed_records as _select_curator_seed_records,
 )
-from mcp_memory.core.task_handlers.ingest import (
-    SEMANTIC_SEEDED_GROUPING_STRATEGY,
-    build_ingest_groups,
-)
 from mcp_memory.core.task_worker import RuntimeTaskWorker
 from mcp_memory.core.tasks import (
     TaskRecord,
 )
 from mcp_memory.mcp.runtime import create_runtime
-from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
 from mcp_memory.storage.postgres_journal import PostgresSystem1Journal
 from mcp_memory.storage.postgres_provider_usage_store import PostgresProviderUsageRepository
@@ -1442,48 +1436,3 @@ class _SemanticFakeEmbedder:
         return vectors
 
 
-@pytest.mark.asyncio
-async def test_build_ingest_groups_clusters_semantically_related_thoughts(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(parents=True, exist_ok=True)
-    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
-    assert runtime.journal is not None
-    assert runtime.task_queue is not None
-    assert runtime.repository is not None
-    assert runtime.db_manager is not None
-
-    runtime.embedder = _SemanticFakeEmbedder()
-    if runtime.relational_search is not None:
-        search = cast(RelationalMemorySearchService, runtime.relational_search)
-        search._embedder = runtime.embedder
-        search._vector_store = runtime.vector_store
-
-    try:
-        first = runtime.journal.record("jwt refresh rollout")
-        second = runtime.journal.record("session cookie migration")
-        third = runtime.journal.record("sqlite wal tuning")
-        runtime.task_queue.enqueue(
-            SYSTEM1_INGEST_TASK_NAME,
-            workspace_id=runtime.workspace_id,
-            data={"workspace_id": runtime.workspace_id},
-            available_at=0.0,
-            task_id="semantic-ingest-test",
-        )
-
-        assert runtime.workspace_id is not None
-        groups = build_ingest_groups(
-            runtime,
-            runtime.journal.get_pending(),
-            runtime.workspace_id,
-            task_id="semantic-ingest-test",
-            grouping_strategy=SEMANTIC_SEEDED_GROUPING_STRATEGY,
-        )
-
-        grouped_ids = [{entry.id for entry in group} for group in groups]
-        assert {first.id, second.id} in grouped_ids
-        assert {third.id} in grouped_ids
-    finally:
-        runtime.close()

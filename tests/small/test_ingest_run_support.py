@@ -21,9 +21,6 @@ def test_ingest_run_accumulator_absorbs_batch_results_and_builds_handler_payload
     )
 
     payload = state.build_handler_result(
-        requested_grouping_strategy="semantic-seeded",
-        grouping_strategy_used="lexical-seeded",
-        grouping_fallback_reason="semantic_grouping_unavailable",
         pending_remaining=4,
     )
 
@@ -35,9 +32,6 @@ def test_ingest_run_accumulator_absorbs_batch_results_and_builds_handler_payload
     assert payload["meaningful_actions"] == 2
     assert payload["mutations"] == 1
     assert payload["summary"] == "1 created, 1 recoverable_unclassified"
-    assert payload["requested_grouping_strategy"] == "semantic-seeded"
-    assert payload["grouping_strategy_used"] == "lexical-seeded"
-    assert payload["grouping_fallback_reason"] == "semantic_grouping_unavailable"
     assert payload["pending_remaining"] == 4
 
 
