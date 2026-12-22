@@ -1,6 +1,6 @@
 # Proposed Design: Ingress Quality and Evidence
 
-**Status:** Proposed design
+**Status:** Proposed design. The ingress evidence modes, replay policy, and admission controls described below were removed; `ingest-system1` writes no ingress evidence or receipts, and retired `ingress_*` keys in existing config files are ignored.
 
 This document defines the next hardening boundary for `ingest-system1`.
 Ingress already has stronger journal claim and recovery semantics than most
@@ -518,22 +518,6 @@ Schema rollout is additive:
 3. verify backend parity and crash recovery;
 4. enable replay enforcement; and
 5. enable quality gates and unattended admission last.
-
-The logical feature controls are:
-
-- `ingress_evidence_mode = off | shadow | enforce`;
-- `ingress_replay_policy = legacy | detect | enforce`; and
-- `ingress_quality_admission = disabled | manual | canary`.
-
-`detect` records collisions and mismatches without applying the new rejection
-path. `enforce` rejects an identity collision before any domain write. If an
-evidence store is unavailable, `shadow` continues legacy ingress with an
-explicit unobserved reason; `enforce` blocks new mutation admission and keeps
-claims recoverable. No rollback mode deletes evidence or bypasses replay
-lookup for actions that may already have committed. `legacy` is valid only
-before replay enforcement has been activated; startup must reject `legacy` (or
-raise the floor to `detect`) once committed action receipts exist. After Phase
-2, the minimum safe rollback is detection with replay lookup preserved.
 
 ## 14. Deterministic durability precedence
 

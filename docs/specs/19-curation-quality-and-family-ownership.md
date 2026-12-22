@@ -1,6 +1,6 @@
 # Proposed Direction: Curation Quality and Maintenance-Family Ownership
 
-**Status:** Proposed direction
+**Status:** Proposed direction. The regression score this document describes was removed from curation runs and audit metrics; curation reports mutation receipts, history, and verified mutation counts.
 
 ## 1. Purpose
 
