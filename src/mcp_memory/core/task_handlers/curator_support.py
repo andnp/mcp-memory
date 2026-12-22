@@ -20,7 +20,6 @@ from mcp_memory.core.sampling import (
     ORPHAN_LOW_SUPPORT_STRATEGY,
     QUALITY_SIGNAL_STRATEGY,
     SEMANTIC_STRATEGY,
-    SamplingBatch,
 )
 from mcp_memory.core.task_handlers.constants import DEFAULT_AGENT_SCAN_LIMIT
 from mcp_memory.core.task_handlers.maintenance_framework import (
@@ -129,51 +128,6 @@ _CURATOR_BACKEND_STRATEGIES = (
 def is_cold_retirable(record: Any, cutoff: str) -> bool:
     return record.created_at < cutoff and all(
         timestamp is None or timestamp < cutoff for timestamp in (record.last_accessed_at, record.last_surfaced_at)
-    )
-
-
-def review_seed_records(ctx: ApplicationContext, payload: dict[str, Any]) -> list[Any]:
-    if ctx.repository is None:
-        return []
-    ordered_ids = _ordered_packet_memory_ids(payload)
-    if not ordered_ids:
-        return []
-    records: list[Any] = []
-    for memory_id in ordered_ids:
-        if not isinstance(memory_id, str):
-            continue
-        record = ctx.repository.get_memory(memory_id)
-        if record is None or record.status != "active":
-            continue
-        records.append(record)
-    return records
-
-
-def review_sampling_batch(payload: dict[str, Any], seed_records: list[Any]) -> SamplingBatch:
-    requested_strategy = payload.get("strategy_used")
-    if not isinstance(requested_strategy, str):
-        requested_strategy = None
-    candidate_count = payload.get("candidate_count")
-    if not isinstance(candidate_count, int):
-        candidate_count = len(seed_records)
-    strategy_selection_mode = payload.get("strategy_selection_mode")
-    if not isinstance(strategy_selection_mode, str):
-        strategy_selection_mode = None
-    strategy_selection_reason = payload.get("strategy_selection_reason")
-    if not isinstance(strategy_selection_reason, str):
-        strategy_selection_reason = None
-    strategy_selection_scores = payload.get("strategy_selection_scores")
-    if not isinstance(strategy_selection_scores, dict):
-        strategy_selection_scores = None
-    return SamplingBatch(
-        requested_strategy=requested_strategy,
-        strategy_used=requested_strategy or "none",
-        strategy_fallback_reason=None,
-        candidate_count=candidate_count,
-        records=seed_records,
-        strategy_selection_mode=strategy_selection_mode,
-        strategy_selection_reason=strategy_selection_reason,
-        strategy_selection_scores=strategy_selection_scores,
     )
 
 
@@ -514,16 +468,3 @@ def _curator_backend_query_limit(
 
 def _normalize_curator_text(value: str | None) -> str:
     return " ".join((value or "").strip().lower().split())
-
-
-def _ordered_packet_memory_ids(payload: dict[str, Any]) -> list[str]:
-    ordered_ids: list[str] = []
-    for key in ("seed_memory_ids", "candidate_memory_ids", "support_memory_ids"):
-        memory_ids = payload.get(key)
-        if not isinstance(memory_ids, list):
-            continue
-        for memory_id in memory_ids:
-            if not isinstance(memory_id, str) or memory_id in ordered_ids:
-                continue
-            ordered_ids.append(memory_id)
-    return ordered_ids
