@@ -32,7 +32,6 @@ def test_curation_application_imports_use_ports():
         + list((ROOT / "task_handlers").glob("curator*.py"))
         + [
             ROOT / "task_handlers" / "campaigns.py",
-            ROOT / "task_handlers" / "maintenance_work_items.py",
         ]
         + list((ROOT / "ports").glob("*.py"))
     )

@@ -119,7 +119,6 @@ ALLOWED_TRANSITIONAL_CORE_IMPORTS = {
         "task_handlers/embedding_repair.py",
         "mcp_memory.application.memory_embedding_maintenance",
     ),
-    ("task_handlers/maintenance_work_items.py", "mcp_memory.management.models"),
 }
 
 
