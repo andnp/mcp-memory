@@ -301,46 +301,56 @@ async def test_public_proxy_serves_only_public_tools() -> None:
     assert names == {tool.name for tool in get_memory_tools()}
 
 
-@pytest.mark.asyncio
-async def test_mcp_server_list_tools_times_out_when_sync_request_stalls(monkeypatch) -> None:
+async def _join_background_work() -> None:
+    background = asyncio.all_tasks() - {asyncio.current_task()}
+    await asyncio.gather(*background, return_exceptions=True)
+    await asyncio.get_running_loop().shutdown_default_executor()
+
+
+def _stalled_server(monkeypatch, released: threading.Event, recoveries: list[str]) -> MCPServer:
     server = MCPServer(workspace_root="demo-workspace")
     server._daemon = object()
-    stall = threading.Event()
 
     def blocking_request(_path: str, _payload: dict | None) -> dict[str, object]:
-        stall.wait(0.05)
-        return {"tools": []}
+        released.wait(5.0)
+        return {"tools": [], "contents": []}
 
-    monkeypatch.setattr(
-        "mcp_memory.server._DAEMON_BACKED_MCP_CLIENT_TIMEOUT_SECONDS",
-        0.01,
-    )
+    monkeypatch.setattr("mcp_memory.server._DAEMON_BACKED_MCP_CLIENT_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr("mcp_memory.server.ensure_daemon_started", lambda: recoveries.append("recovered"))
     monkeypatch.setattr(server, "_request_json_with_recovery", blocking_request)
+    return server
 
+
+@pytest.mark.asyncio
+async def test_mcp_server_list_tools_times_out_when_sync_request_stalls(monkeypatch) -> None:
+    """
+    A stalled tool listing fails at the client budget and starts daemon recovery.
+    """
+    released = threading.Event()
+    recoveries: list[str] = []
+    server = _stalled_server(monkeypatch, released, recoveries)
     handler = server.server.get_request_handler("tools/list")
     assert handler is not None
 
     with pytest.raises(TimeoutError, match="mcp_client_request_timed_out"):
         await handler.handler(cast(Any, None), types.PaginatedRequestParams())
 
+    released.set()
+    await _join_background_work()
+    assert recoveries == ["recovered"]
+
 
 @pytest.mark.asyncio
 async def test_mcp_server_call_tool_times_out_when_sync_request_stalls(monkeypatch) -> None:
-    server = MCPServer(workspace_root="demo-workspace")
-    server._daemon = object()
-    stall = threading.Event()
-    def blocking_request(_path: str, _payload: dict | None) -> dict[str, object]:
-        stall.wait(0.05)
-        return {"contents": []}
-
-    monkeypatch.setattr(
-        "mcp_memory.server._DAEMON_BACKED_MCP_CLIENT_TIMEOUT_SECONDS",
-        0.01,
-    )
-    monkeypatch.setattr(server, "_request_json_with_recovery", blocking_request)
-
+    """
+    A stalled tool call returns a timeout error at the client budget and starts daemon recovery.
+    """
+    released = threading.Event()
+    recoveries: list[str] = []
+    server = _stalled_server(monkeypatch, released, recoveries)
     handler = server.server.get_request_handler("tools/call")
     assert handler is not None
+
     result = cast(
         types.CallToolResult,
         await handler.handler(
@@ -348,10 +358,12 @@ async def test_mcp_server_call_tool_times_out_when_sync_request_stalls(monkeypat
             types.CallToolRequestParams(name="record_thought", arguments={"content": "auth"}),
         ),
     )
-    result_content = cast(TextContent, result.content[0])
 
+    released.set()
+    await _join_background_work()
     assert result.is_error is True
-    assert result_content.text == "mcp_client_request_timed_out"
+    assert cast(TextContent, result.content[0]).text == "mcp_client_request_timed_out"
+    assert recoveries == ["recovered"]
 
 
 def test_mcp_server_client_timeout_budget_defaults_to_sixty_seconds() -> None:

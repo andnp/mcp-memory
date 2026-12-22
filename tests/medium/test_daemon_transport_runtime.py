@@ -11,6 +11,9 @@ pytestmark = pytest.mark.medium
 
 
 def test_mcp_server_session_hook_failure_logs_transport_health_snapshot(monkeypatch, caplog) -> None:
+    """
+    A hook that keeps timing out is logged with what the daemon reports about its transport.
+    """
     server = MCPServer(workspace_root="demo-workspace")
     server._daemon = DaemonMetadata(
         host="127.0.0.1",
@@ -41,6 +44,7 @@ def test_mcp_server_session_hook_failure_logs_transport_health_snapshot(monkeypa
         raise AssertionError(f"unexpected path: {path}")
 
     monkeypatch.setattr("mcp_memory.server.request_daemon_json", _fake_request_daemon_json)
+    monkeypatch.setattr("mcp_memory.server.ensure_daemon_started", lambda: server._daemon)
 
     with caplog.at_level(logging.WARNING, logger="mcp_memory.server"):
         server._send_session_hook("session-start")
