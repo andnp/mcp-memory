@@ -26,6 +26,43 @@ _TASK_RUN_COLUMNS = (
 )
 
 
+def _insert_pending_task(
+    cursor: Any,
+    *,
+    task_identifier: str,
+    task_name: str,
+    data: dict[str, Any] | None,
+    workspace_id: str | None,
+    priority: int,
+    max_retries: int,
+    available_at: float | None,
+) -> None:
+    now = time.time()
+    ready_at = now if available_at is None else available_at
+    cursor.execute(
+        """
+        INSERT INTO tasks (
+            id, task_name, workspace_id, data, status, execution_epoch,
+            priority, retries_count, max_retries, created_at, updated_at,
+            available_at, claimed_at, started_at, completed_at, last_error,
+            subprocess_pid, active_request_id, cancellation_requested_at,
+            cancelled_at, cancellation_reason, cancelled_by
+        ) VALUES (%s, %s, %s, %s::jsonb, 'pending', 0, %s, 0, %s, %s, %s, %s, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
+        """,
+        (
+            task_identifier,
+            task_name,
+            workspace_id,
+            json.dumps(data or {}, sort_keys=True),
+            priority,
+            max_retries,
+            now,
+            now,
+            ready_at,
+        ),
+    )
+
+
 class PostgresTaskQueue:
     def __init__(self, session_manager: SessionManager[DbConnectionLike] | None) -> None:
         self._sessions = session_manager
@@ -45,33 +82,18 @@ class PostgresTaskQueue:
         if not task_name or not task_name.strip():
             raise ValueError("task_name is required")
 
-        now = time.time()
-        task_payload = data or {}
         task_identifier = task_id or str(uuid4())
-        ready_at = now if available_at is None else available_at
         with self._sessions.open_connection() as connection:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    INSERT INTO tasks (
-                        id, task_name, workspace_id, data, status, execution_epoch,
-                        priority, retries_count, max_retries, created_at, updated_at,
-                        available_at, claimed_at, started_at, completed_at, last_error,
-                        subprocess_pid, active_request_id, cancellation_requested_at,
-                        cancelled_at, cancellation_reason, cancelled_by
-                    ) VALUES (%s, %s, %s, %s::jsonb, 'pending', 0, %s, 0, %s, %s, %s, %s, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
-                    """,
-                    (
-                        task_identifier,
-                        task_name.strip(),
-                        workspace_id,
-                        json.dumps(task_payload, sort_keys=True),
-                        priority,
-                        max_retries,
-                        now,
-                        now,
-                        ready_at,
-                    ),
+                _insert_pending_task(
+                    cursor,
+                    task_identifier=task_identifier,
+                    task_name=task_name.strip(),
+                    data=data,
+                    workspace_id=workspace_id,
+                    priority=priority,
+                    max_retries=max_retries,
+                    available_at=available_at,
                 )
             connection.commit()
         return self.get_task(task_identifier)
