@@ -289,6 +289,25 @@ def _memory_ids_from_entry_outcomes(
     return _memory_ids_for_dispositions(entry_outcomes, dispositions)
 
 
+# Non-writing verdicts need no tool evidence; write verdicts do, so they are excluded here.
+_TERMINAL_VERDICT_DISPOSITIONS = frozenset({"ignored", "no_mutation", "matched_existing"})
+
+
+def _terminal_verdict_dispositions(
+    entry_outcomes: list[dict[str, Any]],
+    *,
+    claimed_entry_ids: set[int],
+    handled_entry_ids: set[int],
+) -> list[dict[str, Any]]:
+    return [
+        outcome
+        for outcome in entry_outcomes
+        if outcome.get("disposition") in _TERMINAL_VERDICT_DISPOSITIONS
+        and outcome.get("entry_id") in claimed_entry_ids
+        and outcome.get("entry_id") not in handled_entry_ids
+    ]
+
+
 def _merge_string_lists(*values: list[str]) -> list[str]:
     return sorted({item for value in values for item in value})
 
@@ -1299,10 +1318,17 @@ async def run_agentic_ingest_pass(
     touched_memory_ids = recorded_run_metadata["touched_memory_ids"]
     meaningful_actions = max(meaningful_actions, 1 if handled_entry_ids else 0)
 
+    claimed_entry_ids = set(ctx.journal.get_claimed_entry_ids(task.id)) if ctx.journal is not None else set()
+    verdict_dispositions = _terminal_verdict_dispositions(
+        provider_reported["entry_outcomes"],
+        claimed_entry_ids=claimed_entry_ids,
+        handled_entry_ids=set(handled_entry_ids),
+    )
+    semantic_entry_dispositions = [*semantic_entry_dispositions, *verdict_dispositions]
     claimed_ids, recoverable_ids, released_ids = _finalize_claimed_ingest_entries(
         ctx,
         task_id=task.id,
-        handled_entry_ids=handled_entry_ids,
+        handled_entry_ids=[*handled_entry_ids, *(disposition["entry_id"] for disposition in verdict_dispositions)],
     )
     return {
         **_build_ingest_result(

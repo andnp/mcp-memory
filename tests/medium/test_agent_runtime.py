@@ -1399,6 +1399,89 @@ async def test_ingest_handler_agentic_releases_unhandled_claimed_entries(monkeyp
 
 
 @pytest.mark.asyncio
+async def test_ingest_handler_agentic_finalizes_ignored_verdicts_and_releases_unjudged_entries(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """An entry the model judged ignored is consumed; a claimed entry without a verdict returns to pending."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
+    assert runtime.journal is not None
+    assert runtime.task_queue is not None
+
+    try:
+        ignored_entry = runtime.journal.record("Task completion chatter.", workspace_id=runtime.workspace_id)
+        unjudged_entry = runtime.journal.record("Durable thought with no verdict.", workspace_id=runtime.workspace_id)
+        task = runtime.task_queue.enqueue(
+            SYSTEM1_INGEST_TASK_NAME,
+            workspace_id=runtime.workspace_id,
+            data={"workspace_id": runtime.workspace_id},
+            available_at=0.0,
+            task_id="ingest-agentic-verdict-task",
+        )
+
+        class _VerdictAgenticProvider:
+            async def run_agent(self, prompt: str) -> AgenticRunResult:
+                await call_internal_memory_tool(
+                    runtime,
+                    "internal_get_next_ingest_batch",
+                    {"task_id": task.id, "batch_size": 10, "grouping_strategy": "fifo"},
+                )
+                return AgenticRunResult(
+                    status="success",
+                    summary="Ignored the chatter.",
+                    parsed={
+                        "response": json.dumps(
+                            {
+                                "summary": "Ignored the chatter.",
+                                "created_memory_ids": [],
+                                "meaningful_actions": 0,
+                                "entry_outcomes": [
+                                    {
+                                        "entry_id": ignored_entry.id,
+                                        "disposition": "ignored",
+                                        "reason": "Task completion chatter.",
+                                    }
+                                ],
+                            }
+                        ),
+                        "stats": {
+                            "tools": {
+                                "totalCalls": 1,
+                                "byName": {
+                                    "mcp_mcp-memory-internal_internal_get_next_ingest_batch": {"count": 1},
+                                },
+                            }
+                        },
+                    },
+                )
+
+        result = await handle_ingest_system1_task(runtime, task, _VerdictAgenticProvider())
+
+        ignored_dispositions = [
+            disposition for disposition in result["entry_dispositions"] if disposition["entry_id"] == ignored_entry.id
+        ]
+        assert result["recoverable_entry_ids"] == [ignored_entry.id]
+        assert result["released_entry_ids"] == [unjudged_entry.id]
+        assert result["meaningful_actions"] == 0
+        assert ignored_dispositions == [
+            {
+                "entry_id": ignored_entry.id,
+                "disposition": "ignored",
+                "reason": "Task completion chatter.",
+                "finalization_status": "recoverable",
+            }
+        ]
+        assert [entry.id for entry in runtime.journal.get_pending(workspace_id=runtime.workspace_id)] == [
+            unjudged_entry.id
+        ]
+    finally:
+        runtime.close()
+
+@pytest.mark.asyncio
 async def test_ingest_handler_skips_agentic_provider_for_low_novelty_routed_batches(
     monkeypatch,
     tmp_path: Path,
