@@ -192,19 +192,6 @@ def get_internal_maintenance_tools() -> list[Tool]:
             },
         ),
         Tool(
-            name="internal_get_next_dedup_batch",
-            description="Return the next scheduler-selected deduplication batch of active candidate memories for agentic maintenance work.",
-            input_schema={
-                "type": "object",
-                "properties": {
-                    "task_id": {"type": "string"},
-                    "workspace_id": {"type": "string"},
-                    "strategy": {"type": "string"},
-                    "limit": {"type": "integer", "minimum": 1},
-                },
-            },
-        ),
-        Tool(
             name="internal_get_next_curator_batch",
             description="Return the next curator-ranked maintenance batch of active candidate memories, optionally excluding records already reviewed in this run.",
             input_schema={

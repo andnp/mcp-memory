@@ -262,7 +262,6 @@ def tool_services() -> dict[str, ToolService]:
 def internal_tool_services() -> dict[str, ToolService]:
     from mcp_memory.mcp.internal_batch_services import (
         internal_get_next_curator_batch_service,
-        internal_get_next_dedup_batch_service,
         internal_list_memory_records_service,
     )
     from mcp_memory.mcp.internal_ingest_services import (
@@ -313,7 +312,6 @@ def internal_tool_services() -> dict[str, ToolService]:
         "internal_list_memory_records": internal_list_memory_records_service,
         "task_complete": internal_task_complete_service,
         "internal_task_complete": internal_task_complete_service,
-        "internal_get_next_dedup_batch": internal_get_next_dedup_batch_service,
         "internal_get_next_curator_batch": internal_get_next_curator_batch_service,
         "internal_get_next_ingest_batch": internal_get_next_ingest_batch_service,
         "internal_get_work_batch": internal_get_work_batch_service,

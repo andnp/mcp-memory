@@ -23,7 +23,6 @@ _READ_ONLY_INTERNAL_TOOL_NAMES = frozenset(
         "internal_list_relationships",
         "internal_bounded_adjacency",
         "internal_list_memory_records",
-        "internal_get_next_dedup_batch",
         "internal_get_next_curator_batch",
         "internal_get_next_ingest_batch",
         "internal_get_work_batch",

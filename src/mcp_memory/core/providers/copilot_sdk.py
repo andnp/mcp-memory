@@ -376,7 +376,6 @@ class CopilotSDKAgenticProvider(CopilotSDKProvider):
         INTERNAL_SEARCH_TOOL_NAME,
         "internal_read_memory_record",
         "internal_list_memory_records",
-        "internal_get_next_dedup_batch",
         "internal_get_next_curator_batch",
         "internal_get_compatible_work_batch",
         "internal_get_next_ingest_batch",
