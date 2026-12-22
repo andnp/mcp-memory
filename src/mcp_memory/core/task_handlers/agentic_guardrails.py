@@ -106,16 +106,6 @@ def build_agentic_memory_guardrails(*, include_temporal_guidance: bool = False) 
     return "\n".join(lines)
 
 
-def build_ingest_guardrails() -> str:
-    return "\n".join(
-        [
-            build_agentic_memory_guardrails(include_temporal_guidance=True),
-            "- Do not ingest dated work logs, task-complete notes, progress updates, test status, or execution residue unless they contain a durable decision, incident, constraint, root cause, or reusable lesson.",
-            "- Append only when the project scope truly matches; otherwise ignore or create a narrow observation.",
-        ]
-    )
-
-
 def build_curator_guardrails() -> str:
     return "\n".join(
         [

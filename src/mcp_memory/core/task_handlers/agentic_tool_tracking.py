@@ -91,17 +91,3 @@ def validate_agentic_tool_tracking_snapshot(
     if successful_mutations != getattr(snapshot, "mutating_calls", None):
         add_issue("mutation_count_mismatch", "mutating_calls does not equal successful mutations")
     return {"valid": not issues, "issues": issues}
-
-
-def prefer_deterministic_agentic_counts(
-    result: dict[str, Any],
-    *,
-    deterministic_counts: Any,
-) -> dict[str, Any]:
-    if deterministic_counts is None:
-        return result
-    normalized = dict(result)
-    normalized["tool_calls_executed"] = int(getattr(deterministic_counts, "total_calls", 0))
-    normalized["mutations"] = int(getattr(deterministic_counts, "mutating_calls", 0))
-    normalized["tool_names_used"] = list(getattr(deterministic_counts, "tool_names_used", []))
-    return normalized
