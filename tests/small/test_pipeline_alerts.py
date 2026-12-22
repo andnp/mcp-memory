@@ -39,6 +39,7 @@ def _recurring_state(
         task_name="memory-curator",
         has_open_task=has_open_task,
         idle_paused=idle_paused,
+        operator_paused=False,
         last_terminal_completed_at=last_terminal_completed_at,
     )
 
@@ -76,6 +77,7 @@ def _ingest_state(
 ) -> IngestState:
     return IngestState(
         has_open_task=has_open_task,
+        operator_paused=False,
         pending_count=pending_count,
         oldest_pending_at=oldest_pending_at,
         last_terminal_completed_at=last_terminal_completed_at,

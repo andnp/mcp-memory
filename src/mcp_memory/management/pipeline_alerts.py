@@ -46,11 +46,12 @@ class RecurringTaskState:
     task_name: str
     has_open_task: bool
     idle_paused: bool
+    operator_paused: bool
     last_terminal_completed_at: float | None
 
 
 def recurring_task_alert(state: RecurringTaskState, *, now: float) -> PipelineAlert | None:
-    if state.has_open_task or state.idle_paused or state.last_terminal_completed_at is None:
+    if state.has_open_task or state.idle_paused or state.operator_paused or state.last_terminal_completed_at is None:
         return None
     missing_since = state.last_terminal_completed_at
     if now - missing_since <= PIPELINE_ALERT_GRACE_SECONDS:
@@ -65,13 +66,14 @@ def recurring_task_alert(state: RecurringTaskState, *, now: float) -> PipelineAl
 @dataclass(frozen=True)
 class IngestState:
     has_open_task: bool
+    operator_paused: bool
     pending_count: int
     oldest_pending_at: float | None
     last_terminal_completed_at: float | None
 
 
 def ingest_backlog_alert(state: IngestState, *, now: float) -> PipelineAlert | None:
-    if state.has_open_task or state.oldest_pending_at is None:
+    if state.has_open_task or state.operator_paused or state.oldest_pending_at is None:
         return None
     missing_since = state.oldest_pending_at
     if state.last_terminal_completed_at is not None:
@@ -123,6 +125,7 @@ def collect_pipeline_alerts(
     if journal is None or task_queue is None:
         return []
     alerts: list[PipelineAlert] = []
+    operator_paused_names = {record.task_name for record in task_queue.list_paused_agents()}
     claim_alert = claim_loop_alert(journal.summarize_repeated_claims(min_claim_count=CLAIM_LOOP_CLAIM_LIMIT))
     if claim_alert is not None:
         alerts.append(claim_alert)
@@ -133,6 +136,7 @@ def collect_pipeline_alerts(
                 task_name=summary.task_name,
                 has_open_task=task_queue.find_open_task(summary.task_name, None) is not None,
                 idle_paused=should_preserve_idle_pause(summary, journal, now=now),
+                operator_paused=summary.task_name in operator_paused_names,
                 last_terminal_completed_at=summary.last_terminal_completed_at,
             ),
             now=now,
@@ -144,6 +148,7 @@ def collect_pipeline_alerts(
     ingest_alert = ingest_backlog_alert(
         IngestState(
             has_open_task=task_queue.find_open_task_any_workspace(SYSTEM1_INGEST_TASK_NAME) is not None,
+            operator_paused=SYSTEM1_INGEST_TASK_NAME in operator_paused_names,
             pending_count=journal.count_by_status().get("pending", 0),
             oldest_pending_at=journal.get_oldest_pending_timestamp(),
             last_terminal_completed_at=ingest_summary.last_terminal_completed_at,
