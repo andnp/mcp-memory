@@ -10,6 +10,7 @@ import click
 # ---------------------------------------------------------------------------
 
 type AdminAgentRunAction = Callable[[str | None, str | None, bool, bool], None]
+type AdminAgentPauseAction = Callable[[str, str | None], None]
 
 
 @dataclass(frozen=True)
@@ -23,10 +24,26 @@ def build_admin_agent_command_family(
     *,
     agent_names: tuple[str, ...],
     run_agent: AdminAgentRunAction,
+    pause_agent: AdminAgentPauseAction,
+    resume_agent: AdminAgentPauseAction,
 ) -> AdminAgentCommandFamily:
     @click.group(name="agent")
     def admin_agent_group() -> None:
         """Canonical background agent operator commands."""
+
+    @admin_agent_group.command(name="pause")
+    @workspace_root_option
+    @click.argument("agent_name", type=click.Choice(agent_names))
+    def admin_pause_agent_command(agent_name: str, workspace_root: str | None) -> None:
+        """Hold a background agent until resumed; its pending run waits and does not start."""
+        pause_agent(agent_name, workspace_root)
+
+    @admin_agent_group.command(name="resume")
+    @workspace_root_option
+    @click.argument("agent_name", type=click.Choice(agent_names))
+    def admin_resume_agent_command(agent_name: str, workspace_root: str | None) -> None:
+        """Let a paused background agent run again."""
+        resume_agent(agent_name, workspace_root)
 
     @admin_agent_group.command(name="run")
     @workspace_root_option

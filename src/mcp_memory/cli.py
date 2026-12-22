@@ -498,6 +498,18 @@ def _enqueue_all_agents(workspace_root: str | None, force: bool) -> None:
         console.print(f"- {_format_agent_run_label(result)}: {result['status']}")
 
 
+def _pause_agent(agent_name: str, workspace_root: str | None) -> None:
+    ensure_daemon_started()
+    payload = _with_management_service(workspace_root, lambda service: service.pause_agent(agent_name))
+    console.print(f"[green]{payload['status']}[/]: {agent_name} is paused by an operator until resumed")
+
+
+def _resume_agent(agent_name: str, workspace_root: str | None) -> None:
+    ensure_daemon_started()
+    payload = _with_management_service(workspace_root, lambda service: service.resume_agent(agent_name))
+    console.print(f"[green]{payload['status']}[/]: {agent_name}")
+
+
 def _format_agent_run_label(payload: dict[str, object]) -> str:
     task = payload.get("task")
     if isinstance(task, dict):
@@ -1601,6 +1613,8 @@ _admin_agent_command_family = build_admin_agent_command_family(
     workspace_root_option,
     agent_names=TRIGGERABLE_BACKGROUND_TASK_NAMES,
     run_agent=_admin_agent_run_command_action,
+    pause_agent=lambda agent_name, workspace_root: _run_or_exit(lambda: _pause_agent(agent_name, workspace_root)),
+    resume_agent=lambda agent_name, workspace_root: _run_or_exit(lambda: _resume_agent(agent_name, workspace_root)),
 )
 admin_agent_group = _admin_agent_command_family.group
 admin_run_agent_command = _admin_agent_command_family.run_command
