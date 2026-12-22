@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-04-01
+- **Status update:** Roulette priors and the priority score were removed; `MaintenanceBatchSelector` was inlined into `sample_maintenance_candidates`, and the selection behavior is unchanged.
 
 ## Context
 
