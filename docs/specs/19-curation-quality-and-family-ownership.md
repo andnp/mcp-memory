@@ -22,7 +22,7 @@ This is a proposed direction, not the canonical description of current runtime b
 - `07-background-task-architecture.md` owns durable task behavior.
 - `10-testing-strategy.md` owns test-layer expectations.
 - `12-nerd-metrics-analytics.md` owns retrieval and maintenance analytics contracts.
-- `14-work-item-execution-architecture.md` owns the shared work-item direction.
+- `14-work-item-execution-architecture.md` is historical; the generic work-item queue was removed.
 - `15-search-repair-queue-architecture.md` owns embedding-repair behavior.
 - `16-storage-backend-selection-and-shared-mode.md` and `17-shared-mode-readthrough-cache.md` own backend authority and cache boundaries.
 - `20-memory-mutation-history-and-restore.md` owns reversible history, protected memories, and restore behavior.
@@ -433,4 +433,4 @@ High-risk review queues should support approve, reject, edit, protect, restore, 
 2. The minimal claim-manifest size that remains useful without inflating planner context.
 3. The first-class representation of sensitive/provider-eligibility policy.
 4. The coverage horizon and strategy mix used for operator reporting.
-5. Whether high-risk review uses existing work items or a dedicated review-state table.
+5. Whether high-risk review needs a dedicated review-state table.

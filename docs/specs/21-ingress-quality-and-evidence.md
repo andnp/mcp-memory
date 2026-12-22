@@ -80,15 +80,15 @@ No one of these answers should be inferred from another.
 
 ### Out of scope
 
-- replacing `PostgresSystem1Journal` with the shared work-item store;
+- replacing `PostgresSystem1Journal` with a shared queue store;
 - making ingress use curator plan/action schemas unchanged;
 - adding unrestricted merge, archive, delete, or graph maintenance authority;
 - introducing random selection into FIFO journal claims;
 - deciding whether a memory should ultimately be retained or deleted; and
 - making retrieval evaluation synchronous with every write.
 
-The existing work-item architecture remains the long-term convergence point,
-but its own design says ingress should retain a family-specific contract until
+A shared lease-based queue may still be the long-term convergence point,
+but the work-item design said ingress should retain a family-specific contract until
 the shared lease and recovery semantics are mature.
 
 ## 4. Identity model
@@ -424,10 +424,10 @@ to an unguarded legacy writer is not a safe rollback after Phase 2.
 - require complete reconciliation and zero unexplained attribution gaps; and
 - increase batch, provider, and schedule bounds one dimension at a time.
 
-### Phase 5 — Revisit shared work items
+### Phase 5 — Revisit a shared lease queue
 
 Only after the ingress evidence and replay contracts are stable should the
-family-specific batch protocol be adapted to the shared work-item lease model.
+family-specific batch protocol be adapted to a shared lease model.
 The journal claim/finalize contract remains the compatibility boundary during
 that migration.
 

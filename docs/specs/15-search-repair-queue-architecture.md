@@ -66,10 +66,7 @@ This direction matches the repo’s current durable-work trajectory:
 
 - one global daemon/runtime/store authority
 - background workers already driven by durable SQLite tasks
-- an existing `work_items` abstraction with:
-  - execution lanes
-  - lease ownership
-  - heartbeat/defer/release semantics
+- a durable lease-based queue with lease ownership and release semantics
 
 That makes queue-backed repair a natural extension rather than a foreign subsystem.
 
@@ -143,7 +140,7 @@ The first slice does **not** need the perfect final backlog model.
 
 It can use the current architecture incrementally by:
 
-- representing repair units through the existing durable `work_items` mechanism
+- representing repair units as rows in the durable `embedding_repair_queue`
 - adding a deterministic `embedding-repair` task handler to drain those items in batches
 - enabling bounded request waiting only in the daemon/runtime path where a background worker actually exists
 
@@ -205,8 +202,7 @@ The first slice does not need full dashboard support, but it should preserve roo
 
 ### Phase 3 — Refine repair storage model
 
-- evaluate whether generic work items remain sufficient
-- move to a specialized repair-backlog table if work-item granularity becomes too noisy
+- done: the repair backlog uses the dedicated `embedding_repair_queue` table, and the generic work-item queue was removed
 
 ## 13. Decision Summary
 

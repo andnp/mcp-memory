@@ -1,6 +1,6 @@
 # Architecture Decision Record: Work-Item Execution Architecture
 
-**Status:** Proposed direction
+**Status:** Superseded. The generic `work_items` queue was removed; embedding repair uses `embedding_repair_queue` only.
 **Date:** 2026-03-22
 
 This is a proposed architectural direction, not the canonical source of current runtime behavior.
