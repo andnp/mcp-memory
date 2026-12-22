@@ -432,7 +432,7 @@ class RuntimeTaskWorker:
 
         async with self._reconciliation_lock:
             current_time = time.time() if now is None else now
-            await asyncio.to_thread(self._recover_leaked_work_items)
+            await asyncio.to_thread(self._recover_leaked_embedding_repairs)
             startup_task_ids = await asyncio.to_thread(
                 self._reconcile_curator_provider_startup,
                 current_time,
@@ -972,7 +972,6 @@ class RuntimeTaskWorker:
     def _reconcile_terminal_task_state(self, task: TaskRecord) -> None:
         self._reconcile_task_execution_attempt(task)
         self._reconcile_task_conversations(task)
-        self._release_task_work_items(task)
         self._release_task_embedding_repairs(task)
 
     def _reconcile_recovered_task_state(self, outcome: _RecoveredTaskOutcome) -> None:
@@ -993,7 +992,6 @@ class RuntimeTaskWorker:
             reason_code=termination_reason,
             completed_at=task.updated_at,
         )
-        self._release_task_work_items(task)
         self._release_task_embedding_repairs(task)
 
     def _reconcile_task_execution_attempt(self, task: TaskRecord) -> None:
@@ -1043,26 +1041,6 @@ class RuntimeTaskWorker:
             completed_at=task.completed_at or task.updated_at,
         )
 
-    def _release_task_work_items(self, task: TaskRecord) -> None:
-        work_items = getattr(self._ctx, "work_items", None)
-        if work_items is None:
-            return
-        released_at = task.completed_at or task.updated_at
-        for work_item in work_items.list_items(status="running", lease_owner=task.id, limit=100):
-            try:
-                work_items.release_item(work_item.id, released_at=released_at)
-            except Exception:
-                logger.exception(
-                    "Runtime task worker failed to release a leaked work item for a terminal task",
-                    extra={
-                        "task_id": task.id,
-                        "task_name": task.task_name,
-                        "task_status": task.status,
-                        "work_item_id": work_item.id,
-                        "work_item_family": work_item.family_key,
-                    },
-                )
-
     def _release_task_embedding_repairs(self, task: TaskRecord) -> None:
         embedding_repair_queue = getattr(self._ctx, "embedding_repair_queue", None)
         if embedding_repair_queue is None:
@@ -1082,38 +1060,6 @@ class RuntimeTaskWorker:
                         "memory_id": repair_item.memory_id,
                     },
                 )
-
-    def _recover_leaked_work_items(self) -> None:
-        task_queue = getattr(self._ctx, "task_queue", None)
-        work_items = getattr(self._ctx, "work_items", None)
-        if task_queue is None or work_items is None:
-            self._recover_leaked_embedding_repairs()
-            return
-        for work_item in work_items.list_items(status="running", limit=200):
-            lease_owner = work_item.lease_owner
-            if not isinstance(lease_owner, str) or not lease_owner:
-                self._release_recovered_work_item(work_items, work_item.id, work_item.family_key)
-                continue
-            try:
-                owner_task = task_queue.get_task(lease_owner)
-            except Exception:
-                self._release_recovered_work_item(work_items, work_item.id, work_item.family_key)
-                continue
-            if owner_task.status != "running":
-                self._release_recovered_work_item(work_items, work_item.id, work_item.family_key)
-        self._recover_leaked_embedding_repairs()
-
-    def _release_recovered_work_item(self, work_items, work_item_id: str, family_key: str) -> None:
-        try:
-            work_items.release_item(work_item_id)
-        except Exception:
-            logger.exception(
-                "Runtime task worker failed to recover a leaked running work item",
-                extra={
-                    "work_item_id": work_item_id,
-                    "work_item_family": family_key,
-                },
-            )
 
     def _recover_leaked_embedding_repairs(self) -> None:
         task_queue = getattr(self._ctx, "task_queue", None)
