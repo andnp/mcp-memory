@@ -510,6 +510,19 @@ def _resume_agent(agent_name: str, workspace_root: str | None) -> None:
     console.print(f"[green]{payload['status']}[/]: {agent_name}")
 
 
+def _list_agents(workspace_root: str | None) -> None:
+    ensure_daemon_started()
+    pauses = _with_management_service(workspace_root, lambda service: service.list_agent_pauses())
+    table = Table(title="Background Agents")
+    table.add_column("Agent", no_wrap=True)
+    table.add_column("Operator pause")
+    for pause in pauses:
+        paused_at = pause["paused_at"]
+        state = "-" if paused_at is None else f"paused since {datetime.fromtimestamp(float(paused_at)):%Y-%m-%d %H:%M}"
+        table.add_row(str(pause["task_name"]), state)
+    console.print(table)
+
+
 def _format_agent_run_label(payload: dict[str, object]) -> str:
     task = payload.get("task")
     if isinstance(task, dict):
@@ -1615,6 +1628,7 @@ _admin_agent_command_family = build_admin_agent_command_family(
     run_agent=_admin_agent_run_command_action,
     pause_agent=lambda agent_name, workspace_root: _run_or_exit(lambda: _pause_agent(agent_name, workspace_root)),
     resume_agent=lambda agent_name, workspace_root: _run_or_exit(lambda: _resume_agent(agent_name, workspace_root)),
+    list_agents=lambda workspace_root: _run_or_exit(lambda: _list_agents(workspace_root)),
 )
 admin_agent_group = _admin_agent_command_family.group
 admin_run_agent_command = _admin_agent_command_family.run_command

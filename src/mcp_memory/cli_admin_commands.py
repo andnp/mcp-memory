@@ -26,6 +26,7 @@ def build_admin_agent_command_family(
     run_agent: AdminAgentRunAction,
     pause_agent: AdminAgentPauseAction,
     resume_agent: AdminAgentPauseAction,
+    list_agents: Callable[[str | None], None],
 ) -> AdminAgentCommandFamily:
     @click.group(name="agent")
     def admin_agent_group() -> None:
@@ -44,6 +45,12 @@ def build_admin_agent_command_family(
     def admin_resume_agent_command(agent_name: str, workspace_root: str | None) -> None:
         """Let a paused background agent run again."""
         resume_agent(agent_name, workspace_root)
+
+    @admin_agent_group.command(name="list")
+    @workspace_root_option
+    def admin_list_agents_command(workspace_root: str | None) -> None:
+        """List background agents and whether an operator has paused them."""
+        list_agents(workspace_root)
 
     @admin_agent_group.command(name="run")
     @workspace_root_option
