@@ -1470,13 +1470,9 @@ def test_task_recent_runs_json_preserves_ingest_audit_metadata(monkeypatch, tmp_
                 "meaningful_actions": 1,
                 "tool_calls_executed": 2,
                 "mutations": 1,
-                "provider_reported_tool_calls": 3,
-                "provider_reported_mutations": 2,
                 "touched_memory_ids": ["memory-created", "memory-existing"],
                 "appended_memory_ids": ["memory-existing"],
                 "matched_memory_ids": ["memory-existing"],
-                "provider_reported_touched_memory_ids": ["memory-created", "memory-existing"],
-                "provider_reported_matched_memory_ids": ["memory-existing"],
                 "entry_dispositions": [
                     {
                         "entry_id": 101,
@@ -1489,14 +1485,6 @@ def test_task_recent_runs_json_preserves_ingest_audit_metadata(monkeypatch, tmp_
                         "disposition": "released_unhandled",
                         "finalization_status": "released",
                     },
-                ],
-                "provider_reported_entry_outcomes": [
-                    {
-                        "entry_id": 101,
-                        "disposition": "created",
-                        "memory_id": "memory-created",
-                        "reason": "Captured the concrete thought.",
-                    }
                 ],
             },
         )
@@ -1512,13 +1500,10 @@ def test_task_recent_runs_json_preserves_ingest_audit_metadata(monkeypatch, tmp_
     assert ingest_run["ingest_audit"]["handled_count"] == 1
     assert ingest_run["ingest_audit"]["released_count"] == 1
     assert ingest_run["ingest_audit"]["mutations"] == 1
-    assert ingest_run["ingest_audit"]["provider_reported_mutations"] == 2
     assert ingest_run["ingest_audit"]["touched_memory_ids"] == ["memory-created", "memory-existing"]
     assert ingest_run["ingest_audit"]["appended_memory_ids"] == ["memory-existing"]
     assert ingest_run["ingest_audit"]["matched_memory_ids"] == ["memory-existing"]
     assert ingest_run["ingest_audit"]["entry_dispositions"][1]["disposition"] == "released_unhandled"
-    assert ingest_run["ingest_audit"]["provider_reported_entry_outcomes"][0]["memory_id"] == "memory-created"
-    assert ingest_run["result"]["provider_reported_tool_calls"] == 3
 
 
 def test_task_recent_runs_human_output_shows_compact_ingest_hints(monkeypatch, tmp_path: Path) -> None:

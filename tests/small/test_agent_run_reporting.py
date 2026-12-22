@@ -161,14 +161,12 @@ def test_build_agent_run_history_payload_compact_mode_keeps_entry_lists_out_of_i
         result={
             "claimed_entry_ids": [101],
             "entry_dispositions": [{"entry_id": 101, "disposition": "created"}],
-            "provider_reported_entry_outcomes": [{"entry_id": 101, "disposition": "created"}],
         },
         detail_level="compact",
     )
 
     assert payload.ingest_audit.claimed_count == 1
     assert payload.ingest_audit.entry_dispositions == []
-    assert payload.ingest_audit.provider_reported_entry_outcomes == []
 
 
 def test_build_agent_run_history_payload_extracts_selector_diagnostics() -> None:

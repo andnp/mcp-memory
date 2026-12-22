@@ -404,16 +404,11 @@ class IngestAuditPayload(BaseModel):
     matched_count: int = 0
     tool_calls_executed: int | None = None
     mutations: int | None = None
-    provider_reported_tool_calls: int | None = None
-    provider_reported_mutations: int | None = None
     created_memory_ids: list[str] = Field(default_factory=list)
     touched_memory_ids: list[str] = Field(default_factory=list)
     appended_memory_ids: list[str] = Field(default_factory=list)
     matched_memory_ids: list[str] = Field(default_factory=list)
-    provider_reported_touched_memory_ids: list[str] = Field(default_factory=list)
-    provider_reported_matched_memory_ids: list[str] = Field(default_factory=list)
     entry_dispositions: list[IngestEntryDispositionPayload] = Field(default_factory=list)
-    provider_reported_entry_outcomes: list[IngestEntryDispositionPayload] = Field(default_factory=list)
 
 
 class AgentRunPayload(BaseModel):

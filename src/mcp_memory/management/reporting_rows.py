@@ -147,11 +147,8 @@ class TaskResultView(BaseModel):
 
     def compact_ingest_audit(self) -> IngestAuditPayload:
         updates: dict[str, object] = {}
-        if self.ingest_audit.entry_dispositions or self.ingest_audit.provider_reported_entry_outcomes:
-            updates = {
-                "entry_dispositions": [],
-                "provider_reported_entry_outcomes": [],
-            }
+        if self.ingest_audit.entry_dispositions:
+            updates = {"entry_dispositions": []}
         return self.ingest_audit.model_copy(deep=True, update=updates)
 
     def get(self, key: str, default: JsonValue | None = None) -> JsonValue | None:
@@ -269,12 +266,7 @@ def _build_ingest_audit(
     touched_memory_ids = _coerce_str_list(result.get("touched_memory_ids"))
     appended_memory_ids = _coerce_str_list(result.get("appended_memory_ids"))
     matched_memory_ids = _coerce_str_list(result.get("matched_memory_ids"))
-    provider_reported_touched_memory_ids = _coerce_str_list(result.get("provider_reported_touched_memory_ids"))
-    provider_reported_matched_memory_ids = _coerce_str_list(result.get("provider_reported_matched_memory_ids"))
     entry_dispositions = _coerce_ingest_entry_dispositions(result.get("entry_dispositions")) if include_entries else []
-    provider_reported_entry_outcomes = (
-        _coerce_ingest_entry_dispositions(result.get("provider_reported_entry_outcomes")) if include_entries else []
-    )
     processed_count = _result_list_count(result, "processed_entry_ids")
     handled_count = processed_count or _result_list_count(result, "recoverable_entry_ids")
     return IngestAuditPayload(
@@ -290,16 +282,11 @@ def _build_ingest_audit(
         matched_count=len(matched_memory_ids),
         tool_calls_executed=_coerce_int(result.get("tool_calls_executed")),
         mutations=_coerce_int(result.get("mutations")),
-        provider_reported_tool_calls=_coerce_int(result.get("provider_reported_tool_calls")),
-        provider_reported_mutations=_coerce_int(result.get("provider_reported_mutations")),
         created_memory_ids=created_memory_ids,
         touched_memory_ids=touched_memory_ids,
         appended_memory_ids=appended_memory_ids,
         matched_memory_ids=matched_memory_ids,
-        provider_reported_touched_memory_ids=provider_reported_touched_memory_ids,
-        provider_reported_matched_memory_ids=provider_reported_matched_memory_ids,
         entry_dispositions=entry_dispositions,
-        provider_reported_entry_outcomes=provider_reported_entry_outcomes,
     )
 
 
@@ -445,9 +432,6 @@ def _contains_ingest_audit(result: JsonObject) -> bool:
         "touched_memory_ids",
         "appended_memory_ids",
         "matched_memory_ids",
-        "provider_reported_tool_calls",
-        "provider_reported_mutations",
-        "provider_reported_entry_outcomes",
     }
     return any(key in result for key in ingest_keys)
 

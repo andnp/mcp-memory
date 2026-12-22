@@ -1026,8 +1026,6 @@ def _format_ingest_audit_hint(ingest_audit) -> str | None:
         f"mut={ingest_audit.mutations if ingest_audit.mutations is not None else 0}",
         f"touched={ingest_audit.touched_count}",
     ]
-    if getattr(ingest_audit, "provider_reported_mutations", None) is not None:
-        parts.append(f"provider_mut={ingest_audit.provider_reported_mutations}")
     return "\n".join(parts)
 
 
