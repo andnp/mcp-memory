@@ -5,8 +5,8 @@ from uuid import uuid4
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.memory_content import append_content
+from mcp_memory.core.write_quality import memory_write_quality_error
 from mcp_memory.mcp.internal_service_support import (
-    _memory_write_quality_error,
     _memory_write_quality_warnings,
     _merge_memory_metadata,
     _normalize_tags,
@@ -30,7 +30,7 @@ def internal_append_memory_content_service(ctx: ApplicationContext, arguments: d
     if record is None:
         return {"status": "error", "error": "memory_not_found"}
 
-    quality_error = _memory_write_quality_error(
+    quality_error = memory_write_quality_error(
         title=record.title,
         content=content,
         summary=optional_string(arguments, "summary"),
@@ -254,7 +254,7 @@ def internal_create_memory_record_service(ctx: ApplicationContext, arguments: di
     summary = optional_string(arguments, "summary")
     memory_type = optional_string(arguments, "memory_type") or "observation"
     tags = string_list(arguments, "tags")
-    quality_error = _memory_write_quality_error(title=title, content=content, summary=summary)
+    quality_error = memory_write_quality_error(title=title, content=content, summary=summary)
     if quality_error is not None:
         return {"status": "error", "error": "low_value_memory_rejected", "detail": quality_error}
     warnings = _memory_write_quality_warnings(summary=summary, memory_type=memory_type, tags=tags, content=content)
@@ -307,7 +307,7 @@ def internal_update_memory_record_service(ctx: ApplicationContext, arguments: di
     memory_type = requested_memory_type if requested_memory_type is not None else record.type
     tags = string_list(arguments, "tags") if "tags" in arguments else record.tags
 
-    quality_error = _memory_write_quality_error(title=title, content=content, summary=summary)
+    quality_error = memory_write_quality_error(title=title, content=content, summary=summary)
     if quality_error is not None:
         return {"status": "error", "error": "low_value_memory_rejected", "detail": quality_error}
     warnings = _memory_write_quality_warnings(
