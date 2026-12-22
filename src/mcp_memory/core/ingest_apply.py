@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Protocol
+
+from mcp_memory.core.ingest_candidates import CandidateReader
+from mcp_memory.core.ingest_decision import CreateDecision, IngestThought
+from mcp_memory.core.ingest_provenance import build_ingest_created_metadata
+from mcp_memory.core.ports.memory import MemoryMutationPort
+from mcp_memory.core.task_handlers.agentic_guardrails import ingest_memory_quality_error
+
+
+class IngestRepository(CandidateReader, MemoryMutationPort, Protocol): ...
+
+
+@dataclass(frozen=True, slots=True)
+class IngestWriteContext:
+    repository: IngestRepository
+    task_id: str
+    thoughts_by_id: Mapping[int, IngestThought]
+    fallback_workspace_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class IngestOutcome:
+    entry_ids: tuple[int, ...]
+    disposition: str
+    memory_id: str | None = None
+    memory_title: str | None = None
+    reason: str | None = None
+    quote: str | None = None
+
+
+def apply_create(context: IngestWriteContext, decision: CreateDecision):
+    quality_error = ingest_memory_quality_error(
+        title=decision.title,
+        content=decision.content,
+        summary=decision.summary,
+    )
+    if quality_error is not None:
+        return IngestOutcome(decision.entry_ids, "released_unhandled", reason=quality_error)
+    record = context.repository.create_memory(
+        title=decision.title,
+        content=decision.content,
+        summary=decision.summary,
+        memory_type=decision.memory_type,
+        tags=list(decision.tags),
+        workspace_ids=_thought_workspace_ids(context, decision.entry_ids) or [context.fallback_workspace_id],
+        metadata=build_ingest_created_metadata(task_id=context.task_id, entry_ids=list(decision.entry_ids)),
+    )
+    assert record is not None
+    return IngestOutcome(decision.entry_ids, "created", record.id, record.title)
+
+
+def _thought_workspace_ids(context: IngestWriteContext, entry_ids: tuple[int, ...]):
+    workspace_ids = (context.thoughts_by_id[entry_id].workspace_id for entry_id in entry_ids)
+    return sorted({workspace_id.strip() for workspace_id in workspace_ids if workspace_id and workspace_id.strip()})
