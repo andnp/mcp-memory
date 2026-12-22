@@ -161,7 +161,7 @@ Large content remains paginated or truncated in list views; full authorized deta
 
 ### 7.1 Protection evaluation
 
-Protection is enforced by archived-memory garbage collection (§7.4) and by restore requests through the management API. Curator writes do not check it: for them the modes below are advisory.
+Protection is enforced by archived-memory garbage collection (§7.4), by restore requests through the management API, and by the curator. The curator treats every active mode alike: the memory is neither anchor nor group member, nothing is written about it, and a protection added while the model is deciding refuses the change. The finer distinctions below are not applied to the curator.
 
 | Protection mode | Effect |
 | --- | --- |
@@ -439,7 +439,7 @@ Run the same behavior against SQLite and Postgres:
 
 - Every enabled autonomous semantic mutation commits reversible history atomically with the mutation.
 - Receipts remain compact and link to history rather than duplicating full snapshots.
-- Archived-memory GC and management restore honour active protections; curator writes treat them as advisory.
+- Archived-memory GC, management restore and the curator honour active protections.
 - Restore never silently overwrites later changes.
 - Restoring creates a new auditable mutation event.
 - SQLite and Postgres pass one shared history/protection/restore contract.
