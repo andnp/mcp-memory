@@ -12,16 +12,7 @@ from typing import Any, Generic, Protocol, TypeVar
 TOKEN_PATTERN = re.compile(r"[a-zA-Z0-9_:-]+")
 
 CURATOR_TASK_NAME = "memory-curator"
-DEDUPLICATOR_TASK_NAME = "deduplicator"
-CURATOR_COLD_TAIL_SECONDS = 30 * 24 * 60 * 60
 CURATOR_LOW_SUPPORT_THRESHOLD = 1
-CURATOR_SEMANTIC_CLUSTER_THRESHOLD = 0.2
-DEDUPLICATOR_LARGE_FACT_MIN_CHARS = 1200
-DEDUPLICATOR_OVERSIZED_MULTIPLIER = 1.6
-DEDUPLICATOR_LENGTH_OUTLIER_RATIO = 0.7
-DEDUPLICATOR_SEMANTIC_CLUSTER_THRESHOLD = 0.2
-SELECTION_UTILITY_PRIOR_BLEND_WEIGHT = 0.35
-SELECTION_UTILITY_PRIOR_MAX_SCORE_SHIFT = 0.12
 SELECTION_EXPLORATION_BONUS = 0.02
 
 SEMANTIC_STRATEGY = "semantic"
@@ -177,8 +168,6 @@ class RouletteProvider(Generic[T]):
         self,
         allowed_strategies: tuple[str, ...],
     ) -> tuple[str, str | None, str | None, dict[str, float] | None, dict[str, float] | None]:
-        if self._task_name == DEDUPLICATOR_TASK_NAME:
-            return self._choose_deduplicator_strategy(allowed_strategies)
         if self._task_name == CURATOR_TASK_NAME:
             strategy_used = allowed_strategies[self._rng.randrange(len(allowed_strategies))]
             return (
@@ -225,153 +214,6 @@ class RouletteProvider(Generic[T]):
             None,
         )
 
-    def _choose_deduplicator_strategy(
-        self,
-        allowed_strategies: tuple[str, ...],
-    ) -> tuple[str, str, str, dict[str, float], dict[str, float]]:
-        scores, signals, applied_utility_priors = self._deduplicator_strategy_scores(allowed_strategies)
-        return self._finalize_deterministic_strategy_choice(
-            allowed_strategies,
-            scores=scores,
-            signals=signals,
-            applied_utility_priors=applied_utility_priors,
-        )
-    def _finalize_deterministic_strategy_choice(
-        self,
-        allowed_strategies: tuple[str, ...],
-        *,
-        scores: dict[str, float],
-        signals: dict[str, float],
-        applied_utility_priors: dict[str, float],
-    ) -> tuple[str, str, str, dict[str, float], dict[str, float]]:
-        exploration_scores = (
-            {
-                strategy: min(
-                    max(scores.get(strategy, 0.0) + self._rng.random() * SELECTION_EXPLORATION_BONUS, 0.0),
-                    1.0,
-                )
-                for strategy in allowed_strategies
-            }
-            if applied_utility_priors
-            else scores
-        )
-        strategy_used = min(
-            allowed_strategies,
-            key=lambda strategy: (-exploration_scores[strategy], allowed_strategies.index(strategy), strategy),
-        )
-        rounded_scores = {strategy: round(exploration_scores[strategy], 3) for strategy in allowed_strategies}
-        rounded_signals = {signal_name: round(signal_value, 3) for signal_name, signal_value in sorted(signals.items())}
-        dominant_signals = ", ".join(
-            f"{signal_name}={signal_value:.3f}"
-            for signal_name, signal_value in sorted(signals.items(), key=lambda item: (-item[1], item[0]))[:3]
-        )
-        selection_mode = "deterministic_scores"
-        selection_reason = f"selected={strategy_used}; signals={dominant_signals}"
-        if applied_utility_priors:
-            selection_mode = "deterministic_scores_with_utility_priors"
-            compact_priors = ",".join(
-                f"{strategy}:{score:.2f}"
-                for strategy, score in sorted(
-                    applied_utility_priors.items(),
-                    key=lambda item: (-item[1], item[0]),
-                )[:3]
-            )
-            selection_reason = f"{selection_reason}; utility_priors={compact_priors}"
-        return (
-            strategy_used,
-            selection_mode,
-            selection_reason,
-            rounded_scores,
-            rounded_signals,
-        )
-    def _deduplicator_strategy_scores(
-        self,
-        allowed_strategies: tuple[str, ...],
-    ) -> tuple[dict[str, float], dict[str, float], dict[str, float]]:
-        fact_candidates = [item for item in self._candidates if item.type == "fact"]
-        fact_lengths = [len(item.content.strip()) for item in fact_candidates]
-        median_length = median(fact_lengths) if fact_lengths else 0.0
-        oversized_threshold = max(median_length * DEDUPLICATOR_OVERSIZED_MULTIPLIER, DEDUPLICATOR_LARGE_FACT_MIN_CHARS)
-        outlier_threshold = max(median_length * DEDUPLICATOR_LENGTH_OUTLIER_RATIO, 300.0)
-
-        semantic_overlap_share = (
-            self._semantic_cluster_share(threshold=DEDUPLICATOR_SEMANTIC_CLUSTER_THRESHOLD)
-            if len(self._candidates) > 1
-            else 0.0
-        )
-        large_fact_share = self._typed_share(
-            fact_candidates,
-            lambda item: len(item.content.strip()) >= oversized_threshold,
-        )
-        fact_length_outlier_share = self._typed_share(
-            fact_candidates,
-            lambda item: abs(len(item.content.strip()) - median_length) >= outlier_threshold,
-        ) if median_length > 0 else 0.0
-        size_anomaly_pressure = 0.65 * large_fact_share + 0.35 * fact_length_outlier_share
-        cooldown_pressure_share = self._share(1 for item in self._candidates if self._is_in_cooldown(item))
-
-        signals = {
-            "semantic_overlap_share": semantic_overlap_share,
-            "size_anomaly_pressure": size_anomaly_pressure,
-            "cooldown_pressure_share": cooldown_pressure_share,
-        }
-
-        scores: dict[str, float] = {}
-        for strategy in allowed_strategies:
-            if strategy == SEMANTIC_STRATEGY:
-                scores[strategy] = (
-                    0.72 * semantic_overlap_share
-                    + 0.18 * (1.0 - min(size_anomaly_pressure, 1.0))
-                    + 0.10 * (1.0 - min(cooldown_pressure_share, 1.0))
-                )
-            elif strategy == ANOMALY_STRATEGY:
-                scores[strategy] = (
-                    0.70 * size_anomaly_pressure
-                    + 0.20 * semantic_overlap_share
-                    + 0.10 * (1.0 - min(cooldown_pressure_share, 1.0))
-                )
-            elif strategy == COOLDOWN_ESCAPE_STRATEGY:
-                scores[strategy] = (
-                    0.75 * cooldown_pressure_share
-                    + 0.15 * semantic_overlap_share
-                    + 0.10 * (1.0 - min(size_anomaly_pressure, 1.0))
-                )
-            else:
-                scores[strategy] = 0.0
-
-        applied_utility_priors = {
-            strategy: min(max(self._strategy_prior_scores.get(strategy, 0.0), 0.0), 1.0)
-            for strategy in allowed_strategies
-            if strategy in self._strategy_prior_scores
-        }
-        if not applied_utility_priors:
-            return scores, signals, {}
-
-        blended_scores = {
-            strategy: self._blend_utility_prior_score(scores.get(strategy, 0.0), applied_utility_priors.get(strategy))
-            for strategy in allowed_strategies
-        }
-        return blended_scores, signals, applied_utility_priors
-    def _blend_utility_prior_score(self, live_score: float, prior_score: float | None) -> float:
-        if prior_score is None:
-            return live_score
-        shift = (prior_score - 0.5) * SELECTION_UTILITY_PRIOR_BLEND_WEIGHT
-        shift = min(max(shift, -SELECTION_UTILITY_PRIOR_MAX_SCORE_SHIFT), SELECTION_UTILITY_PRIOR_MAX_SCORE_SHIFT)
-        return live_score + shift
-    def _semantic_cluster_share(self, *, threshold: float = CURATOR_SEMANTIC_CLUSTER_THRESHOLD) -> float:
-        return self._share(
-            1
-            for item in self._candidates
-            if self._best_neighbor_similarity(item) >= threshold
-        )
-    def _typed_share(self, items: Sequence[T], predicate: Callable[[T], bool]) -> float:
-        if not items:
-            return 0.0
-        matches = 0
-        for item in items:
-            if predicate(item):
-                matches += 1
-        return matches / len(items)
     def _share(self, matches: Iterable[object]) -> float:
         count = 0
         for _ in matches:
@@ -565,12 +407,6 @@ class RouletteProvider(Generic[T]):
                 self._timestamp_sort_key(item.last_surfaced_at),
                 item.id,
             ),
-        )
-
-    def _best_neighbor_similarity(self, item: T) -> float:
-        return max(
-            (self._lexical_similarity(item, other) for other in self._candidates if other.id != item.id),
-            default=0.0,
         )
 
     def _lexical_similarity(self, left: T, right: T) -> float:

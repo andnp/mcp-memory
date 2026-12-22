@@ -48,29 +48,6 @@ def test_roulette_anomaly_strategy_surfaces_size_extremes() -> None:
 
     assert batch.strategy_used == ANOMALY_STRATEGY
     assert {record.id for record in batch.records} == {"small", "large"}
-
-
-def test_roulette_strategy_choice_is_seeded_and_reproducible() -> None:
-    candidates = [
-        _FakeRecord(id="a", title="Alpha", content="alpha"),
-        _FakeRecord(id="b", title="Beta", content="beta"),
-    ]
-
-    first = RouletteProvider(task_name="deduplicator", task_id="repeatable-task", candidates=candidates).get_batch(
-        strategy=None,
-        allowed_strategies=(SEMANTIC_STRATEGY, COLD_STORAGE_STRATEGY, BOUNDED_NOISE_STRATEGY),
-        limit=1,
-    )
-    second = RouletteProvider(task_name="deduplicator", task_id="repeatable-task", candidates=candidates).get_batch(
-        strategy=None,
-        allowed_strategies=(SEMANTIC_STRATEGY, COLD_STORAGE_STRATEGY, BOUNDED_NOISE_STRATEGY),
-        limit=1,
-    )
-
-    assert first.strategy_used == second.strategy_used
-    assert [record.id for record in first.records] == [record.id for record in second.records]
-
-
 def test_automatic_selection_uses_bounded_exploration_without_feedback() -> None:
     candidates = [_FakeRecord(id="a", title="Alpha", content="alpha")]
 
@@ -296,26 +273,6 @@ def test_invalid_requested_strategy_falls_back_to_bounded_exploration() -> None:
     assert batch.strategy_used == BOUNDED_NOISE_STRATEGY
     assert batch.strategy_fallback_reason == "unknown_requested_strategy"
     assert batch.strategy_selection_mode == "bounded_exploration"
-
-
-def test_deduplicator_explicit_requested_strategy_still_wins_when_valid() -> None:
-    candidates = [
-        _FakeRecord(id="hot", title="Hot", content="hot", updated_at="1970-01-12T13:45:00+00:00"),
-        _FakeRecord(id="cool", title="Cool", content="cool", updated_at="1970-01-01T00:00:00+00:00"),
-    ]
-
-    batch = RouletteProvider(task_name="deduplicator", task_id="task-requested", candidates=candidates).get_batch(
-        strategy=COOLDOWN_ESCAPE_STRATEGY,
-        allowed_strategies=(SEMANTIC_STRATEGY, COOLDOWN_ESCAPE_STRATEGY),
-        limit=1,
-    )
-
-    assert batch.requested_strategy == COOLDOWN_ESCAPE_STRATEGY
-    assert batch.strategy_used == COOLDOWN_ESCAPE_STRATEGY
-    assert batch.strategy_fallback_reason is None
-    assert batch.strategy_selection_mode == "requested_strategy"
-
-
 def test_roulette_cooldown_escape_deprioritizes_recently_updated_records() -> None:
     now_timestamp = 1_000_000.0
     candidates = [
@@ -324,7 +281,7 @@ def test_roulette_cooldown_escape_deprioritizes_recently_updated_records() -> No
     ]
 
     batch = RouletteProvider(
-        task_name="deduplicator",
+        task_name="memory-curator",
         task_id="task-cooldown",
         candidates=candidates,
         cooldown_window_seconds=10_000.0,
