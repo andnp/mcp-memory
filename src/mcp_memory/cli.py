@@ -49,7 +49,6 @@ from mcp_memory.installer import install_integrations, load_hook_payload, safe_f
 from mcp_memory.management.frontend_build import ensure_dashboard_frontend_built
 from mcp_memory.management.scope_policy import ScopePolicyKind, resolve_workspace_id_for_policy
 from mcp_memory.management.service import ManagementService
-from mcp_memory.management.task_sampling_summary import build_task_sampling_summary
 from mcp_memory.mcp.runtime import create_runtime, resolve_global_daemon_bootstrap_spec
 from mcp_memory.mcp.services import record_thought_service, search_memory_records_service
 from mcp_memory.relational.importer import (
@@ -1176,10 +1175,6 @@ def _render_quality_cleanup_candidates(payload) -> None:
             ", ".join(recommendation.label for recommendation in candidate.recommendations) or "-",
         )
     console.print(table)
-
-
-def _build_sampling_summary(payload):
-    return build_task_sampling_summary(payload.runs)
 
 
 def _render_sampling_summary(summary) -> None:
