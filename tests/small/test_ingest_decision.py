@@ -176,7 +176,6 @@ def test_date_found_in_no_source_is_rejected(item: dict[str, object]) -> None:
         ({"action": "match", "memory_ref": "mem-99", "reason": "same"}, "not offered"),
         ({"action": "append", "memory_ref": "mem-12", "content": ""}, "content must be"),
         ({**CREATE, "title": ""}, "title must be"),
-        ({**CREATE, "memory_type": "journal"}, "unsupported memory_type"),
         ({**CREATE, "tags": "retry"}, "tags must be"),
         ({"action": "delete"}, "unknown action"),
     ],
@@ -191,6 +190,19 @@ def test_invalid_decision_is_rejected_with_its_reason(item: dict[str, object], r
     [rejection] = result.rejections
     assert rejection.entry_ids == (1,)
     assert reason in rejection.reason
+
+
+@pytest.mark.parametrize("memory_type", ["decision", "journal", "", None, ["fact"]])
+def test_create_with_an_unknown_memory_type_is_filed_as_an_observation(memory_type: object) -> None:
+    """
+    The type is only a label, so a sound decision is not sent back to the model over it.
+    """
+    result = _parse({**CREATE, "entry_ids": [1], "memory_type": memory_type})
+
+    assert result.rejections == ()
+    [decision] = result.decisions
+    assert isinstance(decision, CreateDecision)
+    assert decision.memory_type == "observation"
 
 
 def test_entry_decided_twice_rejects_every_decision_naming_it() -> None:

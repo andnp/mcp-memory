@@ -158,16 +158,15 @@ def parse_decision(
     if action == "ignore":
         return IgnoreDecision(entry_ids, _required_text(item, "reason"))
     if action == "create":
-        memory_type = _required_text(item, "memory_type")
-        if memory_type not in CREATE_MEMORY_TYPES:
-            raise ValueError(f"unsupported memory_type: {memory_type}")
+        memory_type = str(item.get("memory_type")).strip()
         decision = CreateDecision(
             entry_ids,
             title=_required_text(item, "title"),
             summary=_required_text(item, "summary"),
             content=_required_text(item, "content"),
             tags=_tags(item.get("tags")),
-            memory_type=memory_type,
+            # The type is only a label, not worth another model call.
+            memory_type=memory_type if memory_type in CREATE_MEMORY_TYPES else "observation",
         )
         _require_known_dates((decision.title, decision.summary, decision.content), sources)
         return decision
