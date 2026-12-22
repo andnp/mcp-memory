@@ -25,6 +25,7 @@ from mcp_memory.core.task_handlers.constants import DEFAULT_AGENT_SCAN_LIMIT
 from mcp_memory.core.task_handlers.maintenance_framework import (
     support_counts_for_candidates,
 )
+from mcp_memory.mutation_history import has_active_protection
 from mcp_memory.retrieval_telemetry_store import RetrievalTelemetryRepository
 
 
@@ -216,6 +217,11 @@ def retrieval_friction_flags(record) -> list[str]:
 
 def build_support_counts(ctx: ApplicationContext, candidates: list) -> dict[str, int]:
     return support_counts_for_candidates(ctx, candidates)
+
+
+def is_protected(ctx: ApplicationContext, memory_id: str):
+    memory_uuid = _candidate_uuid(memory_id)
+    return memory_uuid is not None and has_active_protection(ctx.mutation_history.get_protections(memory_uuid))
 
 
 def filter_curator_candidates(

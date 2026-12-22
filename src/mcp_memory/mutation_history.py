@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
@@ -200,3 +200,7 @@ def semantic_snapshot_token(
 # Short aliases are useful at storage boundaries without duplicating the contract.
 record_semantic_snapshot = semantic_snapshot
 record_semantic_token = semantic_snapshot_token
+
+
+def has_active_protection(protections: Iterable[Protection]):
+    return any(is_protection_active(protection.expires_at) for protection in protections)

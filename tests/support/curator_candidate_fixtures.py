@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from uuid import UUID
+
 from mcp_memory.core.ports.memory import MemoryRecord
 from mcp_memory.core.task_handlers.constants import CURATOR_TASK_NAME
 from mcp_memory.core.tasks import TaskRecord
+from mcp_memory.mutation_history import Protection
 
 
 def make_record(
@@ -53,6 +56,22 @@ def make_task(strategy: str | None = None) -> TaskRecord:
         completed_at=None,
         last_error=None,
     )
+
+
+class ProtectionHistory:
+    def __init__(
+        self, protections: list[Protection] | None = None, *, events: dict[str, list[object]] | None = None
+    ) -> None:
+        self.protections = protections or []
+        self.events = events or {}
+        self.read_ids: list[UUID] = []
+
+    def list_events(self, *, memory_id: UUID, limit: int):
+        return self.events.get(str(memory_id), [])[:limit]
+
+    def get_protections(self, memory_id: UUID):
+        self.read_ids.append(memory_id)
+        return [protection for protection in self.protections if protection.memory_id == memory_id]
 
 
 class BackendRepository:

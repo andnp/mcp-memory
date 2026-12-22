@@ -11,7 +11,7 @@ from mcp_memory.core.task_handlers.curator_gather import select_curator_anchor
 from mcp_memory.core.task_handlers.curator_support import (
     retrieval_friction_flags,
 )
-from tests.support.curator_candidate_fixtures import BackendRepository, make_record, make_task
+from tests.support.curator_candidate_fixtures import BackendRepository, ProtectionHistory, make_record, make_task
 
 pytestmark = pytest.mark.small
 
@@ -32,6 +32,7 @@ def test_seed_uses_global_bounded_queries_without_task_workspace_filter() -> Non
         relational_search=None,
         db_manager=None,
         workspace_id=None,
+        mutation_history=ProtectionHistory(),
     )
 
     batch = select_curator_anchor(ctx, make_task("cold-storage"))
@@ -74,6 +75,7 @@ def test_curator_cold_storage_anchors_only_a_long_quiet_memory() -> None:
         relational_search=None,
         db_manager=None,
         workspace_id=None,
+        mutation_history=ProtectionHistory(),
     )
     batch = select_curator_anchor(ctx, make_task("cold-storage"))
 
@@ -183,6 +185,7 @@ def test_semantic_candidates_do_not_prefetch_remote_search() -> None:
         memory_retrieval=RetrievalFacade(),
         db_manager=None,
         workspace_id=None,
+        mutation_history=ProtectionHistory(),
     )
 
     batch = select_curator_anchor(ctx, make_task("semantic"))

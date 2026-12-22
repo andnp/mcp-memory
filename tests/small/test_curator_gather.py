@@ -11,7 +11,8 @@ from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ports.memory import MemoryLink, MemoryRecord
 from mcp_memory.core.task_handlers.curator_gather import gather_curator_group, select_curator_anchor
 from mcp_memory.core.task_handlers.curator_support import curator_candidate_revision_token
-from tests.support.curator_candidate_fixtures import BackendRepository, make_record, make_task
+from mcp_memory.mutation_history import Protection, ProtectionMode
+from tests.support.curator_candidate_fixtures import BackendRepository, ProtectionHistory, make_record, make_task
 
 
 class LinkedRepository(BackendRepository):
@@ -50,6 +51,7 @@ def _record(number: int, *, title: str | None = None, summary: str | None = None
 
 
 def _context(records: list[MemoryRecord], *, hits=(), links=(), **stores: object) -> SimpleNamespace:
+    stores.setdefault("mutation_history", ProtectionHistory())
     return SimpleNamespace(
         repository=LinkedRepository(records, list(links)),
         relational_search=RankedSearch([record.id for record in hits]),
@@ -142,12 +144,8 @@ class TestNeighbours:
         """
         anchor, edited = _record(1), _record(2)
 
-        def list_events(*, memory_id: UUID, limit: int) -> list[SimpleNamespace]:
-            edited_at = datetime.now(UTC) - timedelta(minutes=1)
-            event = SimpleNamespace(created_at=edited_at, actor_kind="user", family="manual")
-            return [event] if str(memory_id) == edited.id else []
-
-        ctx = _context([anchor, edited], hits=[edited], mutation_history=SimpleNamespace(list_events=list_events))
+        event = SimpleNamespace(created_at=datetime.now(UTC) - timedelta(minutes=1), actor_kind="user", family="manual")
+        ctx = _context([anchor, edited], hits=[edited], mutation_history=ProtectionHistory(events={edited.id: [event]}))
 
         assert _gather(ctx, anchor) == [anchor.id]
 
@@ -170,6 +168,39 @@ class TestNeighbours:
             (anchor.id, False),
             (cooling.id, True),
         ]
+
+
+def _protection(record: MemoryRecord, *, expires_at: datetime | None = None) -> Protection:
+    return Protection(
+        memory_id=UUID(record.id), mode=ProtectionMode.MANUAL_REVIEW_REQUIRED, reason="test", expires_at=expires_at
+    )
+
+
+class TestProtectedAnchors:
+    def test_the_next_memory_is_chosen_without_reading_further_down(self) -> None:
+        """
+        A protected memory is passed over, and the rest of the backlog is not looked up.
+        """
+        protected, free, unread = _record(1), _record(2), _record(3)
+        history = ProtectionHistory([_protection(protected)])
+        ctx = _context([protected, free, unread], mutation_history=history)
+
+        batch = select_curator_anchor(cast(ApplicationContext, ctx), make_task("seeded-random"))
+
+        assert [record.id for record in batch.records] == [free.id]
+        assert history.read_ids == [UUID(protected.id), UUID(free.id)]
+
+    def test_an_expired_protection_is_ignored(self) -> None:
+        """
+        Protection stops applying once its expiry has passed.
+        """
+        record = _record(1)
+        expired = _protection(record, expires_at=datetime(2020, 1, 1, tzinfo=UTC))
+        ctx = _context([record], mutation_history=ProtectionHistory([expired]))
+
+        batch = select_curator_anchor(cast(ApplicationContext, ctx), make_task("seeded-random"))
+
+        assert [found.id for found in batch.records] == [record.id]
 
 
 def test_no_anchor_means_no_group() -> None:

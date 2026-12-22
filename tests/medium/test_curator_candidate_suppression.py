@@ -17,7 +17,7 @@ from mcp_memory.curation_records import CandidateDisposition, CurationCandidateS
 from mcp_memory.mutation_history import MutationActorKind
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
 from mcp_memory.storage.postgres_curation_store import PostgresCurationStore
-from tests.support.curator_candidate_fixtures import BackendRepository, make_record, make_task
+from tests.support.curator_candidate_fixtures import BackendRepository, ProtectionHistory, make_record, make_task
 
 pytestmark = pytest.mark.medium
 
@@ -50,7 +50,7 @@ def test_escalated_row_in_cooldown_is_excluded_from_every_route(curation) -> Non
         db_manager=None,
         workspace_id=None,
         curation=curation,
-        mutation_history=None,
+        mutation_history=ProtectionHistory(),
     )
     curation.put_candidate_state(
         CurationCandidateState(
@@ -81,13 +81,13 @@ def test_suppressed_candidates_are_never_an_anchor(curation, suppression: str) -
         "seeded-random": [],
     })
     now = datetime.now(UTC)
-    history = None
+    history = ProtectionHistory()
     ctx: Any = SimpleNamespace(
         repository=repository,
         relational_search=None,
         memory_retrieval=None,
         curation=curation,
-        mutation_history=None,
+        mutation_history=ProtectionHistory(),
         db_manager=None,
         workspace_id=None,
     )
@@ -101,15 +101,10 @@ def test_suppressed_candidates_are_never_an_anchor(curation, suppression: str) -
             )
         )
     else:
-        history = SimpleNamespace(
-            list_events=lambda *, memory_id, limit: [
-                SimpleNamespace(
-                    created_at=now - timedelta(minutes=5),
-                    actor_kind=MutationActorKind.USER,
-                    family="curator",
-                )
-            ]
+        edit = SimpleNamespace(
+            created_at=now - timedelta(minutes=5), actor_kind=MutationActorKind.USER, family="curator"
         )
+        history = ProtectionHistory(events={candidate.id: [edit]})
     ctx.mutation_history = history
 
     batch = select_curator_anchor(ctx, make_task("cold-storage"))

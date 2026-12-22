@@ -61,7 +61,16 @@ def select_curator_anchor(ctx: ApplicationContext, task: TaskRecord):
         cutoff = datetime.now(UTC) - timedelta(seconds=curator_support.CURATOR_COLD_RETIREMENT_SECONDS)
         records = [record for record in records if curator_support.is_cold_retirable(record, cutoff.isoformat())]
     # Eligibility costs several reads per memory, so only walk as far down the ranking as needed.
-    anchor = next((record for record in records if curator_support.filter_curator_candidates(ctx, [record])), None)
+    # Protection comes first, so a protected memory gets no candidate state written for it.
+    anchor = next(
+        (
+            record
+            for record in records
+            if not curator_support.is_protected(ctx, record.id)
+            and curator_support.filter_curator_candidates(ctx, [record])
+        ),
+        None,
+    )
     return replace(batch, records=[] if anchor is None else [anchor])
 
 
