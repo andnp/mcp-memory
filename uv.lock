@@ -13,14 +13,14 @@ resolution-markers = [
 
 [[package]]
 name = "andnp-searchkernel"
-version = "1.17.0"
+version = "1.17.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d6/7c/206936d9a5ba8c2c5e0e1e68076345b0e3b006a23264775596c0bb86785e/andnp_searchkernel-1.17.0.tar.gz", hash = "sha256:1ef9d065bfb47ab6e2acba725b9400d6c46fdc0e9ef53b31310ead3e7c8702f6", size = 696769, upload-time = "2026-09-12T03:39:46.739Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a2/fb/8c1ffd1813038fcd04a790f851f4869bac6de2fe3d965e2916c475b61ad6/andnp_searchkernel-1.17.1.tar.gz", hash = "sha256:270d1f95acb718869a0a07b5491dcb6010a2b1778bc654f4c48fa4650fd5c2dc", size = 697941, upload-time = "2026-12-22T19:42:21.33Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/73/17/bd634f0e22205ba6e9e801da08949968f2542c4e13fc7c5cedf3972eaff3/andnp_searchkernel-1.17.0-py3-none-any.whl", hash = "sha256:073e3fe28ee096ce920865c4ca5f5f2c45d996967580262488af22aeea97923b", size = 315881, upload-time = "2026-09-12T03:39:45.074Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/08/2041ef32cdede65e496035ce3a3a235c6086c59f1d0ecb115437ae2e381d/andnp_searchkernel-1.17.1-py3-none-any.whl", hash = "sha256:8f2bdef2ad9df5a051fa7cce80005f5bbda79099d028f0c6d31d931eb95bea52", size = 315973, upload-time = "2026-12-22T19:42:19.304Z" },
 ]
 
 [package.optional-dependencies]
@@ -939,7 +939,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "andnp-searchkernel", extras = ["ollama"], specifier = ">=1.17.0" },
+    { name = "andnp-searchkernel", extras = ["ollama"], specifier = ">=1.17.1" },
     { name = "click", specifier = ">=8.1.0" },
     { name = "fastapi", specifier = ">=0.116.0" },
     { name = "github-copilot-sdk", specifier = ">=1.0.1" },
