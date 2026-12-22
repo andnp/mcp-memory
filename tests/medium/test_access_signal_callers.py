@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from mcp_memory.mcp.internal_services import (
+from mcp_memory.mcp.internal_read_services import (
     internal_read_memory_record_service,
     internal_search_memory_records_service,
 )

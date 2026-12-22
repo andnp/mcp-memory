@@ -7,7 +7,7 @@ import pytest
 
 from mcp_memory.config import DEFAULT_MODEL_PRICES
 from mcp_memory.management.analytics_reporting import build_nerd_metrics
-from mcp_memory.mcp.internal_services import internal_search_memory_records_service
+from mcp_memory.mcp.internal_read_services import internal_search_memory_records_service
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.mcp.services import read_memory_record_service, search_memory_records_service
 
