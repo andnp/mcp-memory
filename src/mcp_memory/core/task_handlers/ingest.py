@@ -999,7 +999,7 @@ def build_next_ingest_batch_payload(ctx: ApplicationContext, arguments: dict[str
         requested_workspace_id,
     )
     workspace_id = requested_workspace_id or ctx.workspace_id or "workspace-unknown"
-    batch_size = optional_positive_int(arguments, "batch_size", 20)
+    batch_size = optional_positive_int(arguments, "batch_size", DEFAULT_INGEST_BATCH_SIZE)
     grouping_strategy_requested = optional_string(arguments, "grouping_strategy")
     grouping_strategy_used, grouping_fallback_reason = _resolve_grouping_strategy(
         ctx,
