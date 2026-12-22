@@ -1,9 +1,16 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from mcp_memory.core.journal_entries import ALL_WORKSPACES, JournalEntry
+
+
+@dataclass(frozen=True)
+class RepeatedClaimSummary:
+    count: int
+    highest_claim_count: int
 
 
 class RecordThoughtWritebackEntry(Protocol):
@@ -76,3 +83,5 @@ class System1JournalPort(Protocol):
     def get_oldest_pending_timestamp(self, workspace_id: str | None | object = ALL_WORKSPACES) -> float | None: ...
 
     def get_latest_thought_timestamp(self, workspace_id: str | None | object = ALL_WORKSPACES) -> float | None: ...
+
+    def summarize_repeated_claims(self, *, min_claim_count: int) -> RepeatedClaimSummary: ...

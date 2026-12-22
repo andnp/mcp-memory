@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 
 from mcp_memory.core.journal_entries import ALL_WORKSPACES, RECOVERABLE_RETENTION_SECONDS, JournalEntry
+from mcp_memory.core.ports.journal import RepeatedClaimSummary
 from mcp_memory.storage.postgres_store_support import optional_connection, require_connection
 from mcp_memory.storage.session import DbConnectionLike, SessionManager
 
@@ -324,6 +325,20 @@ class PostgresSystem1Journal:
         if row is None or row[0] is None:
             return None
         return _coerce_float(row[0])
+
+    def summarize_repeated_claims(self, *, min_claim_count: int) -> RepeatedClaimSummary:
+        with optional_connection(self._sessions) as connection:
+            if connection is None:
+                return RepeatedClaimSummary(count=0, highest_claim_count=0)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT COUNT(*), COALESCE(MAX(claim_count), 0) FROM system1_journal WHERE status = 'pending' AND claim_count > %s",
+                    (min_claim_count,),
+                )
+                row = cursor.fetchone()
+        if row is None:
+            return RepeatedClaimSummary(count=0, highest_claim_count=0)
+        return RepeatedClaimSummary(count=_coerce_int(row[0]), highest_claim_count=_coerce_int(row[1]))
 
     def get_recent(self, limit: int = 10) -> list[JournalEntry]:
         return self._list_entries(base_clause=None, workspace_id=ALL_WORKSPACES, order_by="timestamp DESC", limit=limit)
