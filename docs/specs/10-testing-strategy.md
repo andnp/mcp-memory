@@ -68,7 +68,7 @@ Avoid keeping fixtures for deleted indexing-era schema.
 - daemon provenance, stale-metadata recovery, duplicate-owner cleanup, and stale-process-group shutdown
 - durable task retries and failed-task visibility
 - provider fallback behavior
-- agentic ingest/curator behavior on the internal MCP maintenance surface
+- ingest decision validation and application; agentic curator behavior on the internal MCP maintenance surface
 - relational import and typed-link behavior
 - ZMQ transport concurrency and stale-socket recovery once the transport migration begins
 

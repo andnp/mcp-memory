@@ -24,13 +24,12 @@ Postgres stores the authoritative task queue and task-run records.
 - threshold logic enqueues ingest work
 - the periodic reconciliation pass re-queues ingest when thoughts are pending and no ingest task is open, so an interrupted ingest run does not wait for the next recorded thought
 - runtime bootstrap and the periodic reconciliation pass ensure recurring maintenance tasks exist, so a cancelled or lost one returns at its next due time unless maintenance is paused for idleness
-- when local embeddings are enabled, ingest still runs as a durable task but may cluster pending thoughts into smaller semantic mini-batches before consolidation
 
 ### 3.1.1 Ingest Claim Semantics
 - the ingest handler atomically claims a batch of pending `system1_journal` rows for one task before analysis
-- a claimed row is terminal (`recoverable`) when a recorded mutation handled it, or when the model gave it an `ignored` verdict or a `matched_existing` verdict that names a `memory_id`; a `no_mutation` verdict never consumes a row because it can also mean the model could not read its batch; a `created` or `appended` verdict counts only when a tool call recorded that write
-- a claimed row with no terminal evidence, or that fails before completion, is released back to `pending`
-- a recorded write always takes precedence over a conflicting verdict; verdicts for rows the task did not claim are ignored
+- a claimed row is terminal (`recoverable`) once it was created or appended into a memory, matched to an existing one with a verbatim quote from it, or ignored; an earlier run's write, found by ingest lineage before deciding, counts too
+- every other claimed row is released back to `pending`: no decision returned, a rejected decision (its reason is in the run result), or left out of an over-budget call
+- a provider error releases every claimed row and fails the task
 - backlog continuation runs while pending rows remain and the run consumed at least one entry
 - worker startup releases orphaned claimed rows after recovering abandoned running tasks so thought batches do not strand permanently
 - every claim increments `system1_journal.claim_count` and no release resets it; a row released because a daemon shutdown or provider error interrupted the run also counts, so the count measures claims, not verdicts
@@ -38,8 +37,8 @@ Postgres stores the authoritative task queue and task-run records.
 ### 3.1.2 Current Agentic Maintenance Mode
 - trusted maintenance agents may run through an internal MCP maintenance surface when an agentic provider is configured
 - `memory-curator` is the canonical campaign for existing-memory content and graph cleanup. Its typed, verified execution path covers curator actions and specialist review routing.
-- `ingest-system1` now also uses an agentic MCP path: it claims work through `internal_get_next_ingest_batch`, prefers ingest-specific append/create tools, and still relies on handler-owned claim finalization so journal safety is preserved outside the model loop
-- append mutations can merge `workspace_ids` plus ingest lineage metadata (`appended_entry_ids`, `ingest_task_id`) without relying on prompt-only discipline
+- `ingest-system1` does not use this path: it makes one `cheap_json` call per claimed batch with no tools, and the handler applies the decisions
+- ingest appends merge `workspace_ids` and lineage metadata (`appended_entry_ids`, `ingest_task_id`) in the server
 - split-oriented maintenance now stamps shared split-group and sibling metadata so later reads and cleanup passes can reconstruct the decomposition structure from either the parent or child side
 
 ### 3.2 Execute

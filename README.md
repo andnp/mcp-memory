@@ -51,8 +51,8 @@ That product goal shapes the maintenance architecture:
 - **Global Daemon**: One global daemon per user environment owns runtime state, background workers, and transport coordination.
 - **Explicit Composition Roots**: `mcp/runtime.py` assembles storage, providers, and typed capability bundles; `daemon_runtime.py` owns daemon startup, transport, workers, and graceful shutdown while `daemon_app.py` remains the FastAPI adapter.
 - **Stable IPC Transport**: The thin MCP proxy talks to the daemon over a stable ZeroMQ ROUTER/DEALER transport on a Unix socket.
-- **Agentic Maintenance Agents**: The canonical `memory-curator` campaign and ingest can run through a trusted internal MCP maintenance surface when an agentic provider is configured. Historical cleanup task names are compatibility aliases, not independent campaigns.
-- **Crash-Safe Ingest Finalization**: Agentic ingest preserves durable journal claim/delete/release semantics while still allowing direct MCP create/append mutations.
+- **Agentic Maintenance Agents**: The canonical `memory-curator` campaign can run through a trusted internal MCP maintenance surface when an agentic provider is configured. Historical cleanup task names are compatibility aliases, not independent campaigns.
+- **Crash-Safe Ingest**: Each claimed thought batch is decided by one structured JSON provider call; the server applies the writes and keeps durable journal claim/release semantics.
 - **Hardened Daemon Recovery**: Daemon stop/restart now terminates stale process groups, escalates from `SIGTERM` to `SIGKILL` when needed, and cleans stale sockets instead of merely dropping metadata.
 - **Operational Views**: Health, overview, and lineage inspection remain available through the daemon management surface and CLI.
 - **Task-Level Provider Telemetry**: AI provider usage is attributed to the background task that made the call so you can see which agents are actually consuming model time.
@@ -135,7 +135,7 @@ Current maintenance/runtime highlights:
 
 - Existing-memory cleanup and curation run through `memory-curator`; its policy covers normalization, linking, deduplication, decomposition, retention, and specialist review routing.
 - The retired names `deduplicator`, `fact-checker`, `project-manager`, `graph-linker`, `conflict-detector`, `defragmenter`, and `taxonomist` fail as `unknown_background_task`. `ingest-system1` remains a separate write-stream campaign.
-- Agentic ingest prefers ingest-specific internal tools, preserving lineage in the tool layer rather than in prompt-only behavior.
+- Ingest offers the model no tools: it returns an ignore, match, append, or create decision for every claimed thought, and the server records lineage when it applies them.
 - Provider usage reporting in `admin overview` and the dashboard is task-attributed, so you can see which background task is actually consuming model time.
 - Internal search diagnostics expose graph/ranking fields useful for live tuning and dogfooding.
 

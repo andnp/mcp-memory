@@ -86,7 +86,7 @@ Selection design requirements:
 
 Suggested initial assignment:
 - `memory-curator`: anomaly, cold-storage, never-surfaced, orphan/low-support, bounded-noise, semantic, graph-bridge, conflict-frontier, and cooldown-escape
-- `ingest-system1`: deterministic FIFO claim ordering with semantic grouping only inside the claimed batch
+- `ingest-system1`: deterministic FIFO claim ordering
 
 The curator is the single production campaign for existing-memory content and graph cleanup. The historical specialist names remain policy and routing concepts, but are not independently scheduled or manually executed.
 
@@ -94,7 +94,7 @@ The curator is the single production campaign for existing-memory content and gr
 
 Existing-memory curation has one production entrypoint: `memory-curator`. The specialist roles below describe policy ownership and review routing inside that campaign; they are not independent cleanup campaigns.
 
-1. **The Ingestor**: Flushes System 1 → System 2. In the current agentic path it claims journal batches through an internal MCP tool, performs direct MCP create/append mutations through ingest-specific internal tools, and still relies on handler-owned claim finalization so delete/release semantics stay crash-safe. It preserves and accumulates memory workspace associations as relevance metadata when thoughts from additional workspaces are incorporated.
+1. **The Ingestor**: Flushes System 1 → System 2. It claims a journal batch, searches candidate memories for each thought, makes one structured JSON call for the batch, and applies the returned decisions itself, so claim release stays crash-safe. It preserves and accumulates memory workspace associations as relevance metadata when thoughts from additional workspaces are incorporated.
 2. **The Summarizer policy**: Maintains the 2-sentence `summary` field for all memories when curation selects summary work.
 3. **The Fact Checker policy**: Verifies `ext:` file paths still exist and routes degradation evidence through the curation policy.
 4. **The Project Manager policy**: Flags `plan` memories older than 60 days as `stale` through the appropriate review route.
@@ -104,7 +104,7 @@ Existing-memory curation has one production entrypoint: `memory-curator`. The sp
 
 Potential future addition: **The Metadata Hygienist**. This should be a bounded maintenance task, not an always-on request-path cleaner. It may normalize lineage metadata, prune obsolete bookkeeping keys, and compact oversized audit payloads when doing so improves retrieval/dashboard quality. It must preserve auditability for ingest, merge, split, and workspace-routing decisions.
 
-Trusted maintenance agents currently include fully agentic curator and ingest workflows backed by the internal MCP maintenance surface.
+Trusted maintenance agents currently include a fully agentic curator workflow backed by the internal MCP maintenance surface. Ingest is not agentic.
 
 ### 4.2.1 Agentic Mutation Guardrails
 - agentic maintenance prompts should optimize for small-to-medium focused memories rather than giant multi-topic records
