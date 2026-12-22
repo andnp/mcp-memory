@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from hashlib import sha256
 from random import Random
 from typing import Any, Awaitable, Callable, cast
 
@@ -37,9 +36,6 @@ from mcp_memory.core.ingest_claim_lifecycle import (
     _reset_recorded_ingest_handled_entry_ids as _reset_recorded_ingest_handled_entry_ids,
 )
 from mcp_memory.core.ingest_provenance import build_ingest_appended_metadata, build_ingest_created_metadata
-from mcp_memory.core.ingress_evidence import IngressBatchEvidence, IngressSourceSnapshot
-from mcp_memory.core.ingress_identity import SourceEntryIdentity, batch_id, source_fingerprint
-from mcp_memory.core.ingress_source import normalize_source_snapshot
 from mcp_memory.core.ports.search import INTERNAL_SEARCH_TOOL_NAME
 from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.core.system1_scheduling import resolve_pending_workspace_id
@@ -399,18 +395,6 @@ async def process_ingest_batch(
     batch_sequence: int | None = None,
 ) -> dict[str, Any]:
     assert ctx.journal is not None
-    _persist_ingress_batch_evidence(
-        ctx,
-        task,
-        provider,
-        workspace_id=workspace_id,
-        grouping_strategy=grouping_strategy,
-        entries=entries,
-        batch_sequence=batch_sequence,
-    )
-    if getattr(getattr(ctx, "config", None), "ingress_evidence_mode", "off") == "enforce":
-        ctx.journal.move_claims_to_recoverable(task.id)
-        raise RuntimeError("atomic_boundary_required")
     created_ids: list[str] = []
     handled_ids: list[int] = []
     meaningful_actions = 0
@@ -472,103 +456,6 @@ async def process_ingest_batch(
             semantic_entry_dispositions=semantic_entry_dispositions,
         )["entry_dispositions"],
     }
-
-
-def _persist_ingress_batch_evidence(
-    ctx: ApplicationContext,
-    task: TaskRecord,
-    provider: Any,
-    *,
-    workspace_id: str,
-    grouping_strategy: str,
-    entries,
-    batch_sequence: int | None,
-    provider_route: str | None = None,
-    execution_mode: str | None = None,
-    grouping_fallback_reason: str | None = None,
-) -> str | None:
-    mode = getattr(getattr(ctx, "config", None), "ingress_evidence_mode", "off")
-    if mode == "off":
-        return None
-
-    sequence = batch_sequence if batch_sequence is not None else int(task.data.get("batch_sequence", 1))
-    if isinstance(sequence, bool) or sequence < 1:
-        raise ValueError("batch_sequence must be a positive integer")
-    repository = getattr(ctx, "ingress_batch_evidence", None)
-    try:
-        source = normalize_source_snapshot(
-            [
-                {
-                    "entry_id": str(entry.id),
-                    "timestamp": datetime.fromtimestamp(entry.timestamp, tz=UTC).isoformat(),
-                    "workspace_ids": (entry.workspace_id or workspace_id,),
-                    "content_digest": sha256(entry.content.encode("utf-8")).hexdigest(),
-                }
-                for entry in entries
-            ]
-        )
-        entries_by_id = {str(item.id): item for item in entries}
-        source_entries = tuple(
-            IngressSourceSnapshot(
-                entry_id=str(entry["entry_id"]),
-                workspace_ids=tuple(cast(list[str], entry["workspace_ids"])),
-                timestamp=str(entry["timestamp"]),
-                content_digest=str(entry["content_digest"]),
-                snapshot={"content": entries_by_id[str(entry["entry_id"])].content},
-            )
-            for entry in cast(list[dict[str, object]], source["entries"])
-        )
-        source_identities = tuple(
-            SourceEntryIdentity(
-                entry_id=entry.entry_id,
-                timestamp=entry.timestamp,
-                workspace_ids=entry.workspace_ids,
-                content_digest=entry.content_digest,
-            )
-            for entry in source_entries
-        )
-        fingerprint = source_fingerprint(source_identities)
-        evidence = IngressBatchEvidence(
-            batch_id=batch_id([entry.entry_id for entry in source_entries], fingerprint),
-            task_id=task.id,
-            execution_epoch=task.execution_epoch,
-            batch_sequence=sequence,
-            claimed_entry_ids=tuple(entry.entry_id for entry in source_entries),
-            source_fingerprint=fingerprint,
-            source_entries=source_entries,
-            grouping_strategy=grouping_strategy,
-            grouping_fallback_reason=(
-                grouping_fallback_reason
-                if grouping_fallback_reason is not None
-                else task.data.get("grouping_fallback_reason")
-            ),
-            provider_route=provider_route or _ingress_provider_route(provider),
-            execution_mode=execution_mode or ("provider_analysis" if provider is not None else "deterministic_fallback"),
-            policy_version=str(task.data.get("policy_version", "ingress-v1")),
-            schema_version=str(task.data.get("schema_version", "1")),
-            claimed_at=datetime.now(UTC).isoformat(),
-        )
-        if repository is None:
-            raise RuntimeError("ingress_evidence_unavailable")
-        existing = repository.get(evidence.batch_id)
-        if existing is not None:
-            return evidence.batch_id
-        repository.save(evidence)
-        return evidence.batch_id
-    except Exception:
-        if mode == "enforce":
-            ctx.journal.move_claims_to_recoverable(task.id)
-            raise
-    return None
-
-
-def _ingress_provider_route(provider: Any) -> str:
-    if provider is None:
-        return "none"
-    route = getattr(provider, "_budget_key", None) or getattr(provider, "_provider_key", None)
-    if isinstance(route, str) and route.strip():
-        return route.strip()
-    return type(provider).__name__
 
 
 def build_ingest_groups(
@@ -956,39 +843,6 @@ def build_next_ingest_batch_payload(ctx: ApplicationContext, arguments: dict[str
         limit=batch_size,
         workspace_id=journal_workspace_id,
     )
-    persisted_batch_id = None
-    if getattr(getattr(ctx, "config", None), "ingress_evidence_mode", "off") != "off":
-        task = None
-        try:
-            task_queue = getattr(ctx, "task_queue", None)
-            if task_queue is None:
-                raise RuntimeError("task_queue_unavailable")
-            task = task_queue.get_task(task_id)
-            repository = getattr(ctx, "ingress_batch_evidence", None)
-            configured_sequence = task.data.get("batch_sequence")
-            if configured_sequence is None:
-                if repository is None:
-                    raise RuntimeError("ingress_evidence_unavailable")
-                batch_sequence = len(repository.list_for_execution(task.id, task.execution_epoch)) + 1
-            else:
-                batch_sequence = None
-            persisted_batch_id = _persist_ingress_batch_evidence(
-                ctx,
-                task,
-                None,
-                workspace_id=workspace_id,
-                grouping_strategy=grouping_strategy_used,
-                grouping_fallback_reason=grouping_fallback_reason,
-                entries=entries,
-                batch_sequence=batch_sequence,
-                provider_route="agentic_mcp",
-                execution_mode="agentic_mcp",
-            )
-        except Exception:
-            if getattr(getattr(ctx, "config", None), "ingress_evidence_mode", "off") == "enforce":
-                if task is None:
-                    ctx.journal.move_claims_to_recoverable(task_id)
-                raise
     groups = build_ingest_groups(
         ctx,
         entries,
@@ -1021,8 +875,6 @@ def build_next_ingest_batch_payload(ctx: ApplicationContext, arguments: dict[str
             for index, group in enumerate(groups)
         ],
     }
-    if persisted_batch_id is not None:
-        payload["batch_id"] = persisted_batch_id
     return payload
 
 # ---------------------------------------------------------------------------
