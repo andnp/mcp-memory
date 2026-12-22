@@ -5,7 +5,6 @@ import json
 import pytest
 
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core.providers.copilot_sdk import CopilotSDKAgenticProvider
 from mcp_memory.internal_tool_call_tracking import internal_tool_is_mutating
 from mcp_memory.mcp import transport
 from mcp_memory.mcp.internal_search_contract import INTERNAL_SEARCH_TOOL_NAME
@@ -23,11 +22,6 @@ def test_internal_search_name_is_registered_and_dispatchable() -> None:
 def test_internal_search_is_read_only_for_tracking() -> None:
     """Search calls do not count as mutating internal tool calls."""
     assert not internal_tool_is_mutating(INTERNAL_SEARCH_TOOL_NAME)
-
-
-def test_internal_search_is_exposed_by_the_agentic_provider() -> None:
-    """The agentic provider allowlist includes the registered search name."""
-    assert INTERNAL_SEARCH_TOOL_NAME in CopilotSDKAgenticProvider._DEFAULT_INTERNAL_TOOL_NAMES
 
 
 @pytest.mark.asyncio

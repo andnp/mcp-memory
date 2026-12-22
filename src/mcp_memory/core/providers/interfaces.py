@@ -16,16 +16,6 @@ class ProviderTokenUsage:
     source: str | None = None
 
 
-@dataclass(slots=True)
-class AgenticRunResult:
-    status: str
-    summary: str | None = None
-    raw_text: str | None = None
-    parsed: dict[str, Any] | None = None
-    subprocess_pid: int | None = None
-    token_usage: ProviderTokenUsage | None = None
-
-
 @dataclass(frozen=True, slots=True)
 class ProviderJSONCall:
     """The authoritative result and lifecycle metadata for one JSON call."""
@@ -175,17 +165,4 @@ class ProviderAuthenticationRequired(RuntimeError):
 
 class JSONTaskProvider(Protocol):
     async def ask_json(self, prompt: str) -> dict[str, Any]:
-        ...
-
-
-class AgenticTaskProvider(Protocol):
-    async def run_agent(self, prompt: str) -> AgenticRunResult:
-        ...
-
-
-class AgenticSession(Protocol):
-    async def run_agent(self, prompt: str) -> AgenticRunResult:
-        ...
-
-    async def close(self) -> None:
         ...

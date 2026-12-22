@@ -17,7 +17,6 @@ class _FakeProvider:
 def _registry_for(config: Config, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("MCP_MEMORY_TEST_MODE", raising=False)
     monkeypatch.setattr(runtime, "build_json_ai_provider", lambda *_args: _FakeProvider())
-    monkeypatch.setattr(runtime, "build_agentic_ai_provider", lambda *_args: None)
     storage = SimpleNamespace(
         provider_usage=object(),
         task_execution_attempts=None,

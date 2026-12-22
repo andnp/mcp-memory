@@ -7,10 +7,9 @@ from typing import Any, Self
 import pytest
 from copilot.session_events import AssistantMessageData, AssistantUsageData, SessionErrorData
 
-from mcp_memory.core.providers import AgenticRunResult
 from mcp_memory.core.providers import copilot_sdk as copilot_sdk_module
 from mcp_memory.core.providers._json_cli import ProviderBackoffError
-from mcp_memory.core.providers.copilot_sdk import CopilotSDKAgenticProvider, CopilotSDKProvider
+from mcp_memory.core.providers.copilot_sdk import CopilotSDKProvider
 from mcp_memory.core.providers.instrumented import InstrumentedAIProvider
 from mcp_memory.core.providers.interfaces import (
     ProviderAdmissionDeferred,
@@ -89,15 +88,14 @@ async def test_copilot_sdk_provider_passes_reasoning_effort_to_session(monkeypat
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("provider_type", [CopilotSDKProvider, CopilotSDKAgenticProvider])
-async def test_copilot_sdk_json_call_offers_no_tools(monkeypatch, provider_type: type[CopilotSDKProvider]) -> None:
+async def test_copilot_sdk_json_call_offers_no_tools(monkeypatch) -> None:
     """A JSON prompt carries untrusted text, so its session may not act on it."""
     session = FakeCopilotSession(
         events=deque([FakeCopilotSessionEvent(data=AssistantMessageData(content='{"actions": []}', message_id="m1"))])
     )
     factory = _patch_copilot_client(monkeypatch, FakeCopilotClient(session=session))
 
-    provider = provider_type(model="gpt-6-luna", max_retries=0, cwd="/tmp/workspace")
+    provider = CopilotSDKProvider(model="gpt-6-luna", max_retries=0, cwd="/tmp/workspace")
     await provider.ask_json("summarize these memories")
 
     session_kwargs = factory.client.create_session_calls[0]
@@ -206,87 +204,6 @@ async def test_copilot_sdk_provider_raises_after_exhausting_retries(monkeypatch)
 
 
 @pytest.mark.asyncio
-async def test_copilot_sdk_agentic_provider_scopes_mcp_tools_to_workspace(monkeypatch) -> None:
-    session = FakeCopilotSession(
-        events=deque([FakeCopilotSessionEvent(data=AssistantMessageData(content='{"summary": "Performed maintenance."}', message_id="m3"))])
-    )
-    factory = _patch_copilot_client(monkeypatch, FakeCopilotClient(session=session))
-
-    provider = CopilotSDKAgenticProvider(model="gpt-5.4-mini", max_retries=0, cwd="/tmp/workspace")
-    result = await provider.run_agent("Clean up the memory store.")
-
-    assert result.status == "success"
-    assert result.summary == "Performed maintenance."
-    mcp_servers = factory.client.create_session_calls[0]["mcp_servers"]
-    server_config = mcp_servers["mcp-memory-internal"]
-    assert server_config["command"] == "uv"
-    assert server_config["args"] == ["run", "mcp-memory", "internal-run", "--workspace-root", "/tmp/workspace"]
-    assert server_config["cwd"] == "/tmp/workspace"
-    assert "internal_search_memory_records" in server_config["tools"]
-    assert "internal_get_next_curator_batch" in server_config["tools"]
-
-
-@pytest.mark.asyncio
-async def test_copilot_sdk_agentic_provider_forwards_native_tools(monkeypatch) -> None:
-    session = FakeCopilotSession(
-        events=deque([FakeCopilotSessionEvent(data=AssistantMessageData(content='{"summary": "ok"}', message_id="m-native"))])
-    )
-    factory = _patch_copilot_client(monkeypatch, FakeCopilotClient(session=session))
-    native_tool = object()
-
-    provider = CopilotSDKAgenticProvider(max_retries=0)
-    agent_session = await provider.open_agent_session(tools=[native_tool])
-    await agent_session.close()
-
-    assert factory.client.create_session_calls[0]["tools"] == [native_tool]
-
-
-@pytest.mark.asyncio
-async def test_copilot_sdk_agentic_session_accepts_non_json_native_tool_completion(monkeypatch) -> None:
-    session = FakeCopilotSession(
-        events=deque([FakeCopilotSessionEvent(data=AssistantMessageData(content="Plan submitted.", message_id="m-tool"))])
-    )
-    _patch_copilot_client(monkeypatch, FakeCopilotClient(session=session))
-
-    provider = CopilotSDKAgenticProvider(max_retries=0)
-    agent_session = await provider.open_agent_session(tools=[object()])
-    try:
-        result = await agent_session.run_agent("submit the plan")
-    finally:
-        await agent_session.close()
-
-    assert result.status == "success"
-    assert result.parsed == {}
-
-
-@pytest.mark.asyncio
-async def test_copilot_sdk_agentic_provider_keeps_session_for_multiple_turns(monkeypatch) -> None:
-    session = FakeCopilotSession(
-        events=deque(
-            [
-                FakeCopilotSessionEvent(data=AssistantMessageData(content='{"round": 1}', message_id="m1")),
-                FakeCopilotSessionEvent(data=AssistantMessageData(content='{"round": 2}', message_id="m2")),
-            ]
-        )
-    )
-    factory = _patch_copilot_client(monkeypatch, FakeCopilotClient(session=session))
-
-    provider = CopilotSDKAgenticProvider(max_retries=0, cwd="/workspace")
-    agent_session = await provider.open_agent_session()
-    try:
-        first = await agent_session.run_agent("investigate")
-        second = await agent_session.run_agent("correct")
-    finally:
-        await agent_session.close()
-
-    assert first.parsed == {"round": 1}
-    assert second.parsed == {"round": 2}
-    assert session.sent_prompts == ["investigate", "correct"]
-    assert len(factory.client.create_session_calls) == 1
-    assert session.disconnected is True
-
-
-@pytest.mark.asyncio
 async def test_instrumented_provider_records_task_name_with_usage_context() -> None:
     class _Provider:
         async def ask(self, prompt: str) -> dict[str, object]:
@@ -339,123 +256,6 @@ async def test_instrumented_provider_prefers_ask_json_when_available() -> None:
     assert result["path"] == "ask_json"
     assert provider_impl.ask_json_calls == 1
     assert provider_impl.ask_calls == 0
-
-
-@pytest.mark.asyncio
-async def test_instrumented_provider_can_forward_agentic_runs() -> None:
-    class _Provider:
-        async def run_agent(self, prompt: str) -> AgenticRunResult:
-            return AgenticRunResult(status="success", summary=prompt)
-
-    provider = InstrumentedAIProvider(
-        _Provider(),
-        usage_repository=RecordingProviderUsage(),
-        provider_key="gemini-cli",
-        provider_name="Gemini CLI",
-        model_name="gemini-3-flash-preview",
-    )
-
-    result = await provider.run_agent("agent mode")
-
-    assert result.status == "success"
-    assert result.summary == "agent mode"
-
-
-@pytest.mark.asyncio
-async def test_instrumented_provider_records_each_persistent_session_turn() -> None:
-    class _Session:
-        def __init__(self) -> None:
-            self.prompts: list[str] = []
-
-        async def run_agent(self, prompt: str) -> AgenticRunResult:
-            self.prompts.append(prompt)
-            return AgenticRunResult(status="success", summary=prompt)
-
-        async def close(self) -> None:
-            return None
-
-    class _Provider:
-        def __init__(self) -> None:
-            self.session = _Session()
-
-        async def open_agent_session(self, *, allowed_tool_names=None):
-            return self.session
-
-    repository = RecordingProviderUsage()
-    provider = InstrumentedAIProvider(
-        _Provider(),
-        usage_repository=repository,
-        provider_key="copilot-sdk",
-        provider_name="Copilot SDK",
-        model_name="gpt-5.4-mini",
-    ).with_usage_context(task_name="memory-curator", task_id="session-task")
-
-    session = await provider.open_agent_session()
-    await session.run_agent("investigate")
-    await session.run_agent("feedback")
-    await session.close()
-
-    assert len([call for call in repository.calls if call.task_id == "session-task"]) == 2
-
-
-@pytest.mark.asyncio
-async def test_instrumented_provider_forwards_native_session_tools() -> None:
-    class _Session:
-        async def close(self) -> None:
-            return None
-
-    class _Provider:
-        def __init__(self) -> None:
-            self.tools = None
-
-        async def open_agent_session(self, *, allowed_tool_names=None, tools=None):
-            del allowed_tool_names
-            self.tools = tools
-            return _Session()
-
-    provider_impl = _Provider()
-    provider = InstrumentedAIProvider(
-        provider_impl,
-        usage_repository=RecordingProviderUsage(),
-        provider_key="copilot-sdk",
-        provider_name="Copilot SDK",
-        model_name="gpt-5.4-mini",
-    )
-    native_tool = object()
-
-    session = await provider.open_agent_session(tools=[native_tool])
-    await session.close()
-
-    assert provider_impl.tools == [native_tool]
-
-
-@pytest.mark.asyncio
-async def test_instrumented_provider_reports_agentic_capability_from_wrapped_provider() -> None:
-    class _JsonOnlyProvider:
-        async def ask(self, prompt: str) -> dict[str, object]:
-            return {"ok": True, "prompt": prompt}
-
-    class _AgenticProvider:
-        async def run_agent(self, prompt: str) -> AgenticRunResult:
-            return AgenticRunResult(status="success", summary=prompt)
-
-    json_provider = InstrumentedAIProvider(
-        _JsonOnlyProvider(),
-        usage_repository=RecordingProviderUsage(),
-        provider_key="copilot-mini",
-        provider_name="Copilot CLI",
-        model_name="gpt-5-mini",
-    )
-    agentic_provider = InstrumentedAIProvider(
-        _AgenticProvider(),
-        usage_repository=RecordingProviderUsage(),
-        provider_key="gemini-cli:agentic",
-        provider_name="Gemini CLI Agentic",
-        model_name="gemini-3-flash-preview",
-    )
-
-    assert json_provider.supports_agentic() is False
-    assert agentic_provider.supports_agentic() is True
 
 
 @pytest.mark.asyncio
@@ -1055,51 +855,6 @@ async def test_instrumented_provider_finalizes_running_conversation_on_success_w
     assert conversation.status == "success"
     assert conversation.parsed == {"ok": True}
     assert conversation.response_text == '{"ok": true}'
-
-
-@pytest.mark.asyncio
-async def test_instrumented_agentic_provider_finalizes_running_conversation_on_success_without_finished_event() -> None:
-    class _AgenticProvider:
-        def __init__(self, observer=None) -> None:
-            self._observer = observer
-
-        def with_observer(self, observer):
-            return _AgenticProvider(observer)
-
-        async def run_agent(self, prompt: str) -> AgenticRunResult:
-            assert self._observer is not None
-            self._observer(
-                ProviderAttemptStartedEvent(
-                    attempt=1,
-                    prompt=prompt,
-                    subprocess_pid=5252,
-                    started_at=20.0,
-                )
-            )
-            return AgenticRunResult(
-                status="success",
-                summary="done",
-                raw_text='{"summary":"done"}',
-                parsed={"summary": "done"},
-            )
-
-    repository = RecordingProviderUsage()
-    provider = InstrumentedAIProvider(
-        _AgenticProvider(),
-        usage_repository=repository,
-        provider_key="copilot-mini:agentic",
-        provider_name="Copilot CLI Agentic",
-        model_name="gpt-5-mini",
-    ).with_usage_context(task_name="deduplicator", task_id="task-agentic-success-no-finish", workspace_id="workspace-a")
-
-    result = await provider.run_agent("agentic finish without observer terminal event")
-    conversation = repository.list_conversations(task_name="deduplicator", limit=1)[0]
-
-    assert result.status == "success"
-    assert conversation.task_id == "task-agentic-success-no-finish"
-    assert conversation.status == "success"
-    assert conversation.parsed == {"summary": "done"}
-    assert conversation.response_text == '{"summary":"done"}'
 
 
 @pytest.mark.asyncio
