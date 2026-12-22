@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from typing import Any, cast
 
 from mcp_memory.application.ports import (
@@ -13,11 +13,6 @@ from mcp_memory.application.ports import (
     SharedReadCacheSearchRequest,
 )
 from mcp_memory.core.ports.memory import parse_memory_ref
-from mcp_memory.relational.search import RelationalSearchResult
-from mcp_memory.serialization import (
-    search_result_payload_compact,
-    search_result_payload_with_debug_fields,
-)
 from mcp_memory.utils.read_through_cache import (
     InFlightCoalescer,
     StaleFallbackLoader,
@@ -356,30 +351,6 @@ def _resolve_read_cache_validation_token(
     ctx: MemoryReadPort, memory_id: str
 ) -> str | None:
     return _resolve_read_cache_validation_tokens(ctx, [memory_id]).get(memory_id)
-
-
-def _build_search_result_payloads(
-    results: Sequence[RelationalSearchResult],
-    *,
-    debug_enabled: bool,
-) -> list[dict[str, object]]:
-    payloads: list[dict[str, object]] = []
-    for result in results:
-        ranking_debug = getattr(result, "ranking_debug", None)
-        base_payload = (
-            search_result_payload_with_debug_fields(result)
-            if debug_enabled
-            else search_result_payload_compact(result)
-        )
-        payloads.append(
-            base_payload
-            | (
-                {"ranking_debug": ranking_debug}
-                if debug_enabled and ranking_debug is not None
-                else {}
-            )
-        )
-    return payloads
 
 
 def _store_cached_projection_entries(

@@ -424,14 +424,6 @@ def _decayed_access_score_for_half_life(access_score: float, last_accessed_at: s
     return access_score * (0.5 ** (elapsed_days / half_life_days))
 
 
-def _count_links_by_type(links: Sequence[object]) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for link in links:
-        link_type = getattr(link, "link_type")
-        counts[link_type] = counts.get(link_type, 0) + 1
-    return counts
-
-
 def _weighted_incoming_link_count(counts: dict[str, int]) -> float:
     return float(counts.get("DEPENDS_ON", 0) + counts.get("AMENDS", 0)) + (0.5 * float(counts.get("CONTRADICTS", 0)))
 

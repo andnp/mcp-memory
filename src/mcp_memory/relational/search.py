@@ -85,18 +85,6 @@ def _to_relational_read_result(
     )
 
 
-def build_search_scope_diagnostics(
-    *,
-    workspace_id: str | None,
-    ranking_workspace_id: str | None,
-) -> dict[str, object]:
-    return {
-        "mode": "filtered" if workspace_id is not None else "global",
-        "workspace_filter": workspace_id,
-        "ranking_workspace_id": ranking_workspace_id,
-    }
-
-
 def _semantic_abstention_counts(
     diagnostics: list[str] | tuple[str, ...],
 ) -> tuple[int, int, int]:
