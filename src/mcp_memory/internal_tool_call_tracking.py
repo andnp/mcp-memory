@@ -233,6 +233,7 @@ _MEMORY_ID_ARGUMENT_KEYS = frozenset(
         "source_id",
         "target_id",
         "canonical_id",
+        "canonical_memory_id",
         "source_memory_id",
         "target_memory_id",
         "affected_memory_ids",

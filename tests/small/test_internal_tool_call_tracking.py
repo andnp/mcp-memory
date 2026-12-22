@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from mcp_memory.core.curator_evidence import begin_tool_call, finish_tool_call
 from mcp_memory.core.task_handlers.agentic_tool_tracking import (
     validate_agentic_tool_tracking_snapshot,
@@ -189,3 +191,48 @@ def test_validate_agentic_tool_tracking_snapshot_rejects_missing_snapshot() -> N
         "valid": False,
         "issues": [{"code": "snapshot_missing", "message": "snapshot is missing"}],
     }
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "arguments", "expected_memory_ids"),
+    [
+        ("internal_update_memory_record", {"memory_id": "m1", "content": "rewritten"}, ["m1"]),
+        ("internal_archive_memory_record", {"memory_id": "m1"}, ["m1"]),
+        (
+            "internal_split_memory_record",
+            {"memory_id": "m1", "parts": [{"title": "part", "content": "body"}]},
+            ["m1"],
+        ),
+        (
+            "internal_merge_memory_into_canonical",
+            {"canonical_memory_id": "canonical-1", "source_memory_id": "source-1"},
+            ["canonical-1", "source-1"],
+        ),
+        ("internal_create_memory_link", {"source_id": "a", "target_id": "b", "link_type": "SUPPORTS"}, ["a", "b"]),
+        ("internal_delete_memory_link", {"source_id": "a", "target_id": "b", "link_type": "SUPPORTS"}, ["a", "b"]),
+    ],
+)
+def test_mutation_ledger_lists_every_memory_id_a_curator_mutation_names(
+    tool_name: str,
+    arguments: dict[str, object],
+    expected_memory_ids: list[str],
+) -> None:
+    """Verify each curator mutation reports all memory ids in its arguments.
+
+    A missed id leaves a mutated memory eligible for no-op cooldown.
+    """
+
+    tracker = InternalToolCallTracker()
+    tracker.reset_task("task-ledger", session_id="session-ledger")
+    tracker.record_call(
+        tool_name,
+        task_id="task-ledger",
+        session_id="session-ledger",
+        arguments=arguments,
+    )
+
+    snapshot = tracker.finalize_task("task-ledger")
+
+    assert snapshot is not None
+    assert snapshot.tool_call_ledger[0]["kind"] == "mutation"
+    assert snapshot.tool_call_ledger[0]["memory_ids"] == expected_memory_ids
