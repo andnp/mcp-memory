@@ -52,6 +52,33 @@ class TestAnchors:
         """
         assert missing_anchors([before], [after])
 
+    @pytest.mark.parametrize(
+        ("curly", "straight"),
+        [
+            ("038\u2019s", "038's"),
+            ("W51\u2019s", "W51's"),
+            ("mem-12\u2019s", "mem-12's"),
+            ("\u2018record_token\u2019", "'record_token'"),
+            ("\u201cstale plan\u201d", '"stale plan"'),
+        ],
+    )
+    def test_quote_style_may_change_either_way(self, curly: str, straight: str) -> None:
+        """
+        Curly and straight quotes are the same punctuation, so neither direction drops anything.
+        """
+        assert missing_anchors([f"Check {curly} now."], [f"Check {straight} now."]) == ()
+        assert missing_anchors([f"Check {straight} now."], [f"Check {curly} now."]) == ()
+
+    @pytest.mark.parametrize(
+        ("before", "lost"),
+        [("W51\u2019s run failed.", "W51"), ("It said \u201cstale plan\u201d twice.", "stale plan")],
+    )
+    def test_a_value_dropped_from_beside_a_curly_quote_is_still_reported(self, before: str, lost: str) -> None:
+        """
+        Treating curly quotes as punctuation must not hide a real loss.
+        """
+        assert missing_anchors([before], ["The run failed."]) == (lost,)
+
     def test_prose_and_list_numbering_are_free_to_change(self) -> None:
         """
         Restructuring ordinary wording never counts as loss.

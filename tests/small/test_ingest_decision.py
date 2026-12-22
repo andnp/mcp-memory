@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from mcp_memory.core.ingest_decision import (
@@ -103,6 +105,24 @@ def test_match_quoting_the_shown_candidate_is_accepted(quote: str) -> None:
     result = _parse({"action": "match", "entry_ids": [1], "memory_ref": "mem-12", "reason": "r", "quote": quote})
 
     assert result.decisions == (MatchDecision((1,), "uuid-12", "r", quote.strip()),)
+
+
+@pytest.mark.parametrize(
+    ("shown", "quoted"),
+    [("\u2019", "'"), ("'", "\u2019"), ("\u201c", '"'), ('"', "\u201d")],
+)
+def test_match_quote_may_differ_from_the_candidate_in_quote_style(shown: str, quoted: str) -> None:
+    """
+    A model that retypes a quotation mark has still quoted the candidate.
+    """
+    candidate = replace(CANDIDATE, content=f"The worker{shown}s retries stop after three attempts.")
+    quote = f"The worker{quoted}s retries stop"
+    thoughts = [IngestThought(1, "A thought.", "ws", RECORDED_AT)]
+    item = {"action": "match", "entry_ids": [1], "memory_ref": "mem-12", "reason": "r", "quote": quote}
+
+    result = parse_decision_set({"decisions": [item]}, thoughts=thoughts, candidates=(candidate,))
+
+    assert result.rejections == ()
 
 
 @pytest.mark.parametrize(

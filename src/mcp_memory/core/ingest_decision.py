@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from mcp_memory.core.curator_preservation import straighten_quotes
 from mcp_memory.core.ports.memory import parse_memory_ref
 
 CREATE_MEMORY_TYPES = ("observation", "fact", "plan", "reflection")
@@ -221,11 +222,11 @@ def _offered_candidate(item: Mapping[str, object], offered: Mapping[str, IngestC
 
 def _stated_quote(item: Mapping[str, object], candidate: IngestCandidate):
     quote = _required_text(item, "quote")
-    collapsed = " ".join(quote.split())
+    collapsed = " ".join(straighten_quotes(quote).split())
     if len(collapsed) < MIN_QUOTE_CHARS:
         raise ValueError(f"quote is shorter than {MIN_QUOTE_CHARS} characters")
     shown = (candidate.title, candidate.summary, candidate.content)
-    if not any(collapsed in " ".join(text.split()) for text in shown):
+    if not any(collapsed in " ".join(straighten_quotes(text).split()) for text in shown):
         raise ValueError("quote is not in the candidate as shown")
     return quote
 

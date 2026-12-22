@@ -5,6 +5,7 @@ from collections.abc import Sequence
 
 _LIST_MARKER_PATTERN = re.compile(r"(?m)^\s*\d+[.)]\s+")
 _BACKTICK_PATTERN = re.compile(r"`([^`\n]+)`")
+_STRAIGHT_QUOTES = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
 _QUOTED_PATTERN = re.compile(r'"([^"\n]{3,})"')
 # Commas separate words except inside numbers such as 1,000.
 _TOKEN_PATTERN = re.compile(r"(?:[^\s`'\"()\[\]{}<>,;*]|(?<=\d),(?=\d))+")
@@ -20,9 +21,13 @@ _ANCHOR_SHAPES = (
 
 def missing_anchors(before: Sequence[str], after: Sequence[str]) -> tuple[str, ...]:
     """Return the exact identifiers, values and quotations of `before` that `after` no longer states."""
-    written = "\n".join(after)
-    found = dict.fromkeys(anchor for text in before for anchor in _anchors(text))
+    written = straighten_quotes("\n".join(after))
+    found = dict.fromkeys(anchor for text in before for anchor in _anchors(straighten_quotes(text)))
     return tuple(anchor for anchor in found if not _states(written, anchor))
+
+
+def straighten_quotes(text: str):
+    return text.translate(_STRAIGHT_QUOTES)
 
 
 def _anchors(text: str):
