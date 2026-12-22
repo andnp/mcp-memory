@@ -52,6 +52,26 @@ async def test_warm_embedding_model_uses_daemon_embedder_port() -> None:
 
 
 @pytest.mark.asyncio
+async def test_failed_search_preparation_is_logged_without_stopping_the_daemon(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """
+    Preparing search at startup is optional work: when it fails, the daemon keeps running
+    and the failure is logged as an error, which raises a health alert.
+    """
+
+    class _BrokenSearch:
+        def prepare_search(self) -> None:
+            raise RuntimeError("model missing")
+
+    daemon = SimpleNamespace(memory=SimpleNamespace(relational_search=_BrokenSearch()))
+
+    await daemon_background.prepare_search(cast(Any, daemon))
+
+    assert [record.levelname for record in caplog.records] == ["ERROR"]
+
+
+@pytest.mark.asyncio
 async def test_backup_loop_skips_recent_postgres_startup_snapshot(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

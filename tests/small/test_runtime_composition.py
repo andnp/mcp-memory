@@ -256,6 +256,7 @@ async def test_daemon_stop_closes_composition_once(monkeypatch, tmp_path) -> Non
 
     session = object.__new__(DaemonRuntimeSession)
     session.backup_task = None
+    session.search_preparation_task = None
     session.writeback_task = None
     session.writeback_executor = None
     session.transport = None
@@ -338,7 +339,7 @@ async def test_daemon_session_uses_typed_bundle_for_startup_and_cleanup(monkeypa
         context = object()
         capabilities = SimpleNamespace(management=object())
         daemon = SimpleNamespace(
-            memory=SimpleNamespace(db_manager=object()),
+            memory=SimpleNamespace(db_manager=object(), relational_search=None),
             background=object(),
             task=object(),
         )

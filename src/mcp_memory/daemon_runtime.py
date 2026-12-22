@@ -17,6 +17,7 @@ from mcp_memory.core.agent_runtime import bootstrap_background_tasks, build_runt
 from mcp_memory.daemon_background import (
     consume_embedding_warmup_result,
     ensure_dashboard_frontend_ready,
+    prepare_search,
     resolve_record_thought_writeback_flush_context,
     run_periodic_backup_loop,
     run_record_thought_writeback_flush_loop,
@@ -78,6 +79,7 @@ class DaemonRuntimeSession:
         self.hook_service: HookPersistencePort | None = None
         self.transport: DaemonZmqServer | None = None
         self.warmup_task: asyncio.Task[bool] | None = None
+        self.search_preparation_task: asyncio.Task[None] | None = None
         self.backup_task: asyncio.Task[None] | None = None
         self.writeback_task: asyncio.Task[None] | None = None
         self.writeback_executor: ThreadPoolExecutor | None = None
@@ -126,6 +128,8 @@ class DaemonRuntimeSession:
             )
             await asyncio.wait([self.warmup_task])
             await self.transport.start()
+            # Loading the reranker takes seconds, so it must neither delay readiness nor the first search.
+            self.search_preparation_task = asyncio.create_task(prepare_search(daemon))
 
             service = ManagementService(
                 composition.capabilities.management,
@@ -175,7 +179,7 @@ class DaemonRuntimeSession:
             raise
 
     async def stop(self) -> None:
-        for task_name in ("backup_task", "writeback_task"):
+        for task_name in ("backup_task", "writeback_task", "search_preparation_task"):
             task = getattr(self, task_name)
             if task is None:
                 continue

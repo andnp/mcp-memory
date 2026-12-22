@@ -449,3 +449,22 @@ def test_simultaneous_first_searches_share_one_pipeline() -> None:
 
     assert len(pipelines) == 1
     assert sorted(query for query, _limit, _filters in pipelines[0].calls) == ["first", "second"]
+
+
+def test_preparing_search_builds_the_pipeline_before_the_first_search() -> None:
+    """
+    Preparing builds the pipeline ahead of time, so the first search finds it ready.
+    """
+    pipelines: list[FakePipeline] = []
+
+    def build() -> memory_retrieval.MemoryRecordSearchPipeline:
+        pipelines.append(FakePipeline())
+        return cast(memory_retrieval.MemoryRecordSearchPipeline, pipelines[-1])
+
+    facade = MemoryRetrievalFacade(cast(MemoryRepositoryPort, object()), pipeline_factory=build)
+
+    facade.prepare()
+    assert len(pipelines) == 1
+
+    facade.search_sync("query", limit=1)
+    assert len(pipelines) == 1

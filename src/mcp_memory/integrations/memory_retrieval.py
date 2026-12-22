@@ -740,6 +740,9 @@ class MemoryRetrievalFacade:
     def resolve_memory_id(self, memory_id: str) -> str | None:
         return self._native_method("resolve_memory_id")(memory_id)
 
+    def prepare(self) -> None:
+        self._resolve_pipeline()
+
     def _resolve_pipeline(self) -> MemoryRecordSearchPipeline:
         with self._pipeline_lock:
             if self._pipeline is None:

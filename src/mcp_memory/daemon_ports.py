@@ -23,6 +23,11 @@ class EmbeddingModelPort(Protocol):
 
 
 @runtime_checkable
+class SearchPreparationPort(Protocol):
+    def prepare_search(self) -> None: ...
+
+
+@runtime_checkable
 class EmbeddingWarmupPort(Protocol):
     async def __call__(self, embedder: EmbeddingModelPort | None) -> bool: ...
 
@@ -126,6 +131,7 @@ __all__ = [
     "HookClientCountPort",
     "HookPersistencePort",
     "ManagementControllerPort",
+    "SearchPreparationPort",
     "TransportDiagnosticsPort",
     "TransportLifecyclePort",
     "WritebackDependencies",

@@ -11,6 +11,7 @@ from mcp_memory.config import resolve_backup_dir
 from mcp_memory.core.journal_operations import flush_record_thought_writeback_outbox
 from mcp_memory.daemon_ports import (
     EmbeddingModelPort,
+    SearchPreparationPort,
     WritebackDependencies,
     WritebackFlushPort,
 )
@@ -43,6 +44,16 @@ async def warm_embedding_model(daemon: DaemonCapabilityBundle) -> bool:
     if not isinstance(embedder, EmbeddingModelPort):
         return False
     return bool(await asyncio.to_thread(embedder.cache_model))
+
+
+async def prepare_search(daemon: DaemonCapabilityBundle) -> None:
+    search = daemon.memory.relational_search
+    if not isinstance(search, SearchPreparationPort):
+        return
+    try:
+        await asyncio.to_thread(search.prepare_search)
+    except Exception:
+        logger.exception("search could not be prepared at startup, so the first search will retry")
 
 
 def consume_embedding_warmup_result(task: asyncio.Task[bool]) -> None:

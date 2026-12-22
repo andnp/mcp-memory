@@ -217,6 +217,9 @@ class RelationalMemorySearchService(
             ),
         )
 
+    def prepare_search(self) -> None:
+        self._retrieval_facade.prepare()
+
     def _sync_embedding_maintenance_health(self) -> None:
         maintenance_health = self._embedding_maintenance.get_health()
         for field_name in SearchHealthStatus.__dataclass_fields__:
