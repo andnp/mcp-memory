@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 
 from mcp_memory.core.ports.tasks import TaskReportingPort
 from mcp_memory.core.task_handlers import CURATOR_TASK_NAME, TRIGGERABLE_BACKGROUND_TASK_NAMES
@@ -24,29 +24,13 @@ from mcp_memory.management.reporting_rows import (
 from mcp_memory.utils.sql_portable_runner import ManagementQueryAdapter, ManagementQueryRunner
 
 CURATOR_PROVIDER_FAILURE = "provider_failure"
-CURATOR_NARRATIVE_ONLY = "narrative_only"
 CURATOR_OBSERVED_MUTATION = "observed_mutation"
 CURATOR_VALID_NO_OP = "valid_no_op"
 CURATOR_UNKNOWN_LEGACY = "unknown_legacy"
-CURATOR_NARRATIVE_ONLY_ALERT_STREAK = 3
 _UNCHANGED_CURATION_OUTCOMES = frozenset(
     {CurationRunOutcome.NO_OP, CurationRunOutcome.QUALITY_REJECTED, CurationRunOutcome.STALE_PLAN}
 )
 
-
-def curator_narrative_only_streak(runs: Iterable[AgentRunHistoryPayload]) -> int:
-    """Count the newest consecutive curator runs that produced narrative and no tool calls."""
-    curator_runs = sorted(
-        (run for run in runs if run.task_name == CURATOR_TASK_NAME),
-        key=lambda run: run.completed_at,
-        reverse=True,
-    )
-    streak = 0
-    for run in curator_runs:
-        if run.run_classification != CURATOR_NARRATIVE_ONLY:
-            break
-        streak += 1
-    return streak
 
 _CURATOR_MUTATION_KEYS = ("created", "merged", "updated", "archived", "degraded", "restored")
 
@@ -256,9 +240,6 @@ def classify_curator_run(
     if tool_calls is not None and tool_calls > 0 and mutations == 0:
         return CURATOR_VALID_NO_OP, f"persisted tool_calls_executed={tool_calls}; mutations=0"
 
-    if tool_calls == 0 and _has_persisted_summary(payload):
-        return CURATOR_NARRATIVE_ONLY, "persisted tool_calls_executed=0; narrative present"
-
     if reason == "no_seed_records" and tool_calls == 0 and mutations == 0:
         return CURATOR_VALID_NO_OP, "reason=no_seed_records"
 
@@ -285,11 +266,6 @@ def _persisted_mutation_delta_sum(payload: Mapping[str, object]) -> int | None:
     if any(value is None for value in values):
         return None
     return sum(value for value in values if value is not None)
-
-
-def _has_persisted_summary(payload: Mapping[str, object]) -> bool:
-    raw_summary = payload.get("summary")
-    return isinstance(raw_summary, str) and bool(raw_summary.strip())
 
 
 def extract_run_result_metadata(result: TaskResultSource) -> RunResultMetadataPayload:

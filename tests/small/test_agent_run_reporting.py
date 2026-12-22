@@ -3,7 +3,6 @@ import pytest
 
 from mcp_memory.core.task_results import TaskRunResult, coerce_task_run_result
 from mcp_memory.management.agent_run_reporting import (
-    CURATOR_NARRATIVE_ONLY,
     CURATOR_OBSERVED_MUTATION,
     CURATOR_PROVIDER_FAILURE,
     CURATOR_UNKNOWN_LEGACY,
@@ -49,12 +48,6 @@ def test_classify_curator_run_uses_persisted_outcomes_not_provider_narrative() -
             "failed",
             "provider_timeout",
             {},
-        ),
-        (
-            CURATOR_NARRATIVE_ONLY,
-            "completed",
-            None,
-            {"summary": "Rewrote the memory", "tool_calls_executed": 0, "mutations": 0},
         ),
         (
             CURATOR_OBSERVED_MUTATION,
@@ -126,8 +119,8 @@ def test_build_agent_run_history_payload_adds_curator_classification_without_dro
 
     assert payload.result == result
     assert payload.result_metadata.candidate_count == 4
-    assert payload.run_classification == CURATOR_NARRATIVE_ONLY
-    assert payload.classification_reason == "persisted tool_calls_executed=0; narrative present"
+    assert payload.run_classification == CURATOR_UNKNOWN_LEGACY
+    assert payload.classification_reason == "authoritative curator outcome fields unavailable"
 
 
 def test_decode_run_result_accepts_postgres_jsonb_mapping() -> None:
