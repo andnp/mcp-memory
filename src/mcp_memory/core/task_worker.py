@@ -451,6 +451,19 @@ class RuntimeTaskWorker:
             if journal is not None:
                 released_claim_ids = await asyncio.to_thread(journal.release_orphaned_claims)
 
+            if journal is not None and await asyncio.to_thread(
+                task_queue.find_open_task_any_workspace,
+                SYSTEM1_INGEST_TASK_NAME,
+            ) is None:
+                suppression_config = None if self._ctx.config is None else self._ctx.config.ingest_suppression
+                await asyncio.to_thread(
+                    schedule_system1_ingest,
+                    task_queue,
+                    journal,
+                    None,
+                    suppression_config=suppression_config,
+                )
+
             for task_name, interval_seconds in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS.items():
                 await asyncio.to_thread(
                     ensure_recurring_task_scheduled,

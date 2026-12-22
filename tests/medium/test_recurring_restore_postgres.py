@@ -4,7 +4,7 @@ import pytest
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.maintenance_idle import AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS
-from mcp_memory.core.task_handlers import CURATOR_TASK_NAME, RECURRING_TASK_INTERVAL_SECONDS
+from mcp_memory.core.task_handlers import CURATOR_TASK_NAME, RECURRING_TASK_INTERVAL_SECONDS, SYSTEM1_INGEST_TASK_NAME
 from mcp_memory.core.task_worker import RuntimeTaskWorker
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
 from mcp_memory.storage.postgres_journal import PostgresSystem1Journal
@@ -125,3 +125,28 @@ async def test_reconciliation_respects_an_idle_pause(
     await worker._run_reconciliation_pass(reason="periodic")
 
     assert queue.find_open_task(CURATOR_TASK_NAME, None) is None
+
+
+@pytest.mark.asyncio
+async def test_reconciliation_queues_ingest_when_thoughts_are_pending_and_none_is_open(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch,
+) -> None:
+    """Pending thoughts whose ingest run was interrupted queue exactly one new ingest task."""
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+    monkeypatch.setattr("mcp_memory.core.system1_scheduling.time.time", lambda: 1000.0)
+    journal.record("pending thought", workspace_id="workspace-a")
+    queue.enqueue(SYSTEM1_INGEST_TASK_NAME, available_at=0.0, task_id="interrupted-ingest")
+    claimed = queue.claim_next(now=1000.0)
+    assert claimed is not None
+    queue.request_cancel(claimed.id, cancelled_by="daemon", reason="daemon_shutdown")
+    queue.finalize_cancellation(claimed.id, cancelled_at=1000.0, execution_epoch=claimed.execution_epoch)
+    ctx = ApplicationContext(db_manager=postgres_manager, task_queue=queue, journal=journal)
+    worker = RuntimeTaskWorker(ctx, handlers={}, poll_interval_seconds=0.01)
+
+    await worker._run_reconciliation_pass(reason="periodic")
+
+    open_ingest = queue.list_open_tasks_any_workspace(SYSTEM1_INGEST_TASK_NAME)
+    assert len(open_ingest) == 1
+    assert open_ingest[0].id != "interrupted-ingest"
