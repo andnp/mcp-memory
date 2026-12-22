@@ -36,7 +36,6 @@ logger = logging.getLogger(__name__)
 class MemorySearchRequest:
     query: str
     limit: int = 10
-    adaptive_limit: bool = False
     workspace_id: str | None = None
     memory_type: str | None = None
     status: str | None = None
@@ -421,7 +420,6 @@ class MemoryRetrievalPort(Protocol):
         request: MemorySearchRequest | RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = 10,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,
@@ -437,7 +435,6 @@ class MemoryRetrievalPort(Protocol):
         request: MemorySearchRequest | RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = 10,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,
@@ -454,7 +451,6 @@ class MemoryRetrievalPort(Protocol):
         request: MemorySearchRequest | RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = 10,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,
@@ -470,7 +466,6 @@ class MemoryRetrievalPort(Protocol):
         request: MemorySearchRequest | RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = 10,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,
@@ -497,10 +492,9 @@ class MemoryRetrievalFacade:
         query_embedding_cache: QueryEmbeddingCache | None = None,
         native_search: LegacyNativeSearchPort | None = None,
         pipeline: MemoryRecordSearchPipeline | None = None,
-        pipeline_factory: Callable[[bool], MemoryRecordSearchPipeline] | None = None,
+        pipeline_factory: Callable[[], MemoryRecordSearchPipeline] | None = None,
     ) -> None:
         self._native_search = native_search
-        self._provided_pipeline = pipeline
         self._pipeline = pipeline
         self._query_embedding_cache = (
             query_embedding_cache
@@ -511,23 +505,19 @@ class MemoryRetrievalFacade:
         if pipeline_factory is None:
             resolved_config = config or Config()
 
-            def default_pipeline_factory(
-                adaptive_enabled: bool,
-            ) -> MemoryRecordSearchPipeline:
+            def default_pipeline_factory() -> MemoryRecordSearchPipeline:
                 return build_memory_record_pipeline(
                     repository,
                     vector_store=vector_store,
                     embedder=embedder,
                     embedding_maintenance=embedding_maintenance,
                     query_embedding_cache=self._query_embedding_cache,
-                    adaptive_enabled=adaptive_enabled,
                     config=resolved_config,
                 )
 
             factory = default_pipeline_factory
         assert factory is not None
         self._pipeline_factory = factory
-        self._adaptive_pipeline: MemoryRecordSearchPipeline | None = None
 
     async def retrieve(
         self,
@@ -565,7 +555,6 @@ class MemoryRetrievalFacade:
         request: MemorySearchRequest | RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = 10,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,
@@ -578,7 +567,6 @@ class MemoryRetrievalFacade:
         normalized_request = self._normalize_request(
             request,
             limit=limit,
-            adaptive_limit=adaptive_limit,
             workspace_id=workspace_id,
             memory_type=memory_type,
             status=status,
@@ -600,7 +588,7 @@ class MemoryRetrievalFacade:
         filters: dict[str, object] | None,
         side_effect_free: bool,
     ) -> RecordSearchOutcome:
-        pipeline = self._resolve_pipeline(request.adaptive_limit)
+        pipeline = self._resolve_pipeline()
         active_filters = dict(filters or {})
         if request.workspace_id is not None:
             active_filters["workspace_id"] = request.workspace_id
@@ -627,7 +615,6 @@ class MemoryRetrievalFacade:
         request: MemorySearchRequest | RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = 10,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,
@@ -641,7 +628,6 @@ class MemoryRetrievalFacade:
         normalized_request = self._normalize_request(
             request,
             limit=limit,
-            adaptive_limit=adaptive_limit,
             workspace_id=workspace_id,
             memory_type=memory_type,
             status=status,
@@ -682,7 +668,6 @@ class MemoryRetrievalFacade:
         request: MemorySearchRequest | RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = 10,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,
@@ -696,7 +681,6 @@ class MemoryRetrievalFacade:
             lambda: self.search(
                 request,
                 limit=limit,
-                adaptive_limit=adaptive_limit,
                 workspace_id=workspace_id,
                 memory_type=memory_type,
                 status=status,
@@ -713,7 +697,6 @@ class MemoryRetrievalFacade:
         request: MemorySearchRequest | RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = 10,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,
@@ -728,7 +711,6 @@ class MemoryRetrievalFacade:
             lambda: self.search_with_diagnostics(
                 request,
                 limit=limit,
-                adaptive_limit=adaptive_limit,
                 workspace_id=workspace_id,
                 memory_type=memory_type,
                 status=status,
@@ -756,21 +738,15 @@ class MemoryRetrievalFacade:
     def resolve_memory_id(self, memory_id: str) -> str | None:
         return self._native_method("resolve_memory_id")(memory_id)
 
-    def _resolve_pipeline(self, adaptive_limit: bool) -> MemoryRecordSearchPipeline:
-        if self._provided_pipeline is not None:
-            return self._provided_pipeline
-        if adaptive_limit:
-            if self._adaptive_pipeline is None:
-                self._adaptive_pipeline = self._build_pipeline(True)
-            return self._adaptive_pipeline
+    def _resolve_pipeline(self) -> MemoryRecordSearchPipeline:
         if self._pipeline is None:
-            self._pipeline = self._build_pipeline(False)
+            self._pipeline = self._build_pipeline()
         return self._pipeline
 
-    def _build_pipeline(self, adaptive_enabled: bool) -> MemoryRecordSearchPipeline:
+    def _build_pipeline(self) -> MemoryRecordSearchPipeline:
         token = _ACTIVE_QUERY_EMBEDDING_CACHE.set(self._query_embedding_cache)
         try:
-            return self._pipeline_factory(adaptive_enabled)
+            return self._pipeline_factory()
         finally:
             _ACTIVE_QUERY_EMBEDDING_CACHE.reset(token)
 
@@ -779,7 +755,6 @@ class MemoryRetrievalFacade:
         request: MemorySearchRequest | RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int,
-        adaptive_limit: bool,
         workspace_id: str | None,
         memory_type: str | None,
         status: str | None,
@@ -793,7 +768,6 @@ class MemoryRetrievalFacade:
             return MemorySearchRequest(
                 query=request.query,
                 limit=request.limit,
-                adaptive_limit=request.adaptive_limit,
                 workspace_id=request.workspace_id,
                 memory_type=request.memory_type,
                 status=request.status,
@@ -805,7 +779,6 @@ class MemoryRetrievalFacade:
             return self._normalize_request(
                 request,
                 limit=limit,
-                adaptive_limit=adaptive_limit,
                 workspace_id=workspace_id,
                 memory_type=memory_type,
                 status=status,
@@ -816,7 +789,6 @@ class MemoryRetrievalFacade:
         return MemorySearchRequest(
             query=request,
             limit=limit,
-            adaptive_limit=adaptive_limit,
             workspace_id=workspace_id,
             memory_type=memory_type,
             status=status,
@@ -840,7 +812,6 @@ class MemoryRetrievalFacade:
             status=request.status,
             tags=request.tags,
             include_superseded=request.include_superseded,
-            adaptive_limit=request.adaptive_limit,
         )
         active_filters = dict(filters or {})
         if request.ranking_workspace_id is not None:
@@ -862,7 +833,6 @@ class MemoryRetrievalFacade:
         legacy_request = MemorySearchRequest(
             query=request.query,
             limit=request.limit,
-            adaptive_limit=request.adaptive_limit,
             workspace_id=request.workspace_id,
             memory_type=request.memory_type,
             status=request.status,

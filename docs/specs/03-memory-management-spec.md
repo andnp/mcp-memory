@@ -16,7 +16,7 @@
 ## 2. Progressive Discovery Tools
 
 1. **`search_memory_records`**:
-    - **Inputs**: `query`, `limit`, with optional `memory_type`.
+    - **Inputs**: `query`, optional `limit` (default 5), with optional `memory_type`.
     - **Workspace Context**: caller workspace is runtime context supplied by the client/proxy layer, not an agent-controlled search argument.
     - **Outputs**: Returns compact summary-first matches by default: `memory_ref`, title, and summary. `memory_ref` is rendered as `mem-<number>` for agents; canonical UUIDs remain available in debug/audit fields.
     - **Telemetry**: Updates `last_surfaced_at` for all returned results in one batch write.

@@ -104,7 +104,6 @@ def test_search_use_case_debug_includes_bounded_search_evidence() -> None:
             "query": "semantic retrieval",
             "workspace_id": None,
             "limit": 5,
-            "adaptive_limit": True,
             "memory_type": None,
             "status": None,
             "tags": (),
@@ -163,7 +162,6 @@ async def test_async_search_service_uses_typed_facade_for_compact_and_debug_payl
         "query": "semantic retrieval",
         "workspace_id": None,
         "limit": 5,
-        "adaptive_limit": True,
         "memory_type": None,
         "status": None,
         "tags": (),
@@ -177,7 +175,6 @@ async def test_async_search_service_uses_typed_facade_for_compact_and_debug_payl
     assert facade.calls[0][1] == RetrievalRequest(
         query="semantic retrieval",
         limit=5,
-        adaptive_limit=True,
     )
     assert facade.calls[0][2] == {
         "_ranking_workspace_id": "workspace-1",

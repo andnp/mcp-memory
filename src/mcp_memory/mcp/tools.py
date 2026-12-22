@@ -44,7 +44,7 @@ def get_memory_tools() -> list[Tool]:
                 "Search relational memory records with summary-first results. "
                 "Results use compact format (memory_ref, title, summary) to minimize tokens. "
                 "Use summaries to choose promising memory_ref values, then read with read_memory_records. "
-                "Omit `limit` unless you need a strict fixed cap; when omitted, search may return an adaptive number of high-confidence results."
+                "`limit` is optional and defaults to 5."
             ),
             input_schema={
                 "type": "object",
@@ -53,7 +53,7 @@ def get_memory_tools() -> list[Tool]:
                     "limit": {
                         "type": "integer",
                         "minimum": 1,
-                        "description": "Optional strict cap. Omit this unless you specifically need a fixed result count; omitted requests may return an adaptive number of high-confidence matches.",
+                        "description": "Optional maximum number of results. Defaults to 5.",
                     },
                     "memory_type": {"type": "string"},
                 },

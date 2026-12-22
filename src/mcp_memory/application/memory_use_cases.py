@@ -205,7 +205,6 @@ def _search_memory_records(
         "workspace_id": arguments.get("workspace_id"),
         "ranking_workspace_id": ctx.workspace_id,
         "limit": arguments["limit"],
-        "adaptive_limit": arguments.get("adaptive_limit", "limit" not in arguments),
         "memory_type": arguments["memory_type"],
         "status": arguments["status"],
         "tags": arguments["tags"],
@@ -282,7 +281,6 @@ def _search_memory_records(
             query=query,
             workspace_id=execution_arguments["workspace_id"],
             limit=execution_arguments["limit"],
-            adaptive_limit=execution_arguments["adaptive_limit"],
             memory_type=execution_arguments["memory_type"],
             status=execution_arguments["status"],
             tags=execution_arguments["tags"],
@@ -421,9 +419,7 @@ def _search_memory_records(
         else:
             timing_ms |= phase_timings_ms
         payload["timing_ms"] = timing_ms
-        payload["adaptive_limit_enabled"] = execution_arguments["adaptive_limit"]
         payload["requested_limit"] = execution_arguments["limit"]
-        payload["expanded_result_window"] = len(results) > execution_arguments["limit"]
         payload["returned_result_count"] = len(results)
     _finish_inflight_search_coalescing(
         ctx,
@@ -464,7 +460,6 @@ async def _search_memory_records_async(
     retrieval_request = RetrievalRequest(
         query=query,
         limit=limit,
-        adaptive_limit=arguments.get("adaptive_limit", "limit" not in arguments),
         workspace_id=arguments.get("workspace_id"),
         memory_type=arguments["memory_type"],
         status=arguments["status"],
@@ -532,12 +527,7 @@ async def _search_memory_records_async(
         else:
             timing_ms |= phase_timings_ms
         payload["timing_ms"] = timing_ms
-        payload["adaptive_limit_enabled"] = arguments.get(
-            "adaptive_limit",
-            "limit" not in arguments,
-        )
         payload["requested_limit"] = limit
-        payload["expanded_result_window"] = len(results) > limit
         payload["returned_result_count"] = len(results)
     return payload
 

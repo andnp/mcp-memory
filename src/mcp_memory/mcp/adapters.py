@@ -41,7 +41,6 @@ def parse_search_arguments(arguments: dict, *, caller_kind: str = "external") ->
     parsed: dict[str, Any] = {
         "query": require_string(arguments, "query"),
         "limit": optional_positive_int(arguments, "limit", 5),
-        "adaptive_limit": "limit" not in arguments,
         "memory_type": optional_string(arguments, "memory_type"),
     }
     parsed.update(

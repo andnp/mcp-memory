@@ -58,7 +58,6 @@ class SharedReadCacheSearchRequest:
     query: str
     workspace_id: str | None
     limit: int
-    adaptive_limit: bool
     memory_type: str | None
     status: str | None
     include_superseded: bool
@@ -72,7 +71,6 @@ class SharedReadCacheSearchRequest:
             "query": self.query,
             "workspace_id": self.workspace_id,
             "limit": self.limit,
-            "adaptive_limit": self.adaptive_limit,
             "memory_type": self.memory_type,
             "status": self.status,
             "include_superseded": self.include_superseded,

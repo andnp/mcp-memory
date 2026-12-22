@@ -207,13 +207,12 @@ class RelationalMemorySearchService(
             memory_repository,
             query_embedding_cache=self._query_embedding_cache,
             native_search=self,
-            pipeline_factory=lambda adaptive_enabled: build_memory_record_pipeline(
+            pipeline_factory=lambda: build_memory_record_pipeline(
                 memory_repository,
                 vector_store=self._vector_store,
                 embedder=self._embedder,
                 embedding_maintenance=self._embedding_maintenance,
                 query_embedding_cache=self._query_embedding_cache,
-                adaptive_enabled=adaptive_enabled,
                 config=self._config,
             ),
         )
@@ -249,7 +248,6 @@ class RelationalMemorySearchService(
         limit: int = 5,
         *,
         ranking_workspace_id: str | None = None,
-        adaptive_limit: bool = False,
         memory_type: str | None = None,
         status: str | None = None,
         include_superseded: bool = False,
@@ -261,7 +259,6 @@ class RelationalMemorySearchService(
             workspace_id=workspace_id,
             ranking_workspace_id=ranking_workspace_id,
             limit=limit,
-            adaptive_limit=adaptive_limit,
             memory_type=memory_type,
             status=status,
             include_superseded=include_superseded,
@@ -277,7 +274,6 @@ class RelationalMemorySearchService(
         limit: int = 5,
         *,
         ranking_workspace_id: str | None = None,
-        adaptive_limit: bool = False,
         memory_type: str | None = None,
         status: str | None = None,
         include_superseded: bool = False,
@@ -288,7 +284,6 @@ class RelationalMemorySearchService(
         outcome, diagnostics = self._retrieval_facade.search_sync_with_diagnostics(
             query,
             limit=limit,
-            adaptive_limit=adaptive_limit,
             workspace_id=workspace_id,
             ranking_workspace_id=ranking_workspace_id,
             memory_type=memory_type,

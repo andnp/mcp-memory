@@ -28,7 +28,6 @@ class RetrievalRequest:
     status: str | None = None
     tags: tuple[str, ...] = ()
     include_superseded: bool = False
-    adaptive_limit: bool = False
 
     @classmethod
     def normalize(
@@ -48,7 +47,6 @@ class RetrievalRequest:
                 "status": request.status,
                 "tags": request.tags,
                 "include_superseded": request.include_superseded,
-                "adaptive_limit": request.adaptive_limit,
             }
         elif isinstance(request, str):
             values = {"query": request, "limit": default_limit}
@@ -94,9 +92,6 @@ class RetrievalRequest:
             tags=tags,
             include_superseded=_bool_value(
                 values.get("include_superseded", False), "include_superseded"
-            ),
-            adaptive_limit=_bool_value(
-                values.get("adaptive_limit", False), "adaptive_limit"
             ),
         )
 
@@ -146,7 +141,6 @@ class MemoryRetrievalPort(Protocol):
         request: RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = DEFAULT_RETRIEVAL_LIMIT,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,
@@ -162,7 +156,6 @@ class MemoryRetrievalPort(Protocol):
         request: RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = DEFAULT_RETRIEVAL_LIMIT,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,
@@ -179,7 +172,6 @@ class MemoryRetrievalPort(Protocol):
         request: RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = DEFAULT_RETRIEVAL_LIMIT,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,
@@ -195,7 +187,6 @@ class MemoryRetrievalPort(Protocol):
         request: RetrievalRequest | str | Mapping[str, object],
         *,
         limit: int = DEFAULT_RETRIEVAL_LIMIT,
-        adaptive_limit: bool = False,
         workspace_id: str | None = None,
         memory_type: str | None = None,
         status: str | None = None,

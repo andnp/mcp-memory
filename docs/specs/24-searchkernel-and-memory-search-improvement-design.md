@@ -221,9 +221,8 @@ it before changing behavior. The current adapter also delegates to
 SearchKernel's module-level `get_or_compute_query_embedding`, while each
 pipeline owns another cache. The preferred direction is explicit injection of
 one SearchKernel cache from the retrieval-facade/service lifetime into all
-mcp-memory pipeline variants, including the standard and adaptive pipelines.
-The factory must receive that owner rather than instantiate a cache per
-variant. Reconcile or remove the module-level and adapter-level duplicate
+mcp-memory pipelines. The factory must receive that owner rather than
+instantiate its own cache. Reconcile or remove the module-level and adapter-level duplicate
 paths only after parity tests pass.
 
 Search-response cache keys must include:
@@ -675,7 +674,6 @@ owning behavior that belongs in the canonical service. In particular, the
 following must have one implementation:
 
 - request normalization and filter precedence;
-- standard and adaptive pipeline selection;
 - workspace, lifecycle, supersession, and ranking scope;
 - query embedding and derivative-cache ownership;
 - failure, missing-hydration, and degraded-result handling;
@@ -799,12 +797,11 @@ observable:
 1. normalize all request forms into `MemorySearchRequest`;
 2. centralize workspace, lifecycle, supersession, memory-type, tag, and
    ranking-scope interpretation;
-3. centralize standard/adaptive pipeline selection;
-4. centralize response-cache, epoch, freshness, and stale-fallback policy;
-5. serialize one diagnostic model for sync and async callers;
-6. expose semantic abstention, degraded execution, failures, missing records,
+3. centralize response-cache, epoch, freshness, and stale-fallback policy;
+4. serialize one diagnostic model for sync and async callers;
+5. expose semantic abstention, degraded execution, failures, missing records,
    and lane provenance consistently; and
-7. prove that diagnostics are best effort and cannot fail retrieval.
+6. prove that diagnostics are best effort and cannot fail retrieval.
 
 The existing facade and relational service remain in place during this phase,
 but their behavior delegates to the canonical implementation. This phase ends

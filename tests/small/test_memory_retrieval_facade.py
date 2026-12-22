@@ -124,46 +124,26 @@ def test_sync_search_works_without_running_loop() -> None:
     assert outcome.limit == 2
 
 
-def test_adaptive_search_uses_adaptive_pipeline_factory() -> None:
-    """Select the adaptive pipeline without changing the facade contract."""
-    pipelines = {False: FakePipeline(), True: FakePipeline()}
-    requested: list[bool] = []
-
-    def pipeline_factory(adaptive_limit: bool) -> Any:
-        requested.append(adaptive_limit)
-        return pipelines[adaptive_limit]
-
-    facade = MemoryRetrievalFacade(
-        cast(MemoryRepositoryPort, object()),
-        pipeline_factory=pipeline_factory,
-    )
-
-    outcome = facade.search_sync("query", adaptive_limit=True)
-
-    assert isinstance(outcome, FakeOutcome)
-    assert requested == [True]
-
-
-def test_standard_and_adaptive_pipelines_share_query_embedding_cache_owner(
+def test_repeated_searches_reuse_one_lazily_built_pipeline(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Use one query cache owner when lazily creating both pipeline variants."""
-    pipelines = {False: FakePipeline(), True: FakePipeline()}
+    """Build the default pipeline on first search and reuse it with the same cache owner."""
+    pipeline = FakePipeline()
     caches: list[object] = []
 
     def build_pipeline(*args: Any, **kwargs: Any) -> FakePipeline:
         del args
         caches.append(kwargs["query_embedding_cache"])
-        return pipelines[kwargs["adaptive_enabled"]]
+        return pipeline
 
     monkeypatch.setattr(memory_retrieval, "build_memory_record_pipeline", build_pipeline)
     facade = MemoryRetrievalFacade(cast(MemoryRepositoryPort, object()))
 
-    facade.search_sync("standard query")
-    facade.search_sync("adaptive query", adaptive_limit=True)
+    facade.search_sync("first query")
+    facade.search_sync("second query")
 
-    assert len(caches) == 2
-    assert caches[0] is caches[1]
+    assert len(caches) == 1
+    assert len(pipeline.calls) == 2
 
 
 @pytest.mark.asyncio

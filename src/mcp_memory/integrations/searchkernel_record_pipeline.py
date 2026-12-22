@@ -306,7 +306,6 @@ def build_memory_record_pipeline(
     embedding_dim: int | None = None,
     embedding_maintenance: Any | None = None,
     query_embedding_cache: QueryEmbeddingCache | None = None,
-    adaptive_enabled: bool = False,
     config: Config | None = None,
 ) -> MemoryRecordSearchPipeline:
     """Compose a read-only memory pipeline with memory-owned ranking hooks.
@@ -415,11 +414,6 @@ def build_memory_record_pipeline(
         ),
         adaptive_graph_enabled=True,
         capture_trace=True,
-        adaptive_enabled=adaptive_enabled,
-        maximum_limit=resolved_config.search_ranking.adaptive_result_max,
-        score_ratio_floor=resolved_config.search_ranking.adaptive_result_score_ratio_floor,
-        minimum_score=resolved_config.search_ranking.adaptive_result_min_score,
-        maximum_score_gap=resolved_config.search_ranking.adaptive_result_max_score_gap,
         failure_mode=(
             "strict"
             if searchkernel_config.failure_mode == "strict"

@@ -67,7 +67,6 @@ def build_search_cache_request(
             else ctx.workspace_id
         ),
         limit=int(arguments["limit"]),
-        adaptive_limit=bool(arguments["adaptive_limit"]),
         memory_type=arguments["memory_type"],
         status=arguments["status"],
         include_superseded=bool(arguments["include_superseded"]),

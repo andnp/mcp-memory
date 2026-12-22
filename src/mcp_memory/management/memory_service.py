@@ -138,7 +138,6 @@ class MemoryService:
             # Management search is global; workspace context must not filter results.
             workspace_id=None,
             limit=limit,
-            adaptive_limit=False,
             ranking_workspace_id=workspace_id,
             memory_type=memory_type,
             status=status,
