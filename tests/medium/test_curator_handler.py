@@ -13,7 +13,7 @@ from mcp_memory.core.curation_identity import record_token
 from mcp_memory.core.mutation_restore import RestoreExecutor
 from mcp_memory.curation_records import CurationRunOutcome, CurationRunState
 from mcp_memory.mcp.runtime import create_runtime
-from mcp_memory.mutation_history import RestoreRequest, RestoreResultStatus
+from mcp_memory.mutation_history import Protection, ProtectionMode, RestoreRequest, RestoreResultStatus
 from tests.support.curator_corpus import CONTENT, curator_stores, new_text, seed_memories
 from tests.support.curator_handler import (
     FakeProvider,
@@ -255,6 +255,26 @@ class TestTerminalRuns:
         assert _closed_outcome(stores) is CurationRunOutcome.STALE_PLAN
         assert (result["mutations"], len(result["rejections"])) == (0, 1)
         assert stores.repository.get_memory(records[0].id).title == "Human edit"
+
+    @pytest.mark.asyncio
+    async def test_a_memory_protected_during_the_call_is_neither_written_nor_cooled(self, stores) -> None:
+        """
+        A late protection ends the run as an ordinary stale plan with its reason.
+        """
+        records = seed_memories(stores, 1)
+
+        async def protect() -> None:
+            stores.history.set_protection(
+                Protection(memory_id=records[0].id, mode=ProtectionMode.PINNED_ACTIVE, reason="test")
+            )
+
+        provider = FakeProvider(lambda offered: [_rewrite(offered, ALPHA)], during_call=protect)
+        result = await run_curator(curator_context(stores), provider)
+
+        assert _closed_outcome(stores) is CurationRunOutcome.STALE_PLAN
+        assert [item["reason"] for item in result["rejections"]] == ["a target memory is protected"]
+        assert stores.repository.get_memory(records[0].id).title == records[0].title
+        assert stores.curation.get_candidate_state(UUID(records[0].id)) is None
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

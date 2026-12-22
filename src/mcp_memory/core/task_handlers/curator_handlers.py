@@ -164,9 +164,12 @@ def _cool_unchanged(ctx: ApplicationContext, group: CuratorGroup, outcomes: list
     assert ctx.repository is not None
     changed = {memory_id for outcome in outcomes if outcome.applied for memory_id in outcome.memory_ids}
     records = [ctx.repository.get_memory(memory.memory_id) for memory in group.memories]
-    curator_support.record_curator_no_op_dispositions(
-        ctx, [record for record in records if record is not None and record.id not in changed]
-    )
+    unchanged = [
+        record
+        for record in records
+        if record is not None and record.id not in changed and not curator_support.is_protected(ctx, record.id)
+    ]
+    curator_support.record_curator_no_op_dispositions(ctx, unchanged)
 
 
 def _result(
