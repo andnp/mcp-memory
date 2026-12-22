@@ -159,9 +159,23 @@ async def handle_memory_curator_task(
             ctx, task, seed_batch, sampled_records, seed_records
         ),
     )
-    if result.get("curation_outcome") == "no_op":
-        record_curator_no_op_dispositions(ctx, sampled_records)
+    if result.get("curation_outcome") is None:
+        return result
+    record_curator_no_op_dispositions(
+        ctx,
+        _unmutated_curator_records(sampled_records, result.get("tool_call_ledger", [])),
+    )
     return result
+
+
+def _unmutated_curator_records(records: list[Any], tool_call_ledger: list[dict[str, Any]]) -> list[Any]:
+    mutated_ids = {
+        memory_id
+        for entry in tool_call_ledger
+        if entry.get("kind") == "mutation" and entry.get("status") == "success"
+        for memory_id in entry.get("memory_ids", [])
+    }
+    return [record for record in records if record.id not in mutated_ids]
 
 
 def _prepare_curator_seed_context(
