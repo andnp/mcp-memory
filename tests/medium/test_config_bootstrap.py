@@ -37,7 +37,6 @@ def test_load_config_prefers_created_default(tmp_path: Path) -> None:
     assert config.provider_routing.profiles["copilot-mini"].model == "gpt-6-luna"
     assert config.provider_routing.profiles["copilot-mini"].reasoning_effort == "low"
     assert config.ingest_suppression.enabled is False
-    assert config.ingest_escalation.enabled is True
 
 
 def test_load_config_reads_search_ranking_overrides(tmp_path: Path) -> None:
@@ -180,7 +179,7 @@ def test_load_config_merges_partial_provider_routing_override_with_defaults(tmp_
     assert config.provider_routing.profiles["copilot-mini"].provider == "copilot-sdk"
 
 
-def test_load_config_reads_ingest_control_overrides(tmp_path: Path) -> None:
+def test_load_config_accepts_retired_ingest_escalation_section(tmp_path: Path) -> None:
     config_path = tmp_path / "config.toml"
     config_path.write_text(
         "[ingest_suppression]\n"
@@ -205,9 +204,6 @@ def test_load_config_reads_ingest_control_overrides(tmp_path: Path) -> None:
     assert config.ingest_suppression.enabled is True
     assert len(config.ingest_suppression.windows) == 1
     assert config.ingest_suppression.windows[0].start_hour == 22
-    assert config.ingest_escalation.agentic_pending_count_threshold == 12
-    assert config.ingest_escalation.novelty_threshold == 0.75
-    assert config.ingest_escalation.preview_entry_limit == 5
 
 
 def test_resolve_workspace_root_prefers_git_root(tmp_path: Path) -> None:

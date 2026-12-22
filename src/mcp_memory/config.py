@@ -191,23 +191,6 @@ class IngestSuppressionConfig:
 
 
 @dataclass
-class IngestEscalationConfig:
-    enabled: bool = True
-    deterministic_first: bool = True
-    agentic_pending_count_threshold: int = 8
-    novelty_threshold: float = 0.6
-    preview_entry_limit: int = 8
-
-    def __post_init__(self) -> None:
-        if self.agentic_pending_count_threshold < 1:
-            raise ValueError("ingest_escalation.agentic_pending_count_threshold must be >= 1")
-        if not (0.0 <= self.novelty_threshold <= 1.0):
-            raise ValueError("ingest_escalation.novelty_threshold must be in [0.0, 1.0]")
-        if self.preview_entry_limit < 1:
-            raise ValueError("ingest_escalation.preview_entry_limit must be >= 1")
-
-
-@dataclass
 class MaintenanceConfig:
     archived_memory_retention_days: int = 90
     memory_gc_batch_size: int = 100
@@ -486,7 +469,6 @@ class Config:
     searchkernel: SearchKernelConfig = field(default_factory=SearchKernelConfig)
     provider_routing: ProviderRoutingConfig = field(default_factory=ProviderRoutingConfig)
     ingest_suppression: IngestSuppressionConfig = field(default_factory=IngestSuppressionConfig)
-    ingest_escalation: IngestEscalationConfig = field(default_factory=IngestEscalationConfig)
     ingress_evidence_mode: IngressEvidenceMode = "off"
     ingress_replay_policy: IngressReplayPolicy = "legacy"
     ingress_quality_admission: IngressQualityAdmission = "disabled"
@@ -712,16 +694,6 @@ def _load_ingest_suppression_config(data: dict[str, Any]) -> IngestSuppressionCo
     )
 
 
-def _load_ingest_escalation_config(data: dict[str, Any]) -> IngestEscalationConfig:
-    return IngestEscalationConfig(
-        enabled=bool(data.get("enabled", True)),
-        deterministic_first=bool(data.get("deterministic_first", True)),
-        agentic_pending_count_threshold=int(data.get("agentic_pending_count_threshold", 8)),
-        novelty_threshold=float(data.get("novelty_threshold", 0.6)),
-        preview_entry_limit=int(data.get("preview_entry_limit", 8)),
-    )
-
-
 def resolve_default_config_path() -> Path:
     return Path.home() / ".config" / DEFAULT_APP_NAME / "config.toml"
 
@@ -822,13 +794,6 @@ def ensure_default_config_exists(config_path: Path | None = None) -> Path:
         "enabled": False,
         "windows": [],
     }
-    document["ingest_escalation"] = {
-        "enabled": True,
-        "deterministic_first": True,
-        "agentic_pending_count_threshold": 8,
-        "novelty_threshold": 0.6,
-        "preview_entry_limit": 8,
-    }
     document["ingress_evidence_mode"] = "off"
     document["ingress_replay_policy"] = "legacy"
     document["ingress_quality_admission"] = "disabled"
@@ -883,7 +848,6 @@ def load_config(config_path: Path | None = None) -> Config:
         searchkernel=_load_dataclass_from_dict(SearchKernelConfig, raw.get("searchkernel", {})),
         provider_routing=_load_provider_routing_config(_provider_routing_data_for_config(raw)),
         ingest_suppression=_load_ingest_suppression_config(raw.get("ingest_suppression", {})),
-        ingest_escalation=_load_ingest_escalation_config(raw.get("ingest_escalation", {})),
         ingress_evidence_mode=cast(IngressEvidenceMode, raw.get("ingress_evidence_mode", "off")),
         ingress_replay_policy=cast(IngressReplayPolicy, raw.get("ingress_replay_policy", "legacy")),
         ingress_quality_admission=cast(IngressQualityAdmission, raw.get("ingress_quality_admission", "disabled")),
