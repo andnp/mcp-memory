@@ -30,10 +30,8 @@ from mcp_memory.core.task_handlers import (
     SWEEPER_TASK_NAME,
     SYSTEM1_INGEST_TASK_NAME,
     handle_embedding_repair_task,
-    handle_fact_checker_task,
     handle_ingest_system1_task,
     handle_memory_curator_task,
-    handle_project_manager_task,
     handle_summarize_memory_task,
     handle_sweeper_task,
 )
@@ -132,8 +130,6 @@ def build_default_task_handlers(
         SUMMARIZE_MEMORY_TASK_NAME: lambda ctx, task: handle_summarize_memory_task(ctx, task, scoped(ctx, SUMMARIZE_MEMORY_TASK_NAME, task)),
         EMBEDDING_REPAIR_TASK_NAME: handle_embedding_repair_task,
         CURATOR_TASK_NAME: lambda ctx, task: handle_memory_curator_task(ctx, task, scoped(ctx, CURATOR_TASK_NAME, task)),
-        PROJECT_MANAGER_TASK_NAME: handle_project_manager_task,
-        FACT_CHECKER_TASK_NAME: handle_fact_checker_task,
         SWEEPER_TASK_NAME: handle_sweeper_task,
     }
 

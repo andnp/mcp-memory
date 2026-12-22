@@ -12,7 +12,6 @@ if TYPE_CHECKING:
     from .maintenance import (
         ArchivedMemoryGcResult,
         DanglingLinkReconciliationResult,
-        ExternalLinkRecord,
         LineageMemoryRecord,
         MaintenanceHousekeepingPort,
         MaintenanceHousekeepingTransaction,
@@ -67,7 +66,6 @@ _EXPORTS = {
     "MaintenanceReadRepositoryLike": ("maintenance", "MaintenanceReadRepositoryLike"),
     "ArchivedMemoryGcResult": ("maintenance", "ArchivedMemoryGcResult"),
     "DanglingLinkReconciliationResult": ("maintenance", "DanglingLinkReconciliationResult"),
-    "ExternalLinkRecord": ("maintenance", "ExternalLinkRecord"),
     "LineageMemoryRecord": ("maintenance", "LineageMemoryRecord"),
     "MaintenanceHousekeepingPort": ("maintenance", "MaintenanceHousekeepingPort"),
     "MaintenanceHousekeepingTransaction": ("maintenance", "MaintenanceHousekeepingTransaction"),
@@ -114,7 +112,6 @@ __all__ = (
     "CurationTransaction",
     "DanglingLinkReconciliationResult",
     "EmbeddingMaintenancePort",
-    "ExternalLinkRecord",
     "LineageMemoryRecord",
     "MaintenanceHousekeepingPort",
     "MaintenanceHousekeepingTransaction",

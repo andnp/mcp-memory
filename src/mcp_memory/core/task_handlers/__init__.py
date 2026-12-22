@@ -7,7 +7,6 @@ from mcp_memory.core.task_handlers.constants import (
     DEFAULT_AGENT_SCAN_LIMIT,
     DEFAULT_INGEST_BATCH_SIZE,
     DEFAULT_RECURRING_TASK_INTERVAL_SECONDS,
-    DEFAULT_STALE_PLAN_DAYS,
     DEFAULT_SWEEP_RETENTION_DAYS,
     DEFAULT_TASK_PRIORITY,
     EMBEDDING_REPAIR_TASK_NAME,
@@ -30,9 +29,7 @@ from mcp_memory.core.task_handlers.constants import (
 from mcp_memory.core.task_handlers.embedding_repair import handle_embedding_repair_task
 from mcp_memory.core.task_handlers.ingest import handle_ingest_system1_task
 from mcp_memory.core.task_handlers.maintenance import (
-    handle_fact_checker_task,
     handle_memory_curator_task,
-    handle_project_manager_task,
     handle_sweeper_task,
 )
 from mcp_memory.core.task_handlers.summarize import handle_summarize_memory_task
@@ -46,7 +43,6 @@ __all__ = [
     "DEFAULT_AGENT_SCAN_LIMIT",
     "DEFAULT_INGEST_BATCH_SIZE",
     "DEFAULT_RECURRING_TASK_INTERVAL_SECONDS",
-    "DEFAULT_STALE_PLAN_DAYS",
     "DEFAULT_SWEEP_RETENTION_DAYS",
     "DEFAULT_TASK_PRIORITY",
     "EMBEDDING_REPAIR_TASK_NAME",
@@ -65,10 +61,8 @@ __all__ = [
     "TASK_PRIORITIES",
     "TRIGGERABLE_BACKGROUND_TASK_NAMES",
     "handle_embedding_repair_task",
-    "handle_fact_checker_task",
     "handle_ingest_system1_task",
     "handle_memory_curator_task",
-    "handle_project_manager_task",
     "handle_summarize_memory_task",
     "handle_sweeper_task",
     "task_priority",

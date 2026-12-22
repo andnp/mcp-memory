@@ -13,14 +13,6 @@ MaintenanceReadRepositoryLike = MemoryMaintenanceReadPort
 
 
 @dataclass(frozen=True)
-class ExternalLinkRecord:
-    memory_id: str
-    status: str | None
-    target_id: str
-    workspace_id: str | None
-
-
-@dataclass(frozen=True)
 class LineageMemoryRecord:
     memory_id: str
     status: str
@@ -47,18 +39,6 @@ class ArchivedMemoryGcResult(TypedDict):
 
 
 class MaintenanceHousekeepingTransaction(Protocol):
-    def mark_stale_plans(self, cutoff: str, workspace_id: str | None) -> int: ...
-
-    def list_external_links(self) -> list[ExternalLinkRecord]: ...
-
-    def update_memory_statuses(
-        self,
-        memory_ids: Sequence[str],
-        *,
-        status: str,
-        current_status: str | None = None,
-    ) -> None: ...
-
     def list_lineage_memories(self) -> list[LineageMemoryRecord]: ...
 
     def reconcile_dangling_links(self, *, batch_size: int) -> DanglingLinkReconciliationResult: ...
@@ -93,7 +73,6 @@ class MaintenanceHousekeepingPort(Protocol):
 __all__ = [
     "ArchivedMemoryGcResult",
     "DanglingLinkReconciliationResult",
-    "ExternalLinkRecord",
     "LineageMemoryRecord",
     "MaintenanceHousekeepingPort",
     "MaintenanceHousekeepingTransaction",

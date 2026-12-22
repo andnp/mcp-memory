@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-
 import pytest
 
 from mcp_memory.core.ports.maintenance import MaintenanceHousekeepingTransaction
@@ -15,54 +13,44 @@ pytestmark = pytest.mark.medium
 def test_postgres_housekeeping_commits_provider_neutral_transaction(
     postgres_manager: PostgresConnectionManager,
 ) -> None:
-    """Commits policy-driven stale-plan updates through the Postgres adapter."""
+    """Commits metadata cleanup made inside a housekeeping transaction."""
     repository = PostgresRelationalMemoryRepository(postgres_manager)
-    plan = repository.create_memory(
-        "Old plan",
-        "Plan content.",
+    memory = repository.create_memory(
+        "Note",
+        "Note content.",
         ["workspace-a"],
-        memory_type="plan",
-        updated_at=(datetime.now(UTC) - timedelta(days=30)).isoformat(),
+        metadata={"scratch_key": "stale", "kept_key": "kept"},
     )
-    assert plan is not None
+    assert memory is not None
     housekeeping = PostgresMaintenanceHousekeeping(postgres_manager)
 
-    updated = housekeeping.execute(
-        lambda transaction: transaction.mark_stale_plans(
-            (datetime.now(UTC) - timedelta(days=7)).isoformat(),
-            None,
-        )
-    )
+    removed = housekeeping.execute(lambda transaction: transaction.gc_dead_metadata_keys(["scratch_key"]))
 
-    assert updated == 1
-    current = repository.get_memory(plan.id)
+    assert removed == 1
+    current = repository.get_memory(memory.id)
     assert current is not None
-    assert current.status == "stale"
+    assert current.metadata == {"kept_key": "kept"}
 
 
 def test_postgres_housekeeping_rolls_back_failed_transaction(postgres_manager: PostgresConnectionManager) -> None:
     """Rolls back writes when a housekeeping transaction raises."""
     repository = PostgresRelationalMemoryRepository(postgres_manager)
-    plan = repository.create_memory(
-        "Old plan",
-        "Plan content.",
+    memory = repository.create_memory(
+        "Note",
+        "Note content.",
         ["workspace-a"],
-        memory_type="plan",
-        updated_at=(datetime.now(UTC) - timedelta(days=30)).isoformat(),
+        metadata={"scratch_key": "stale"},
     )
-    assert plan is not None
+    assert memory is not None
     housekeeping = PostgresMaintenanceHousekeeping(postgres_manager)
 
     def fail_after_update(transaction: MaintenanceHousekeepingTransaction) -> None:
-        transaction.mark_stale_plans(
-            (datetime.now(UTC) - timedelta(days=7)).isoformat(),
-            None,
-        )
+        transaction.gc_dead_metadata_keys(["scratch_key"])
         raise RuntimeError("test failure")
 
     with pytest.raises(RuntimeError, match="test failure"):
         housekeeping.execute(fail_after_update)
 
-    current = repository.get_memory(plan.id)
+    current = repository.get_memory(memory.id)
     assert current is not None
-    assert current.status == "active"
+    assert current.metadata == {"scratch_key": "stale"}

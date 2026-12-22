@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 from mcp_memory.context import ApplicationContext
@@ -16,10 +15,8 @@ from mcp_memory.core.ports.maintenance import (
 )
 from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.core.task_handlers.constants import (
-    DEFAULT_STALE_PLAN_DAYS,
     DEFAULT_SWEEP_RETENTION_DAYS,
 )
-from mcp_memory.core.task_handlers.workspace_resolution import resolve_task_workspace_id as _resolve_workspace_id
 
 _LINEAGE_METADATA_WARNING_BYTES = 2_000
 _LINEAGE_METADATA_LIST_WARNING_COUNT = 10
@@ -65,59 +62,6 @@ def reconcile_dangling_links(
     return housekeeping.execute(
         lambda transaction: transaction.reconcile_dangling_links(batch_size=batch_size)
     )
-
-
-def handle_project_manager_task(
-    ctx: ApplicationContext,
-    task: TaskRecord,
-) -> dict[str, Any]:
-    if ctx.db_manager is None:
-        return {"updated": 0}
-    housekeeping = _require_housekeeping(ctx)
-    cutoff = (datetime.now(UTC) - timedelta(days=DEFAULT_STALE_PLAN_DAYS)).isoformat()
-    workspace_id = _resolve_workspace_id(ctx, task)
-    updated = housekeeping.execute(
-        lambda transaction: transaction.mark_stale_plans(cutoff, workspace_id)
-    )
-    return {"updated": updated}
-
-
-def handle_fact_checker_task(
-    ctx: ApplicationContext,
-    task: TaskRecord,
-) -> dict[str, Any]:
-    if ctx.db_manager is None:
-        return {"degraded": 0, "restored": 0}
-    housekeeping = _require_housekeeping(ctx)
-    workspace_root_override = task.data.get("workspace_root")
-
-    def reconcile_external_links(transaction: MaintenanceHousekeepingTransaction) -> tuple[set[str], set[str]]:
-        degraded_ids: set[str] = set()
-        healthy_ids: set[str] = set()
-        for link in transaction.list_external_links():
-            workspace_root = _resolve_workspace_root(ctx, link.workspace_id, workspace_root_override)
-            file_path = Path(link.target_id)
-            if not file_path.is_absolute() and workspace_root is not None:
-                file_path = workspace_root / link.target_id
-            if file_path.exists():
-                if link.status == "degraded":
-                    healthy_ids.add(link.memory_id)
-            else:
-                degraded_ids.add(link.memory_id)
-
-        restored_ids = healthy_ids - degraded_ids
-        if degraded_ids:
-            transaction.update_memory_statuses(sorted(degraded_ids), status="degraded")
-        if restored_ids:
-            transaction.update_memory_statuses(
-                sorted(restored_ids),
-                status="active",
-                current_status="degraded",
-            )
-        return degraded_ids, restored_ids
-
-    degraded_ids, restored_ids = housekeeping.execute(reconcile_external_links)
-    return {"degraded": len(degraded_ids), "restored": len(restored_ids)}
 
 
 def handle_sweeper_task(
@@ -323,22 +267,3 @@ def _cleanup_deleted_thought_embeddings(ctx: ApplicationContext, deleted_ids: li
             source_id=str(entry_id),
             model_name=model_name,
         )
-
-
-def _resolve_workspace_root(
-    ctx: ApplicationContext,
-    workspace_id: str | None,
-    workspace_root_override: object | None = None,
-) -> Path | None:
-    if isinstance(workspace_root_override, str) and workspace_root_override.strip():
-        override_path = Path(workspace_root_override).expanduser()
-        if override_path.exists():
-            return override_path
-    if workspace_id is None:
-        return None
-    if ctx.workspace_root is not None and ctx.workspace_id == workspace_id:
-        return ctx.workspace_root
-    path = Path(workspace_id).expanduser()
-    if path.exists():
-        return path
-    return None

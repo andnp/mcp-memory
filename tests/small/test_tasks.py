@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core.task_handlers.maintenance_housekeeping import _resolve_workspace_id
+from mcp_memory.core.task_handlers.workspace_resolution import resolve_task_workspace_id as _resolve_workspace_id
 from mcp_memory.core.tasks import (
     TaskRecord,
 )

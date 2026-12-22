@@ -7,7 +7,6 @@ from typing import TypeVar
 from mcp_memory.core.ports.maintenance import (
     ArchivedMemoryGcResult,
     DanglingLinkReconciliationResult,
-    ExternalLinkRecord,
     LineageMemoryRecord,
     MaintenanceHousekeepingPort,
     MaintenanceHousekeepingTransaction,
@@ -40,73 +39,6 @@ class PostgresMaintenanceHousekeeping(MaintenanceHousekeepingPort):
 class _PostgresMaintenanceHousekeepingTransaction:
     def __init__(self, connection: DbConnectionLike) -> None:
         self._connection = connection
-
-    def mark_stale_plans(self, cutoff: str, workspace_id: str | None) -> int:
-        if workspace_id is None:
-            query = """
-                UPDATE memories
-                SET status = 'stale'
-                WHERE type = 'plan' AND status = 'active' AND updated_at < %s
-            """
-            params: tuple[object, ...] = (cutoff,)
-        else:
-            query = """
-                UPDATE memories
-                SET status = 'stale'
-                WHERE id IN (
-                    SELECT memories.id
-                    FROM memories
-                    JOIN memory_workspaces ON memory_workspaces.memory_id = memories.id
-                    WHERE memories.type = 'plan'
-                      AND memories.status = 'active'
-                      AND memories.updated_at < %s
-                      AND memory_workspaces.workspace_id = %s
-                )
-            """
-            params = (cutoff, workspace_id)
-        with self._connection.cursor() as cursor:
-            cursor.execute(query, params)
-            return _rowcount(cursor)
-
-    def list_external_links(self) -> list[ExternalLinkRecord]:
-        with self._connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT memories.id, memories.status, links.target_id, memory_workspaces.workspace_id
-                FROM memories
-                JOIN links ON links.source_id = memories.id
-                LEFT JOIN memory_workspaces ON memory_workspaces.memory_id = memories.id
-                WHERE links.target_id LIKE 'ext:%%'
-                """
-            )
-            rows = cursor.fetchall()
-        return [
-            ExternalLinkRecord(
-                memory_id=str(row[0]),
-                status=None if row[1] is None else str(row[1]),
-                target_id=str(row[2])[4:],
-                workspace_id=None if row[3] is None else str(row[3]),
-            )
-            for row in rows
-        ]
-
-    def update_memory_statuses(
-        self,
-        memory_ids: Sequence[str],
-        *,
-        status: str,
-        current_status: str | None = None,
-    ) -> None:
-        if not memory_ids:
-            return
-        placeholders = ",".join("%s" for _ in memory_ids)
-        params: list[object] = [status, *sorted(memory_ids)]
-        query = f"UPDATE memories SET status = %s WHERE id IN ({placeholders})"
-        if current_status is not None:
-            query += " AND status = %s"
-            params.append(current_status)
-        with self._connection.cursor() as cursor:
-            cursor.execute(query, tuple(params))
 
     def list_lineage_memories(self) -> list[LineageMemoryRecord]:
         with self._connection.cursor() as cursor:
