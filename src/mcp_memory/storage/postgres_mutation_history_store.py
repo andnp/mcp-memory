@@ -464,6 +464,14 @@ def _datetime_value(value: object) -> datetime | None:
     return None if value is None else datetime.fromisoformat(str(value))
 
 
+def _expiry_value(value: object):
+    # An unreadable expiry reads as never expiring, so the protection fails closed.
+    try:
+        return _datetime_value(value)
+    except ValueError:
+        return None
+
+
 def _json_text(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
 
@@ -531,7 +539,7 @@ def _protection_from_row(row: tuple[object, ...]) -> Protection:
         reason=str(row[2]),
         actor_id=_optional_text(row[3]),
         created_at=_datetime_value(row[4]),
-        expires_at=_datetime_value(row[5]),
+        expires_at=_expiry_value(row[5]),
     )
 
 

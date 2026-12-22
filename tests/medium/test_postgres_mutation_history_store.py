@@ -36,6 +36,22 @@ def test_postgres_protection_on_missing_memory_round_trips_and_removes(
     assert repository.get_protections(memory_id) == []
 
 
+def test_postgres_protection_with_an_unreadable_expiry_stays_in_force(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """
+    A damaged expiry must not silently lift a protection.
+    """
+    repository = PostgresMutationHistoryStore(postgres_manager)
+    memory_id = UUID("00000000-0000-0000-0000-000000000012")
+    repository.set_protection(Protection(memory_id=memory_id, mode=ProtectionMode.PINNED_ACTIVE, reason="damaged"))
+    with postgres_manager.open_connection() as connection, connection.cursor() as cursor:
+        cursor.execute("UPDATE memory_protections SET expires_at = 'soon' WHERE memory_id = %s", (str(memory_id),))
+        connection.commit()
+
+    assert [stored.expires_at for stored in repository.get_protections(memory_id)] == [None]
+
+
 def test_postgres_mutation_history_migration_remains_additive() -> None:
     migration = next(migration for migration in POSTGRES_MIGRATIONS if migration.version == 11)
     assert POSTGRES_SCHEMA_VERSION == 38
