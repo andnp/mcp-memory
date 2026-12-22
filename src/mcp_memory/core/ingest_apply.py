@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from mcp_memory.core.ingest_candidates import CandidateReader
-from mcp_memory.core.ingest_decision import CreateDecision, IngestThought
-from mcp_memory.core.ingest_provenance import build_ingest_created_metadata
+from mcp_memory.core.ingest_decision import AppendDecision, CreateDecision, IngestThought
+from mcp_memory.core.ingest_provenance import build_ingest_appended_metadata, build_ingest_created_metadata
 from mcp_memory.core.ports.memory import MemoryMutationPort
 from mcp_memory.core.task_handlers.agentic_guardrails import ingest_memory_quality_error
 
@@ -51,6 +51,35 @@ def apply_create(context: IngestWriteContext, decision: CreateDecision):
     )
     assert record is not None
     return IngestOutcome(decision.entry_ids, "created", record.id, record.title)
+
+
+def apply_append(context: IngestWriteContext, decision: AppendDecision):
+    target = context.repository.get_memory(decision.memory_id)
+    if target is None or target.status != "active":
+        return IngestOutcome(decision.entry_ids, "released_unhandled", reason="append target is not active")
+    quality_error = ingest_memory_quality_error(
+        title=target.title,
+        content=decision.content,
+        summary=decision.corrected_summary,
+    )
+    if quality_error is not None:
+        return IngestOutcome(decision.entry_ids, "released_unhandled", reason=quality_error)
+    content = target.content
+    if decision.content not in content:
+        content = f"{content.rstrip()}\n\n{decision.content}"
+    updated = context.repository.update_memory(
+        target.id,
+        content=content,
+        summary=decision.corrected_summary,
+        workspace_ids=sorted({*target.workspace_ids, *_thought_workspace_ids(context, decision.entry_ids)}),
+        metadata=build_ingest_appended_metadata(
+            task_id=context.task_id,
+            entry_ids=list(decision.entry_ids),
+            metadata=target.metadata,
+        ),
+    )
+    assert updated is not None
+    return IngestOutcome(decision.entry_ids, "appended", updated.id, updated.title)
 
 
 def _thought_workspace_ids(context: IngestWriteContext, entry_ids: tuple[int, ...]):
