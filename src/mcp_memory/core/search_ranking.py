@@ -193,7 +193,7 @@ class ScoreComponents:
         score *= self.authority_multiplier
         score *= self.degradation_multiplier
         score *= self.signal_multiplier
-        return min(max(score, 0.0), 1.0)
+        return max(score, 0.0)
 
 
 class RankingEngine:
