@@ -18,6 +18,7 @@ WITH reads AS (
     SELECT memory_id, created_at, duration_ms
     FROM memory_tool_events
     WHERE event_kind = 'read'
+      AND caller_kind = 'external'
       AND memory_id IS NOT NULL
       AND created_at >= %(since)s
 )
@@ -32,6 +33,7 @@ JOIN LATERAL (
     SELECT search.query_text, search.workspace_id, search.result_rank
     FROM memory_tool_events search
     WHERE search.event_kind = 'search'
+      AND search.caller_kind = 'external'
       AND search.memory_id = reads.memory_id
       AND search.created_at <= reads.created_at
       AND reads.created_at - search.created_at <= %(window)s
