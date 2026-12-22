@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from threading import get_ident
+from threading import Barrier, BrokenBarrierError, get_ident
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -421,3 +422,30 @@ def test_diagnostics_preserve_missing_hydration_and_degraded_state() -> None:
     assert diagnostics.missing_record_ids == ["missing"]
     assert diagnostics.missing_record_count == 1
     assert diagnostics.to_payload()["missing_record_ids"] == ["missing"]
+
+
+def test_simultaneous_first_searches_share_one_pipeline() -> None:
+    """
+    Two searches that arrive before the pipeline exists build it once. Building it loads
+    the reranker model, so a second build would double the slowest part of a cold start.
+    """
+    both_building = Barrier(2)
+    pipelines: list[FakePipeline] = []
+
+    def build() -> memory_retrieval.MemoryRecordSearchPipeline:
+        try:
+            both_building.wait(timeout=0.5)
+        except BrokenBarrierError:
+            pass
+        pipelines.append(FakePipeline())
+        return cast(memory_retrieval.MemoryRecordSearchPipeline, pipelines[-1])
+
+    facade = MemoryRetrievalFacade(cast(MemoryRepositoryPort, object()), pipeline_factory=build)
+
+    with ThreadPoolExecutor(2) as pool:
+        searches = [pool.submit(facade.search_sync, query, limit=1) for query in ("first", "second")]
+        for search in searches:
+            search.result()
+
+    assert len(pipelines) == 1
+    assert sorted(query for query, _limit, _filters in pipelines[0].calls) == ["first", "second"]

@@ -6,6 +6,7 @@ import logging
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from threading import Lock
 from time import perf_counter
 from typing import Any, Protocol
 
@@ -496,6 +497,7 @@ class MemoryRetrievalFacade:
     ) -> None:
         self._native_search = native_search
         self._pipeline = pipeline
+        self._pipeline_lock = Lock()
         self._query_embedding_cache = (
             query_embedding_cache
             if query_embedding_cache is not None
@@ -739,9 +741,10 @@ class MemoryRetrievalFacade:
         return self._native_method("resolve_memory_id")(memory_id)
 
     def _resolve_pipeline(self) -> MemoryRecordSearchPipeline:
-        if self._pipeline is None:
-            self._pipeline = self._build_pipeline()
-        return self._pipeline
+        with self._pipeline_lock:
+            if self._pipeline is None:
+                self._pipeline = self._build_pipeline()
+            return self._pipeline
 
     def _build_pipeline(self) -> MemoryRecordSearchPipeline:
         token = _ACTIVE_QUERY_EMBEDDING_CACHE.set(self._query_embedding_cache)
