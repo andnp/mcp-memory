@@ -6,12 +6,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
 import mcp_memory.core.journal_operations as journal_operations_module
 import mcp_memory.daemon_app as daemon_app_module
+import mcp_memory.daemon_background as daemon_background
 from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.daemon_ports import WritebackDependencies
 from mcp_memory.storage.shared_read_cache import SharedReadCache
@@ -19,10 +20,8 @@ from mcp_memory.storage.shared_read_cache import SharedReadCache
 pytestmark = pytest.mark.small
 
 
-def test_flush_record_thought_writeback_once_noops_without_writeback_capability(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The app wrapper does not flush when composition found no writeback port."""
+def test_flush_record_thought_writeback_once_noops_without_writeback_capability() -> None:
+    """The flush does nothing when composition found no writeback port."""
 
     daemon = SimpleNamespace(writeback=None)
     flush_calls: list[str] = []
@@ -32,9 +31,7 @@ def test_flush_record_thought_writeback_once_noops_without_writeback_capability(
         flush_calls.append("called")
         raise AssertionError("writeback helper should not run when cache mode is inactive")
 
-    monkeypatch.setattr(daemon_app_module, "flush_record_thought_writeback_outbox", _unexpected_flush)
-
-    assert daemon_app_module._flush_record_thought_writeback_once(daemon) == 0
+    assert daemon_background.flush_record_thought_writeback_once(cast(Any, daemon), flush_fn=_unexpected_flush) == 0
     assert flush_calls == []
 
 
@@ -64,7 +61,6 @@ async def test_backup_loop_skips_recent_postgres_startup_snapshot(
 
     The test exercises the Postgres suffix selection through the loop.
     """
-    import mcp_memory.daemon_background as daemon_background
     from mcp_memory.config import Config
 
     backup_dir = tmp_path / "backups"
@@ -94,7 +90,7 @@ async def test_backup_loop_skips_recent_postgres_startup_snapshot(
     monkeypatch.setattr(daemon_background, "create_and_prune_postgres_backup", _unexpected_backup)
 
     with pytest.raises(KeyboardInterrupt):
-        await daemon_app_module._run_periodic_backup_loop(daemon)
+        await daemon_background.run_periodic_backup_loop(cast(Any, daemon))
 
     assert backup_calls == []
 
@@ -117,13 +113,13 @@ async def test_record_thought_writeback_flush_loop_runs_immediately_then_polls(
             second_call.set()
         return 0
 
-    monkeypatch.setattr(daemon_app_module, "_flush_record_thought_writeback_once", _fake_flush_once)
+    monkeypatch.setattr(daemon_background, "flush_record_thought_writeback_once", _fake_flush_once)
 
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="daemon-app-test")
     started_at = time.monotonic()
     task = asyncio.create_task(
-        daemon_app_module._run_record_thought_writeback_flush_loop(
-            SimpleNamespace(),
+        daemon_background.run_record_thought_writeback_flush_loop(
+            cast(Any, SimpleNamespace()),
             executor=executor,
             poll_seconds=0.5,
         )
@@ -191,8 +187,8 @@ async def test_record_thought_writeback_flush_loop_shutdown_does_not_wait_for_ti
 
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="daemon-app-shutdown-test")
     task = asyncio.create_task(
-        daemon_app_module._run_record_thought_writeback_flush_loop(
-            daemon,
+        daemon_background.run_record_thought_writeback_flush_loop(
+            cast(Any, daemon),
             executor=executor,
             poll_seconds=60.0,
         )

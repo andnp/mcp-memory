@@ -6,7 +6,6 @@ import logging
 import os
 import signal
 import time
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -16,18 +15,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from mcp_memory.config import resolve_workspace_id, resolve_workspace_root
-from mcp_memory.core.journal_operations import flush_record_thought_writeback_outbox
-from mcp_memory.daemon_background import (
-    RECORD_THOUGHT_WRITEBACK_FLUSH_INTERVAL_SECONDS,
-)
 from mcp_memory.daemon_background import (
     consume_embedding_warmup_result as _background_consume_embedding_warmup_result,
 )
 from mcp_memory.daemon_background import (
     ensure_dashboard_frontend_ready as _background_ensure_dashboard_frontend_ready,
-)
-from mcp_memory.daemon_background import (
-    flush_record_thought_writeback_once as _background_flush_record_thought_writeback_once,
 )
 from mcp_memory.daemon_background import (
     warm_embedding_model as _background_warm_embedding_model,
@@ -54,7 +46,6 @@ logger = logging.getLogger(__name__)
 # embedding-model init) for every reconnect that raced the shutdown.
 _IDLE_SHUTDOWN_DELAY_SECONDS = 15.0
 _HTTP_ACTIVITY_GRACE_SECONDS = 60.0
-_RECORD_THOUGHT_WRITEBACK_FLUSH_INTERVAL_SECONDS = RECORD_THOUGHT_WRITEBACK_FLUSH_INTERVAL_SECONDS
 _REQUEST_WORKSPACE_ROOT_KEY = "__workspace_root"
 _REQUEST_SESSION_ID_KEY = "__session_id"
 
@@ -167,36 +158,6 @@ async def _cancel_background_task(app: FastAPI, task_name: str) -> None:
     with suppress(asyncio.CancelledError):
         await task
     setattr(app.state, task_name, None)
-
-
-async def _run_periodic_backup_loop(runtime) -> None:
-    from mcp_memory.daemon_background import run_periodic_backup_loop
-
-    await run_periodic_backup_loop(runtime)
-
-
-def _flush_record_thought_writeback_once(runtime) -> int:
-    return _background_flush_record_thought_writeback_once(
-        runtime,
-        flush_fn=flush_record_thought_writeback_outbox,
-    )
-
-
-async def _run_record_thought_writeback_flush_loop(
-    runtime,
-    *,
-    executor: ThreadPoolExecutor,
-    poll_seconds: float = _RECORD_THOUGHT_WRITEBACK_FLUSH_INTERVAL_SECONDS,
-) -> None:
-    loop = asyncio.get_running_loop()
-    while True:
-        try:
-            await loop.run_in_executor(executor, _flush_record_thought_writeback_once, runtime)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.warning("Record-thought writeback flush loop failed", exc_info=True)
-        await asyncio.sleep(poll_seconds)
 
 
 def create_daemon_app(

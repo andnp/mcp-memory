@@ -769,7 +769,7 @@ async def test_postgres_backup_loop_takes_a_postgres_snapshot(
     """The typed daemon bundle snapshots Postgres storage instead of skipping it."""
 
     from mcp_memory.config import Config
-    from mcp_memory.daemon_app import _run_periodic_backup_loop
+    from mcp_memory.daemon_background import run_periodic_backup_loop
 
     dumped: list[str] = []
 
@@ -800,7 +800,7 @@ async def test_postgres_backup_loop_takes_a_postgres_snapshot(
         )
 
         with pytest.raises(KeyboardInterrupt):
-            await asyncio.wait_for(_run_periodic_backup_loop(daemon), timeout=5.0)
+            await asyncio.wait_for(run_periodic_backup_loop(cast(Any, daemon)), timeout=5.0)
 
     assert len(dumped) == 1
 
