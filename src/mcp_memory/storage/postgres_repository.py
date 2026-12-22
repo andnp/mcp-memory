@@ -800,17 +800,22 @@ class PostgresRelationalMemoryRepository:
             )
 
         params.append(limit)
+        # Ranking reads a stored document once per token unless a plain copy is made first;
+        # OFFSET 0 stops the planner from folding that copy back into each read.
         query_sql = (
             """
             SELECT DISTINCT memories.id,
                 memories.updated_at,
                 (
-                    SELECT COALESCE(SUM(ts_rank_cd(memory_search_documents.search_document, token_query)), 0.0)
+                    SELECT COALESCE(SUM(ts_rank_cd(plain.document, token_query)), 0.0)
                     FROM unnest(ARRAY(SELECT plainto_tsquery('simple', token) FROM unnest(%s::text[]) AS token)) AS token_query
-                    WHERE memory_search_documents.search_document @@ token_query
+                    WHERE plain.document @@ token_query
                 ) AS rank
             FROM memory_search_documents
             JOIN memories ON memories.id = memory_search_documents.memory_id
+            CROSS JOIN LATERAL (
+                SELECT memory_search_documents.search_document || ''::tsvector AS document OFFSET 0
+            ) AS plain
             """
             + (" ".join(joins) + " " if joins else "")
             + "WHERE "
