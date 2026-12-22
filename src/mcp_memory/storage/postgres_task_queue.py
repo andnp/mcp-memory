@@ -163,7 +163,11 @@ class PostgresTaskQueue:
         if self._sessions is None:
             return None
         claimed_at = time.time() if now is None else now
-        clauses = ["status = 'pending'", "available_at <= %s"]
+        clauses = [
+            "status = 'pending'",
+            "available_at <= %s",
+            "task_name NOT IN (SELECT task_name FROM paused_agents)",
+        ]
         params: list[object] = [claimed_at]
         if workspace_id is None:
             clauses.append("workspace_id IS NULL")
