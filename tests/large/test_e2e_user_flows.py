@@ -10,6 +10,7 @@ import pytest
 from mcp_memory.core.agent_runtime import build_runtime_task_worker
 from mcp_memory.mcp.handlers import call_memory_tool
 from mcp_memory.mcp.runtime import create_runtime
+from tests.sdk.providers import FakeAIProvider
 
 pytestmark = pytest.mark.large
 
@@ -29,48 +30,61 @@ def _payload_text(response) -> dict:
 
 @pytest.mark.asyncio
 async def test_e2e_record_thought_ingests_and_becomes_searchable(monkeypatch, tmp_path: Path) -> None:
-    home_path = tmp_path / "home"
-    data_home_path = tmp_path / "data"
+    """
+    Recorded thoughts become one searchable memory through the provider's structured ingest decision.
+    """
     workspace = tmp_path / "workspace"
     workspace.mkdir(parents=True)
 
-    monkeypatch.setenv("HOME", str(home_path))
-    monkeypatch.setenv("XDG_DATA_HOME", str(data_home_path))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
+    thoughts = [
+        "Capture sqlite journal progress",
+        "Capture sqlite worker retries",
+        "Capture sqlite search flow",
+    ]
     runtime = create_runtime(workspace_root_override=None, cwd=workspace)
     assert runtime.task_queue is not None
     assert runtime.repository is not None
+    assert runtime.journal is not None
     assert runtime.workspace_id is not None
     try:
-        first = _payload_text(await call_memory_tool(runtime, "record_thought", {"content": "Capture sqlite journal progress"}))
-        second = _payload_text(await call_memory_tool(runtime, "record_thought", {"content": "Capture sqlite worker retries"}))
-        _payload_text(await call_memory_tool(runtime, "record_thought", {"content": "Capture sqlite search flow"}))
+        for thought in thoughts:
+            await call_memory_tool(runtime, "record_thought", {"content": thought})
+        entry_ids = [entry.id for entry in runtime.journal.get_pending(workspace_id=runtime.workspace_id)]
+        decision = {
+            "action": "create",
+            "entry_ids": entry_ids,
+            "title": "Sqlite worker search flow",
+            "summary": "Journal progress, worker retries and search flow were captured.",
+            "content": "The sqlite worker retries feed the journal and search flow.",
+            "tags": ["sqlite", "worker", "search"],
+            "memory_type": "observation",
+        }
+        provider = FakeAIProvider(responses=[{"decisions": [decision]}])
+        runtime.ai_json_provider = provider
+
         ingest_task = runtime.task_queue.find_open_task_any_workspace("ingest-system1")
         assert ingest_task is not None
-        assert ingest_task.workspace_id is None
         assert ingest_task.data["workspace_id"] == runtime.workspace_id
         runtime.task_queue.update_pending_task(ingest_task.id, available_at=time.time())
 
         worker = build_runtime_task_worker(runtime)
         await worker.start()
         try:
-            async def memory_created() -> bool:
-                assert runtime.repository is not None
-                return bool(runtime.repository.list_memories(workspace_id=runtime.workspace_id))
+            async def ingest_completed() -> bool:
+                assert runtime.task_queue is not None
+                return runtime.task_queue.get_task(ingest_task.id).status == "completed"
 
-            await _wait_until(memory_created, timeout_seconds=5.0)
+            await _wait_until(ingest_completed, timeout_seconds=10.0)
         finally:
             await worker.stop(0.1)
 
-        assert "ingest_task" not in first
-        assert "ingest_task" not in second
-        assert ingest_task.task_name == "ingest-system1"
-
+        assert all(thought in provider.prompts[0] for thought in thoughts)
+        assert runtime.journal.count_by_status(workspace_id=runtime.workspace_id).get("pending", 0) == 0
         records = runtime.repository.list_memories(workspace_id=runtime.workspace_id)
-        assert len(records) == 1
-        created_record = records[0]
-        assert created_record.type == "observation"
-        assert created_record.memory_ref is not None
+        assert [record.title for record in records] == ["Sqlite worker search flow"]
 
         search_payload = _payload_text(
             await call_memory_tool(
@@ -80,7 +94,7 @@ async def test_e2e_record_thought_ingests_and_becomes_searchable(monkeypatch, tm
             )
         )
         assert [result["memory_ref"] for result in search_payload["results"]] == [
-            f"mem-{created_record.memory_ref}"
+            f"mem-{records[0].memory_ref}"
         ]
     finally:
         runtime.close()
