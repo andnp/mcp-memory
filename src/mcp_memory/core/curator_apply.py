@@ -5,12 +5,13 @@ from dataclasses import dataclass
 from uuid import UUID, uuid5
 
 from mcp_memory.core.curation_models import CurationVerificationDescriptor, VerificationOperation
-from mcp_memory.core.curation_verifier import MERGE_LINK_CONTEXT
+from mcp_memory.core.curation_verifier import MERGE_LINK_CONTEXT, SPLIT_LINK_CONTEXT, SPLIT_LINK_TYPE
 from mcp_memory.core.curator_decision import (
     ArchiveDecision,
     CuratorDecision,
     MergeDecision,
     RewriteDecision,
+    SplitDecision,
 )
 from mcp_memory.core.curator_group import CuratorGroup
 from mcp_memory.curation_action_uow import (
@@ -46,6 +47,8 @@ def apply_decisions(context: CuratorWriteContext, decisions: Sequence[CuratorDec
             outcomes.append(_apply_archive(context, decision))
         elif isinstance(decision, MergeDecision):
             outcomes.append(_apply_merge(context, decision))
+        elif isinstance(decision, SplitDecision):
+            outcomes.append(_apply_split(context, decision))
     return outcomes
 
 
@@ -114,6 +117,57 @@ def _apply_merge(context: CuratorWriteContext, decision: MergeDecision):
         return MutationResult("merge_memories", list(memory_ids), descriptor)
 
     return _execute(context, "merge_memories", memory_ids, decision.reason, apply, guard_links=True)
+
+
+def _apply_split(context: CuratorWriteContext, decision: SplitDecision):
+    split_group_id = str(uuid5(context.run_id, f"split:{decision.memory_id}"))
+    child_ids = [str(uuid5(UUID(split_group_id), str(index))) for index in range(1, len(decision.parts) + 1)]
+
+    def apply(transaction: CurationTransaction):
+        original = transaction.get_memory(decision.memory_id)
+        if original is None:
+            raise CurationActionStaleError("the split target is missing")
+        for index, (child_id, part) in enumerate(zip(child_ids, decision.parts, strict=True), start=1):
+            transaction.create_memory(
+                memory_id=child_id,
+                title=part.title,
+                summary=part.summary,
+                content=part.content,
+                tags=list(part.tags),
+                memory_type=original.type,
+                workspace_ids=list(original.workspace_ids),
+                metadata={
+                    "split_from_memory_id": original.id,
+                    "split_from_memory_title": original.title,
+                    "split_group_id": split_group_id,
+                    "split_part_index": index,
+                    "split_part_count": len(child_ids),
+                    "split_child_memory_ids": child_ids,
+                    "split_sibling_memory_ids": [other for other in child_ids if other != child_id],
+                },
+            )
+            transaction.add_link(child_id, original.id, SPLIT_LINK_TYPE, SPLIT_LINK_CONTEXT)
+        transaction.update_memory(
+            original.id,
+            status="archived",
+            metadata={
+                **original.metadata,
+                "split_group_id": split_group_id,
+                "split_child_memory_ids": child_ids,
+                "split_child_count": len(child_ids),
+            },
+        )
+        descriptor = CurationVerificationDescriptor(
+            operation="split_memory",
+            target_ids=[UUID(original.id)],
+            target_id=UUID(original.id),
+            child_ids=[UUID(value) for value in child_ids],
+            split_group_id=split_group_id,
+            child_count=len(child_ids),
+        )
+        return MutationResult("split_memory", [original.id, *child_ids], descriptor)
+
+    return _execute(context, "split_memory", (decision.memory_id,), decision.reason, apply, guard_links=True)
 
 
 def _descriptor(operation: VerificationOperation, memory_id: str):
