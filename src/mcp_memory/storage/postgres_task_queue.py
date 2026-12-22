@@ -1018,6 +1018,8 @@ class PostgresTaskQueue:
                 summary.retry_runs += 1
             result = coerce_task_run_result(row[8])
             summary.total_lines_compressed += result.lines_compressed or 0
+            if row[4] in ("completed", "failed", "cancelled") and summary.last_terminal_completed_at is None:
+                summary.last_terminal_completed_at = _as_float(row[6])
             if summary.last_completed_at is None:
                 summary.last_status = str(row[4])
                 summary.last_started_at = _as_float(row[5])

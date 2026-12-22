@@ -72,6 +72,7 @@ class TaskRunSummary:
     last_status: str | None = None
     last_started_at: float | None = None
     last_completed_at: float | None = None
+    last_terminal_completed_at: float | None = None
     last_error: str | None = None
     last_result: TaskRunResult = field(default_factory=TaskRunResult)
     avg_duration_seconds: float = 0.0
