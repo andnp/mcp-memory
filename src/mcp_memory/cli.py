@@ -106,7 +106,15 @@ def _start_daemon(
         port=resolved_port,
         enable_idle_shutdown=True,
     )
-    config = uvicorn.Config(app, host=host, port=resolved_port, log_level="warning", access_log=False)
+    # uvicorn's own logging setup closes every existing handler, including the stored log's.
+    config = uvicorn.Config(
+        app,
+        host=host,
+        port=resolved_port,
+        log_config=None,
+        log_level="warning",
+        access_log=False,
+    )
     server = uvicorn.Server(config)
     try:
         asyncio.run(server.serve())
