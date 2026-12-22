@@ -151,6 +151,36 @@ def test_gc_delete_cleans_projections_embeddings_links_and_protection(
     ) == []
 
 
+@pytest.mark.parametrize(
+    ("expires_at", "kept"),
+    [("", True), ("0 soon", True), ("2999-01-01T00:00:00+00:00", True), ("2020-01-01T00:00:00+00:00", False)],
+    ids=["empty", "garbage", "unexpired", "expired"],
+)
+def test_gc_deletes_only_when_no_protection_is_in_force(
+    postgres_manager: PostgresConnectionManager, expires_at: str, kept: bool
+) -> None:
+    """
+    An expiry that cannot be read must never let a protected memory be deleted for good.
+    """
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    assert repository.create_memory("Guarded", "Old archived memory.", ["workspace-a"], memory_id="guarded")
+    _archive_old(repository, postgres_manager, "guarded")
+    execute_postgres(
+        postgres_manager,
+        "INSERT INTO memory_protections (memory_id, mode, reason, created_at, expires_at) VALUES (%s, %s, %s, %s, %s)",
+        ("guarded", "pinned_active", "test protection", datetime.now(UTC).isoformat(), expires_at),
+    )
+
+    result = PostgresMaintenanceHousekeeping(postgres_manager).execute(
+        lambda transaction: transaction.gc_archived_memories(
+            cutoff=datetime.now(UTC) - timedelta(days=90), batch_size=10, mode="delete"
+        )
+    )
+
+    assert (result["skipped_protected"], result["deleted"]) == ((1, 0) if kept else (0, 1))
+    assert (repository.get_memory("guarded") is not None) is kept
+
+
 def test_sweeper_uses_configured_delete_mode(postgres_manager: PostgresConnectionManager) -> None:
     """Uses the configured memory GC mode through the storage port."""
     repository = PostgresRelationalMemoryRepository(postgres_manager)

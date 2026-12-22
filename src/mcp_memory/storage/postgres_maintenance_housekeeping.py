@@ -11,6 +11,7 @@ from mcp_memory.core.ports.maintenance import (
     MaintenanceHousekeepingPort,
     MaintenanceHousekeepingTransaction,
 )
+from mcp_memory.mutation_history import is_protection_active
 from mcp_memory.storage.session import DbConnectionLike, SessionManager
 
 _ResultT = TypeVar("_ResultT")
@@ -129,6 +130,11 @@ class _PostgresMaintenanceHousekeepingTransaction:
                 deleted += _rowcount(cursor)
         return {"scanned": scanned, "deleted": deleted, "deleted_link_examples": examples}
 
+    def _is_protected(self, memory_id: str):
+        with self._connection.cursor() as cursor:
+            cursor.execute("SELECT expires_at FROM memory_protections WHERE memory_id = %s", (memory_id,))
+            return any(is_protection_active(expires_at) for (expires_at,) in cursor.fetchall())
+
     def gc_archived_memories(
         self,
         *,
@@ -137,17 +143,10 @@ class _PostgresMaintenanceHousekeepingTransaction:
         mode: str,
     ) -> ArchivedMemoryGcResult:
         cutoff_text = cutoff.astimezone(UTC).isoformat()
-        now_text = datetime.now(UTC).isoformat()
         with self._connection.cursor() as cursor:
             cursor.execute(
                 """
                 SELECT memories.id,
-                       EXISTS (
-                           SELECT 1
-                           FROM memory_protections
-                           WHERE memory_protections.memory_id = memories.id
-                             AND (memory_protections.expires_at IS NULL OR memory_protections.expires_at > %s)
-                       ) AS is_protected,
                        EXISTS (
                            SELECT 1
                            FROM links
@@ -161,14 +160,14 @@ class _PostgresMaintenanceHousekeepingTransaction:
                 ORDER BY memories.archived_at ASC, memories.id ASC
                 LIMIT %s
                 """,
-                (now_text, cutoff_text, batch_size),
+                (cutoff_text, batch_size),
             )
             rows = cursor.fetchall()
         eligible_ids: list[str] = []
         skipped_protected = 0
         skipped_linked = 0
-        for memory_id, is_protected, has_non_supersedes_link in rows:
-            if bool(is_protected):
+        for memory_id, has_non_supersedes_link in rows:
+            if self._is_protected(str(memory_id)):
                 skipped_protected += 1
             elif bool(has_non_supersedes_link):
                 skipped_linked += 1
@@ -179,6 +178,11 @@ class _PostgresMaintenanceHousekeepingTransaction:
         if mode == "delete":
             for memory_id in eligible_ids:
                 with self._connection.cursor() as cursor:
+                    # Adding a protection takes the same row lock, so none can appear before the delete.
+                    cursor.execute("SELECT id FROM memories WHERE id = %s FOR UPDATE", (memory_id,))
+                if self._is_protected(memory_id):
+                    continue
+                with self._connection.cursor() as cursor:
                     cursor.execute(
                         """
                         DELETE FROM memories
@@ -188,18 +192,12 @@ class _PostgresMaintenanceHousekeepingTransaction:
                           AND archived_at < %s
                           AND NOT EXISTS (
                               SELECT 1
-                              FROM memory_protections
-                              WHERE memory_protections.memory_id = memories.id
-                                AND (memory_protections.expires_at IS NULL OR memory_protections.expires_at > %s)
-                          )
-                          AND NOT EXISTS (
-                              SELECT 1
                               FROM links
                               WHERE (links.source_id = memories.id OR links.target_id = memories.id)
                                 AND links.type <> 'SUPERSEDES'
                           )
                         """,
-                        (memory_id, cutoff_text, now_text),
+                        (memory_id, cutoff_text),
                     )
                     deleted = _rowcount(cursor)
                 if deleted != 1:
