@@ -2447,7 +2447,7 @@ def test_bootstrap_background_tasks_uses_thirty_minute_curator_cadence(monkeypat
     assert scheduled.data["interval_seconds"] == 1800.0
 
 
-def test_bootstrap_background_tasks_refreshes_stale_recurring_cadence(monkeypatch, db_manager) -> None:
+def test_bootstrap_background_tasks_refreshes_stale_interval_without_moving_due_time(monkeypatch, db_manager) -> None:
     queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
@@ -2482,7 +2482,7 @@ def test_bootstrap_background_tasks_refreshes_stale_recurring_cadence(monkeypatc
     refreshed = queue.get_task(stale.id)
     assert refreshed.status == "pending"
     assert refreshed.data["interval_seconds"] == RECURRING_TASK_INTERVAL_SECONDS[CURATOR_TASK_NAME]
-    assert refreshed.available_at == pytest.approx(1200.0 + RECURRING_TASK_INTERVAL_SECONDS[CURATOR_TASK_NAME])
+    assert refreshed.available_at == pytest.approx(22800.0)
 
 
 def test_bootstrap_background_tasks_applies_jitter_to_new_recurring_tasks(monkeypatch, db_manager) -> None:
