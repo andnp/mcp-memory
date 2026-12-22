@@ -8,7 +8,6 @@ from time import perf_counter
 from typing import cast
 
 from mcp_memory.application.cache_policy import (
-    _CACHE_SEARCH_EPOCHS_FIELD,
     _CACHE_VALIDATION_TOKENS_FIELD,
     _begin_inflight_search_coalescing,
     _compact_cached_read_payload,
@@ -20,10 +19,8 @@ from mcp_memory.application.cache_policy import (
     _load_validated_cached_read_hit,
     _resolve_read_cache_validation_token,
     _resolve_read_cache_validation_tokens,
-    _resolve_search_epochs,
     _shared_read_cache_enabled,
     _store_cached_read_response,
-    _store_cached_search_response,
     _warm_cached_search_projections,
     build_search_cache_request,
 )
@@ -360,13 +357,6 @@ def _search_memory_records(
     duration_ms = (perf_counter() - started_at) * 1000.0
     surfaced_memory_ids = [result.memory_id for result in results]
     _mark_results_surfaced(ctx, surfaced_memory_ids, caller_kind=caller_kind)
-    search_epochs = (
-        _resolve_search_epochs(ctx)
-        if _shared_read_cache_enabled(
-            ctx, caller_kind=caller_kind, debug_enabled=debug_enabled
-        )
-        else None
-    )
     telemetry.record_search(
         caller_kind=caller_kind,
         query=query,
@@ -435,24 +425,11 @@ def _search_memory_records(
         payload["requested_limit"] = execution_arguments["limit"]
         payload["expanded_result_window"] = len(results) > execution_arguments["limit"]
         payload["returned_result_count"] = len(results)
-    if _shared_read_cache_enabled(
-        ctx, caller_kind=caller_kind, debug_enabled=debug_enabled
-    ):
-        _store_cached_search_response(
-            ctx,
-            cache_request,
-            payload,
-            validation_tokens=validation_tokens,
-            search_epochs=search_epochs,
-        )
     _finish_inflight_search_coalescing(
         ctx,
         inflight_search,
         payload=payload
-        | {
-            _CACHE_VALIDATION_TOKENS_FIELD: validation_tokens,
-            _CACHE_SEARCH_EPOCHS_FIELD: search_epochs,
-        },
+        | {_CACHE_VALIDATION_TOKENS_FIELD: validation_tokens},
     )
     return payload
 

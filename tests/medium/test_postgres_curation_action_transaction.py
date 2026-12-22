@@ -29,7 +29,6 @@ from mcp_memory.storage.session import CursorLike
 from mcp_memory.storage.shared_read_cache import (
     SharedReadCache,
     SharedReadCacheProjectionUpsert,
-    SharedReadCacheSearchRequest,
 )
 from tests.support.postgres_queries import query_postgres
 
@@ -517,18 +516,9 @@ def test_postgres_descriptor_is_part_of_receipt_identity(postgres_storage_config
 
 
 def test_postgres_committed_action_invalidates_affected_derivative_caches(postgres_storage_config, tmp_path) -> None:
-    """A committed mutation drops cached read, projection, and search entries for its targets."""
+    """A committed mutation drops cached read and projection entries for its targets."""
     manager, _repository, run, first, _second = _seed(postgres_storage_config)
     cache = SharedReadCache(tmp_path / "shared-read-cache.sqlite3")
-    request = SharedReadCacheSearchRequest(
-        query="old content",
-        workspace_id="workspace",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-    )
     cache.store_read_response(str(first.id), {"status": "ok", "record": {"content": "old content"}}, validation_token="old")
     cache.store_projection_entries(
         [
@@ -539,7 +529,6 @@ def test_postgres_committed_action_invalidates_affected_derivative_caches(postgr
             )
         ]
     )
-    cache.store_search_response(request, {"status": "ok", "results": [{"memory_id": str(first.id)}]})
 
     def apply(transaction):
         transaction.update_memory(str(first.id), content="new content")
@@ -556,7 +545,6 @@ def test_postgres_committed_action_invalidates_affected_derivative_caches(postgr
 
     assert cache.load_read_response(str(first.id)) is None
     assert cache.load_projection_entry(str(first.id)) is None
-    assert cache.load_search_response(request) is None
     manager.close()
 
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 import gc
 import sqlite3
 import warnings
-from dataclasses import replace
 from pathlib import Path
 from threading import Event, Lock, Thread
 from types import SimpleNamespace
@@ -546,103 +545,7 @@ def _compact_projection_payload(payload: dict[str, object] | dict[str, str | flo
     }
 
 
-def test_search_memory_records_service_warms_shared_read_cache(tmp_path: Path) -> None:
-    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    ctx = _build_context(read_cache=cache, relational_search=SuccessfulSearchService())
-
-    response = search_memory_records_service(ctx, {"query": "warm cache"})
-
-    cached_payload = cache.load_search_response(
-        SharedReadCacheSearchRequest(
-            query="warm cache",
-            workspace_id="workspace-123",
-            limit=5,
-            adaptive_limit=True,
-            memory_type=None,
-            status=None,
-            include_superseded=False,
-            policy_version=MEMORY_SEARCH_POLICY_VERSION,
-        )
-    )
-
-    assert response["status"] == "ok"
-    assert cached_payload is not None
-    assert cached_payload["results"] == response["results"]
-    assert cached_payload["_cache_validation_tokens"] == {}
-    assert "_cache_validation_tokens" not in response
-
-
-def test_search_memory_records_service_does_not_reuse_default_policy_cache_entry(
-    tmp_path: Path,
-) -> None:
-    """Production searches bypass entries written under the legacy default policy."""
-    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    legacy_request = SharedReadCacheSearchRequest(
-        query="warm cache",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-    )
-    legacy_payload = {
-        "status": "ok",
-        "results": [{"memory_id": "legacy", "title": "Legacy result"}],
-    }
-    cache.store_search_response(legacy_request, legacy_payload)
-    search_service = CountingSearchService()
-    ctx = _build_context(read_cache=cache, relational_search=search_service)
-
-    response = search_memory_records_service(ctx, {"query": "warm cache"})
-
-    assert search_service.calls == 1
-    assert response["results"][0]["memory_ref"] == "memory-1"
-    assert cache.load_search_response(legacy_request) == legacy_payload
-
-
-def test_search_memory_records_service_uses_active_feature_fingerprint(
-    tmp_path: Path,
-) -> None:
-    """Enabled searchkernel policies use a distinct production cache identity."""
-    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    config = Config()
-    config.searchkernel.calibrated_fusion_enabled = True
-    ctx = _build_context(
-        read_cache=cache,
-        relational_search=SuccessfulSearchService(),
-        config=config,
-    )
-
-    response = search_memory_records_service(ctx, {"query": "warm cache"})
-    feature_request = SharedReadCacheSearchRequest(
-        query="warm cache",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version=MEMORY_SEARCH_POLICY_VERSION,
-        feature_fingerprint=config.searchkernel.active_feature_fingerprint(),
-    )
-    baseline_request = SharedReadCacheSearchRequest(
-        query="warm cache",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version=MEMORY_SEARCH_POLICY_VERSION,
-    )
-
-    assert cache.load_search_response(feature_request) is not None
-    assert cache.load_search_response(baseline_request) is None
-    assert response["status"] == "ok"
-
-
-def test_shared_read_cache_policy_identity_isolates_fresh_stale_and_inflight_paths(
+def test_shared_read_cache_policy_identity_isolates_inflight_searches(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -681,16 +584,7 @@ def test_shared_read_cache_policy_identity_isolates_fresh_stale_and_inflight_pat
     )
     payload = {"status": "ok", "results": [{"memory_id": "baseline"}]}
 
-    monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 10.0)
-    cache.store_search_response(baseline, payload)
-    monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 20.0)
 
-    assert cache.load_search_response(baseline) == payload
-    assert cache.load_search_response(policy_variant) is None
-    assert cache.load_search_response(feature_variant) is None
-    assert cache.load_search_response(baseline) == payload
-    assert cache.load_search_response(policy_variant) is None
-    assert cache.load_search_response(feature_variant) is None
 
     baseline_leader = cache.begin_inflight_search(baseline)
     baseline_follower = cache.begin_inflight_search(baseline)
@@ -715,56 +609,12 @@ def test_shared_read_cache_policy_identity_isolates_fresh_stale_and_inflight_pat
     assert cache.wait_for_inflight_search(baseline_follower) == payload
 
 
-def test_shared_read_cache_identity_includes_schema_and_ranking_workspace(
-    tmp_path: Path,
-) -> None:
-    """Schema and ranking context keep persistent search responses isolated."""
-    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    base = SharedReadCacheSearchRequest(
-        query="ranked query",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-    )
-    workspace_a = replace(base, ranking_workspace_id="workspace-a")
-    workspace_b = replace(base, ranking_workspace_id="workspace-b")
-
-    cache.store_search_response(base, {"results": [{"memory_id": "base"}]})
-    cache.store_search_response(workspace_a, {"results": [{"memory_id": "a"}]})
-    cache.store_search_response(workspace_b, {"results": [{"memory_id": "b"}]})
-
-    base_payload = cache.load_search_response(base)
-    workspace_a_payload = cache.load_search_response(workspace_a)
-    workspace_b_payload = cache.load_search_response(workspace_b)
-
-    assert base_payload is not None
-    assert workspace_a_payload is not None
-    assert workspace_b_payload is not None
-    assert base_payload["results"][0]["memory_id"] == "base"
-    assert workspace_a_payload["results"][0]["memory_id"] == "a"
-    assert workspace_b_payload["results"][0]["memory_id"] == "b"
-    assert base.normalized_params()["cache_schema_version"] == CACHE_SCHEMA_VERSION
-
-
 def test_shared_read_cache_schema_change_invalidates_persistent_derivatives(
     tmp_path: Path,
 ) -> None:
     """A persistent schema mismatch clears reusable cache derivatives."""
     path = tmp_path / "shared_read_cache.sqlite3"
     cache = SharedReadCache(path)
-    request = SharedReadCacheSearchRequest(
-        query="schema query",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-    )
-    cache.store_search_response(request, {"results": []})
     cache.store_read_response("memory-1", {"memory_id": "memory-1"})
     cache.store_projection_entries(
         [SharedReadCacheProjectionUpsert(memory_id="memory-1", payload={"memory_id": "memory-1"})]
@@ -778,22 +628,12 @@ def test_shared_read_cache_schema_change_invalidates_persistent_derivatives(
 
     reopened = SharedReadCache(path)
 
-    assert reopened.load_search_response(request) is None
     assert reopened.load_read_response("memory-1") is None
     assert reopened.load_projection_entry("memory-1") is None
 
 
-def test_shared_read_cache_invalidation_clears_exact_query_and_affected_entries(tmp_path: Path) -> None:
+def test_shared_read_cache_invalidation_clears_affected_entries(tmp_path: Path) -> None:
     cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    request = SharedReadCacheSearchRequest(
-        query="old query",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-    )
     cache.store_read_response("memory-1", {"status": "ok"}, validation_token="v1")
     cache.store_projection_entries(
         [
@@ -804,122 +644,17 @@ def test_shared_read_cache_invalidation_clears_exact_query_and_affected_entries(
             )
         ]
     )
-    cache.store_search_response(request, {"status": "ok", "results": []})
 
     cache.invalidate_for_mutation(["memory-1"])
 
     assert cache.load_read_response("memory-1") is None
     assert cache.load_projection_entry("memory-1") is None
-    assert cache.load_search_response(request) is None
-
-
-def test_shared_read_cache_purges_policy_identity_without_touching_other_derivatives(
-    tmp_path: Path,
-) -> None:
-    """Policy purge removes only search responses and preserves other caches."""
-    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    baseline = SharedReadCacheSearchRequest(
-        query="rollback query",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version="policy-v1",
-    )
-    target = SharedReadCacheSearchRequest(
-        query="rollback query",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version="policy-v2",
-        feature_fingerprint="calibrated-fusion",
-    )
-    other = SharedReadCacheSearchRequest(
-        query="rollback query",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version="policy-v2",
-        feature_fingerprint="query-expansion",
-    )
-    cache.store_search_response(baseline, {"results": [{"memory_id": "baseline"}]})
-    cache.store_search_response(target, {"results": [{"memory_id": "target"}]})
-    cache.store_search_response(other, {"results": [{"memory_id": "other"}]})
-    cache.store_read_response("memory-1", {"status": "ok"}, validation_token="token-1")
-    cache.store_projection_entries(
-        [
-            SharedReadCacheProjectionUpsert(
-                memory_id="memory-1",
-                payload=_projection_payload(
-                    "memory-1", title="Projection", summary="Preserved projection"
-                ),
-                validation_token="token-1",
-            )
-        ]
-    )
-    cache.enqueue_record_thought_outbox_entry(
-        content="Preserve this thought",
-        workspace_id="workspace-123",
-        timestamp=1.0,
-        max_entries=10,
-    )
-    cache.increment_metric("search_requests", amount=3)
-
-    result = cache.purge_search_responses(
-        policy_version="policy-v2",
-        feature_fingerprint="calibrated-fusion",
-    )
-
-    assert result.deleted_search_responses == 1
-    assert result.cancelled_inflight_searches == 0
-    assert cache.load_search_response(target) is None
-    assert cache.load_search_response(baseline) is not None
-    assert cache.load_search_response(other) is not None
-    snapshot = cache.get_metrics_snapshot()
-    assert snapshot.search_requests == 3
-    assert snapshot.cached_search_result_count == 2
-    assert snapshot.cached_read_record_count == 1
-    assert snapshot.cached_projection_count == 1
-    assert cache.count_record_thought_outbox_entries() == 1
-
-
-def test_shared_read_cache_policy_rollback_persists_after_reopen(tmp_path: Path) -> None:
-    """Policy rollback remains invalidated across cache process boundaries."""
-    path = tmp_path / "shared_read_cache.sqlite3"
-    request = SharedReadCacheSearchRequest(
-        query="rollback query",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version="policy-v2",
-        feature_fingerprint="calibrated-fusion",
-    )
-    cache = SharedReadCache(path)
-    cache.store_search_response(request, {"results": [{"memory_id": "stale"}]})
-
-    cache.purge_search_responses(
-        policy_version=request.policy_version,
-        feature_fingerprint=request.feature_fingerprint,
-    )
-
-    assert SharedReadCache(path).load_search_response(request) is None
 
 
 def test_shared_read_cache_purge_cancels_inflight_response_before_rollback(
     tmp_path: Path,
 ) -> None:
-    """Purged leaders cannot publish stale responses after a policy rollback."""
+    """Purged leaders cannot replace a fresh in-flight response after a policy rollback."""
     cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
     request = SharedReadCacheSearchRequest(
         query="rollback query",
@@ -943,21 +678,14 @@ def test_shared_read_cache_purge_cancels_inflight_response_before_rollback(
     assert result.cancelled_inflight_searches == 1
     with pytest.raises(SharedReadCacheSearchPurgedError):
         cache.wait_for_inflight_search(follower)
-    cache.store_search_response(
-        request,
-        {"results": [{"memory_id": "stale"}]},
-        inflight_search=leader,
-    )
-    assert cache.load_search_response(request) is None
 
     replacement = cache.begin_inflight_search(request)
     assert replacement.is_leader is True
     fresh_payload = {"results": [{"memory_id": "fresh"}]}
-    cache.store_search_response(request, fresh_payload, inflight_search=replacement)
     cache.finish_inflight_search(replacement, payload=fresh_payload)
     cache.finish_inflight_search(leader, payload={"results": [{"memory_id": "stale"}]})
 
-    assert cache.load_search_response(request) == fresh_payload
+    assert cache.wait_for_inflight_search(replacement) == fresh_payload
 
 
 def test_record_thought_service_queues_writeback_entry_on_authoritative_failure(tmp_path: Path) -> None:
@@ -1284,23 +1012,14 @@ def test_read_memory_record_service_does_not_fallback_on_memory_not_found(tmp_pa
 
 def test_search_memory_records_service_skips_cache_for_internal_calls(tmp_path: Path) -> None:
     cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    request = SharedReadCacheSearchRequest(
-        query="warm cache",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-    )
-    cache.store_search_response(
-        request,
-        {
-            "status": "ok",
-            "results": [],
-            "recommended_follow_up_tool": "read_memory_records",
-            "guidance": "cached guidance",
-        },
+    cache.store_projection_entries(
+        [
+            SharedReadCacheProjectionUpsert(
+                memory_id="memory-1",
+                payload=_projection_payload("memory-1", title="Warm cache", summary="Projection result"),
+                validation_token="token-1",
+            )
+        ]
     )
     ctx = _build_context(read_cache=cache, relational_search=FailingSearchService())
 
@@ -1324,7 +1043,7 @@ def test_search_cache_failures_do_not_fail_authoritative_search(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Cache lookup and write failures leave authoritative search available.
+    """Cache coalescing failures leave authoritative search available.
 
     Cache errors are isolated from the user-visible authoritative result.
     """
@@ -1336,7 +1055,7 @@ def test_search_cache_failures_do_not_fail_authoritative_search(
         del args, kwargs
         raise OSError("cache unavailable")
 
-    monkeypatch.setattr(cache, "store_search_response", _raise_cache_failure)
+    monkeypatch.setattr(cache, "begin_inflight_search", _raise_cache_failure)
 
     response = search_memory_records_service(ctx, {"query": "cache failure"})
 
@@ -1703,23 +1422,6 @@ def test_shared_read_cache_metrics_snapshot_tracks_inventory_and_zero_safe_rates
 
     empty_snapshot = cache.get_metrics_snapshot()
 
-    cache.store_search_response(
-        SharedReadCacheSearchRequest(
-            query="warm cache",
-            workspace_id="workspace-123",
-            limit=5,
-            adaptive_limit=True,
-            memory_type=None,
-            status=None,
-            include_superseded=False,
-        ),
-        {
-            "status": "ok",
-            "results": [],
-            "recommended_follow_up_tool": "read_memory_records",
-            "guidance": "cached guidance",
-        },
-    )
     cache.store_read_response(
         "memory-1",
         _build_cached_read_payload(summary="Cached read"),
@@ -1747,7 +1449,6 @@ def test_shared_read_cache_metrics_snapshot_tracks_inventory_and_zero_safe_rates
 
     snapshot = cache.get_metrics_snapshot()
 
-    assert empty_snapshot.cached_search_result_count == 0
     assert empty_snapshot.cached_read_record_count == 0
     assert empty_snapshot.cached_projection_count == 0
     assert empty_snapshot.validated_read_hit_rate == 0.0
@@ -1756,7 +1457,6 @@ def test_shared_read_cache_metrics_snapshot_tracks_inventory_and_zero_safe_rates
     assert empty_snapshot.recent.read_requests == 0
     assert empty_snapshot.recent.validated_read_hit_rate == 0.0
 
-    assert snapshot.cached_search_result_count == 1
     assert snapshot.cached_read_record_count == 1
     assert snapshot.cached_projection_count == 1
     assert snapshot.search_requests == 4

@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
-from contextvars import ContextVar
+from collections.abc import Callable, Sequence
 from typing import Any, cast
 
 from mcp_memory.application.ports import (
@@ -29,12 +28,7 @@ SEARCH_READ_GUIDANCE = (
     "Read promising memory_ref values with read_memory_records."
 )
 _CACHE_VALIDATION_TOKENS_FIELD = "_cache_validation_tokens"
-_CACHE_SEARCH_EPOCHS_FIELD = "_cache_search_epochs"
-_SEARCH_EPOCH_LANES = ("keyword", "vector", "graph")
 logger = logging.getLogger(__name__)
-_ACTIVE_INFLIGHT_SEARCH: ContextVar[SharedReadCacheInFlightSearch | None] = ContextVar(
-    "active_inflight_search", default=None
-)
 type MemoryIDResolver = Callable[[str], str | None]
 type ReadCacheValidationResolver = Callable[[list[str]], dict[str, str]]
 
@@ -133,7 +127,6 @@ def _annotate_cached_fallback(
 def _compact_cached_search_payload(payload: dict[str, object]) -> dict[str, object]:
     compact_payload = dict(payload)
     compact_payload.pop(_CACHE_VALIDATION_TOKENS_FIELD, None)
-    compact_payload.pop(_CACHE_SEARCH_EPOCHS_FIELD, None)
     results = compact_payload.get("results")
     if isinstance(results, list):
         compact_payload["results"] = [
@@ -291,30 +284,6 @@ def _load_cached_read_fallback(
     )
 
 
-def _store_cached_search_response(
-    ctx: MemoryReadPort,
-    request: SharedReadCacheSearchRequest,
-    payload: dict[str, object],
-    *,
-    validation_tokens: dict[str, str],
-    search_epochs: dict[str, int] | None,
-) -> None:
-    cache = getattr(ctx, "read_cache", None)
-    if cache is not None:
-        try:
-            cache.store_search_response(
-                request,
-                payload
-                | {
-                    _CACHE_VALIDATION_TOKENS_FIELD: validation_tokens,
-                    _CACHE_SEARCH_EPOCHS_FIELD: search_epochs,
-                },
-                inflight_search=_ACTIVE_INFLIGHT_SEARCH.get(),
-            )
-        except Exception:
-            logger.warning("Shared read cache search response write failed", exc_info=True)
-
-
 def _inflight_search_coalescer(
     ctx: MemoryReadPort,
     *,
@@ -346,8 +315,6 @@ def _begin_inflight_search_coalescing(
     except Exception:
         logger.warning("Shared read cache in-flight coalescing failed", exc_info=True)
         return None
-    if entry is not None and entry.is_leader:
-        _ACTIVE_INFLIGHT_SEARCH.set(entry)
     return entry
 
 
@@ -365,13 +332,9 @@ def _finish_inflight_search_coalescing(
         return
     coalescer = _inflight_search_coalescer(ctx, caller_kind="", debug_enabled=False)
     try:
-        try:
-            coalescer.finish(entry, payload=payload, error=error)
-        except Exception:
-            logger.warning("Shared read cache in-flight completion failed", exc_info=True)
-    finally:
-        if _ACTIVE_INFLIGHT_SEARCH.get() is entry:
-            _ACTIVE_INFLIGHT_SEARCH.set(None)
+        coalescer.finish(entry, payload=payload, error=error)
+    except Exception:
+        logger.warning("Shared read cache in-flight completion failed", exc_info=True)
 
 
 def _resolve_read_cache_validation_tokens(
@@ -393,31 +356,6 @@ def _resolve_read_cache_validation_token(
     ctx: MemoryReadPort, memory_id: str
 ) -> str | None:
     return _resolve_read_cache_validation_tokens(ctx, [memory_id]).get(memory_id)
-
-
-def _resolve_search_epochs(ctx: MemoryReadPort) -> dict[str, int] | None:
-    for source in (
-        getattr(ctx, "repository", None),
-        getattr(ctx, "relational_search", None),
-    ):
-        resolver = getattr(source, "get_search_epochs", None)
-        if not callable(resolver):
-            continue
-        try:
-            epochs = resolver()
-        except Exception:
-            logger.warning("Search epoch snapshot capture failed", exc_info=True)
-            return None
-        if not isinstance(epochs, Mapping):
-            return None
-        if any(
-            not isinstance(epochs.get(lane), int)
-            or isinstance(epochs.get(lane), bool)
-            for lane in _SEARCH_EPOCH_LANES
-        ):
-            return None
-        return {lane: int(epochs[lane]) for lane in _SEARCH_EPOCH_LANES}
-    return None
 
 
 def _build_search_result_payloads(

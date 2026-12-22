@@ -5,7 +5,7 @@ import logging
 import re
 import sqlite3
 from collections.abc import Sequence
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path
@@ -15,7 +15,6 @@ from typing import Any, Iterator
 
 from mcp_memory.application.ports import (
     CACHE_SCHEMA_VERSION,
-    DEFAULT_SEARCH_POLICY_VERSION,
     SharedReadCacheInFlightSearch,
     SharedReadCacheProjectionEntry,
     SharedReadCacheProjectionUpsert,
@@ -29,7 +28,6 @@ from mcp_memory.utils.sqlite_timeouts import (
 
 logger = logging.getLogger(__name__)
 _CACHE_SCHEMA_VERSION = CACHE_SCHEMA_VERSION
-_CACHE_SEARCH_EPOCHS_FIELD = "_cache_search_epochs"
 _RECENT_CACHE_METRICS_WINDOW_MINUTES = 15
 _INFLIGHT_SEARCH_FOLLOWER_WAIT_TIMEOUT_SECONDS = 1.0
 _METRIC_COLUMNS = (
@@ -85,7 +83,6 @@ class SharedReadCacheSearchPurgedError(RuntimeError):
 
 @dataclass(frozen=True)
 class SharedReadCacheSearchPurgeResult:
-    deleted_search_responses: int = 0
     cancelled_inflight_searches: int = 0
 
 
@@ -98,7 +95,6 @@ class SharedReadCacheMetricsSnapshot:
     read_validation_mismatches: int = 0
     read_validation_failures: int = 0
     warmed_projection_rows: int = 0
-    cached_search_result_count: int = 0
     cached_read_record_count: int = 0
     cached_projection_count: int = 0
     projection_fallback_rate: float = 0.0
@@ -210,90 +206,6 @@ class SharedReadCache:
         row = self._fetchone("SELECT COUNT(*) FROM record_thought_outbox", ())
         return 0 if row is None else _coerce_int(row[0])
 
-    def load_search_response(self, request: SharedReadCacheSearchRequest) -> dict[str, Any] | None:
-        row = self._fetch_search_row(request, "payload_json")
-        if row is None:
-            return None
-        return self._decode_payload(row[0])
-
-    def _fetch_search_row(
-        self,
-        request: SharedReadCacheSearchRequest,
-        columns: str,
-    ) -> Any:
-        keys = [self._search_cache_key(request)]
-        if (
-            request.policy_version == DEFAULT_SEARCH_POLICY_VERSION
-            and request.feature_fingerprint is None
-        ):
-            keys.append(self._legacy_search_cache_key(request))
-        if request.ranking_workspace_id is None and request.workspace_id is not None:
-            keys.append(
-                self._search_cache_key(
-                    replace(request, ranking_workspace_id=request.workspace_id)
-                )
-            )
-        row = None
-        for key in dict.fromkeys(keys):
-            row = self._fetchone(
-                f"SELECT {columns} FROM cached_search_results WHERE cache_key = ?",
-                (key,),
-            )
-            if row is not None:
-                return row
-        return None
-
-    def store_search_response(
-        self,
-        request: SharedReadCacheSearchRequest,
-        payload: dict[str, Any],
-        *,
-        inflight_search: SharedReadCacheInFlightSearch | None = None,
-    ) -> None:
-        params_json = self._serialize_json(request.normalized_params())
-        cache_key = self._search_cache_key(request)
-        stored_payload = dict(payload)
-        search_epochs = stored_payload.pop(_CACHE_SEARCH_EPOCHS_FIELD, None)
-        search_epochs_json = (
-            self._serialize_json(search_epochs)
-            if isinstance(search_epochs, dict)
-            else None
-        )
-        lock_context = (
-            self._inflight_searches_lock
-            if inflight_search is not None
-            else nullcontext()
-        )
-        with lock_context:
-            if inflight_search is not None:
-                current = self._inflight_searches.get(cache_key)
-                if (
-                    current is None
-                    or current is not inflight_search._state
-                    or current.purged
-                ):
-                    return
-            self._execute(
-                """
-                INSERT INTO cached_search_results (
-                    cache_key, params_json, payload_json, search_epochs_json, cached_at
-                )
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(cache_key) DO UPDATE SET
-                    params_json = excluded.params_json,
-                    payload_json = excluded.payload_json,
-                    search_epochs_json = excluded.search_epochs_json,
-                    cached_at = excluded.cached_at
-                """,
-                (
-                    cache_key,
-                    params_json,
-                    self._serialize_json(stored_payload),
-                    search_epochs_json,
-                    time(),
-                ),
-            )
-
     def begin_inflight_search(self, request: SharedReadCacheSearchRequest) -> SharedReadCacheInFlightSearch:
         cache_key = self._search_cache_key(request)
         with self._inflight_searches_lock:
@@ -349,10 +261,10 @@ class SharedReadCache:
         policy_version: str | None = None,
         feature_fingerprint: str | None = None,
     ) -> SharedReadCacheSearchPurgeResult:
-        """Purge derivative search responses without touching read-side caches.
+        """Cancel in-flight searches that match a policy identity.
 
-        Omitting both identity fields purges every search response. Supplying a
-        policy version purges that exact policy identity, including its optional
+        Omitting both identity fields cancels every in-flight search. Supplying a
+        policy version cancels that exact policy identity, including its optional
         feature fingerprint. A fingerprint without a policy version is invalid.
         """
         if policy_version is None and feature_fingerprint is not None:
@@ -379,34 +291,7 @@ class SharedReadCache:
                 state.completed.set()
                 cancelled_inflight_searches += 1
 
-            with self._connect() as connection:
-                if policy_version is None:
-                    cursor = connection.execute("DELETE FROM cached_search_results")
-                else:
-                    rows = connection.execute(
-                        "SELECT cache_key, params_json FROM cached_search_results"
-                    ).fetchall()
-                    keys = [
-                        str(row[0])
-                        for row in rows
-                        if _serialized_search_policy_matches(
-                            row[1],
-                            policy_version=policy_version,
-                            feature_fingerprint=feature_fingerprint,
-                        )
-                    ]
-                    if not keys:
-                        cursor = None
-                    else:
-                        placeholders = ",".join("?" for _ in keys)
-                        cursor = connection.execute(
-                            f"DELETE FROM cached_search_results WHERE cache_key IN ({placeholders})",
-                            tuple(keys),
-                        )
-                connection.commit()
-
         return SharedReadCacheSearchPurgeResult(
-            deleted_search_responses=0 if cursor is None else max(cursor.rowcount, 0),
             cancelled_inflight_searches=cancelled_inflight_searches,
         )
 
@@ -570,7 +455,6 @@ class SharedReadCache:
                     f"DELETE FROM cached_memory_projections WHERE memory_id IN ({placeholders})",
                     tuple(normalized_ids),
                 )
-            connection.execute("DELETE FROM cached_search_results")
             connection.commit()
 
     def increment_metric(self, metric_name: str, *, amount: int = 1) -> None:
@@ -595,7 +479,6 @@ class SharedReadCache:
                 "search_requests, projection_fallbacks, "
                 "read_requests, validated_read_hits, read_validation_mismatches, read_validation_failures, "
                 "warmed_projection_rows, "
-                "(SELECT COUNT(*) FROM cached_search_results) AS cached_search_result_count, "
                 "(SELECT COUNT(*) FROM cached_memory_records) AS cached_read_record_count, "
                 "(SELECT COUNT(*) FROM cached_memory_projections) AS cached_projection_count "
                 "FROM cache_metrics WHERE singleton = 1"
@@ -614,9 +497,8 @@ class SharedReadCache:
             read_validation_mismatches=_coerce_int(row[4]),
             read_validation_failures=_coerce_int(row[5]),
             warmed_projection_rows=_coerce_int(row[6]),
-            cached_search_result_count=_coerce_int(row[7]),
-            cached_read_record_count=_coerce_int(row[8]),
-            cached_projection_count=_coerce_int(row[9]),
+            cached_read_record_count=_coerce_int(row[7]),
+            cached_projection_count=_coerce_int(row[8]),
             recent=recent_snapshot,
         )
         return replace(
@@ -675,14 +557,6 @@ class SharedReadCache:
     def _initialize(self) -> None:
         self._execute_script(
             """
-            CREATE TABLE IF NOT EXISTS cached_search_results (
-                cache_key TEXT PRIMARY KEY,
-                params_json TEXT NOT NULL,
-                payload_json TEXT NOT NULL,
-                search_epochs_json TEXT,
-                cached_at REAL NOT NULL
-            );
-
             CREATE TABLE IF NOT EXISTS cached_memory_records (
                 memory_id TEXT PRIMARY KEY,
                 payload_json TEXT NOT NULL,
@@ -739,7 +613,6 @@ class SharedReadCache:
         )
         self._ensure_column("cached_memory_records", "validation_token", "TEXT")
         self._ensure_column("cached_memory_projections", "validation_token", "TEXT")
-        self._ensure_column("cached_search_results", "search_epochs_json", "TEXT")
         self._ensure_schema_version()
 
     def _ensure_schema_version(self) -> None:
@@ -749,7 +622,6 @@ class SharedReadCache:
                     "SELECT schema_version FROM cache_schema_metadata WHERE singleton = 1"
                 ).fetchone()
                 if row is None or int(row[0]) != _CACHE_SCHEMA_VERSION:
-                    connection.execute("DELETE FROM cached_search_results")
                     connection.execute("DELETE FROM cached_memory_records")
                     connection.execute("DELETE FROM cached_memory_projections")
                     connection.execute(
@@ -769,12 +641,6 @@ class SharedReadCache:
 
     def _search_cache_key(self, request: SharedReadCacheSearchRequest) -> str:
         normalized = self._serialize_json(request.normalized_params())
-        return sha256(normalized.encode("utf-8")).hexdigest()
-
-    def _legacy_search_cache_key(self, request: SharedReadCacheSearchRequest) -> str:
-        normalized_params = dict(request.normalized_params())
-        normalized_params.pop("ranking_workspace_id", None)
-        normalized = self._serialize_json(normalized_params)
         return sha256(normalized.encode("utf-8")).hexdigest()
 
     def _execute_script(self, script: str) -> None:
@@ -915,26 +781,6 @@ def _search_policy_matches(
     return (
         state_policy_version == policy_version
         and state_feature_fingerprint == feature_fingerprint
-    )
-
-
-def _serialized_search_policy_matches(
-    params_json: Any,
-    *,
-    policy_version: str,
-    feature_fingerprint: str | None,
-) -> bool:
-    if not isinstance(params_json, str):
-        return False
-    try:
-        params = json.loads(params_json)
-    except (TypeError, ValueError):
-        return False
-    if not isinstance(params, dict):
-        return False
-    return (
-        params.get("policy_version", DEFAULT_SEARCH_POLICY_VERSION) == policy_version
-        and params.get("feature_fingerprint") == feature_fingerprint
     )
 
 

@@ -796,7 +796,6 @@ def _render_cache_health_table(cache_health) -> None:
     table.add_row("State", cache_health.state)
     table.add_row("Path", cache_health.path or "-")
     metrics = cache_health.metrics
-    table.add_row("Cached search responses", str(metrics.cached_search_result_count))
     table.add_row("Cached read records", str(metrics.cached_read_record_count))
     table.add_row("Cached projections", str(metrics.cached_projection_count))
     table.add_row("Search requests", str(metrics.search_requests))

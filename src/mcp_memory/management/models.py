@@ -107,7 +107,6 @@ class CacheMetricsPayload(BaseModel):
     read_validation_mismatches: int = 0
     read_validation_failures: int = 0
     warmed_projection_rows: int = 0
-    cached_search_result_count: int = 0
     cached_read_record_count: int = 0
     cached_projection_count: int = 0
     projection_fallback_rate: float = 0.0
