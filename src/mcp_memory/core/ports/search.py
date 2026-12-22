@@ -5,8 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Protocol, runtime_checkable
 
-INTERNAL_SEARCH_TOOL_NAME = "internal_search_memory_records"
-
 
 class SearchHealthSnapshot(Protocol):
     semantic_enabled: bool
@@ -62,7 +60,6 @@ class MemoryIDResolutionPort(Protocol):
 
 
 __all__ = [
-    "INTERNAL_SEARCH_TOOL_NAME",
     "EmbeddingMaintenancePort",
     "MemoryIDResolutionPort",
     "ReadCacheValidationPort",
