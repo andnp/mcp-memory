@@ -47,7 +47,6 @@ class DaemonRuntimeSession:
         spec,
         host: str,
         port: int,
-        enable_idle_shutdown: bool,
         request_scope_context_factory: Callable[[dict[str, object]], ApplicationContext],
         session_start_handler: Callable[[dict[str, object]], Awaitable[dict[str, object]]],
         post_tool_use_handler: Callable[[dict[str, object]], Awaitable[dict[str, object]]],
@@ -62,7 +61,6 @@ class DaemonRuntimeSession:
         self.spec = spec
         self.host = host
         self.port = port
-        self.enable_idle_shutdown = enable_idle_shutdown
         self.request_scope_context_factory = request_scope_context_factory
         self.session_start_handler = session_start_handler
         self.post_tool_use_handler = post_tool_use_handler
@@ -172,7 +170,6 @@ class DaemonRuntimeSession:
                         executor=self.writeback_executor,
                     )
                 )
-            self.app.state.enable_idle_shutdown = self.enable_idle_shutdown
         except BaseException:
             await self.stop()
             raise

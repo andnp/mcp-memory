@@ -441,12 +441,10 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert detail["superseded"][0]["id"] == superseded.id
         assert hook_start["status"] == "ok"
         assert hook_start["active_client_count"] == 1
-        assert hook_start["shutdown_scheduled"] is False
         assert hook_noop == {}
         assert "record_thought" in hook_reminder["systemMessage"]
         assert hook_end["status"] == "ok"
         assert hook_end["active_client_count"] == 0
-        assert hook_end["shutdown_scheduled"] is False
         assert run_agent["status"] == "enqueued"
         assert run_agent["created"] is True
         assert run_agent["task"]["task_name"] == "memory-curator"
@@ -650,154 +648,117 @@ async def test_daemon_lifespan_waits_for_embedding_model_cache_before_ready(monk
 
 
 @pytest.mark.asyncio
-async def test_daemon_idle_shutdown_waits_for_last_client_and_cancels_on_reconnect(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    monkeypatch.setattr("mcp_memory.daemon_app._IDLE_SHUTDOWN_DELAY_SECONDS", 0.01)
-    shutdown_calls: list[tuple[int, int]] = []
+async def test_idle_shutdown_stops_daemon_once_all_activity_is_older_than_the_limit() -> None:
+    """The daemon stops itself after the idle limit passes with no request of any kind."""
+    stops: list[str] = []
 
-    monkeypatch.setattr("mcp_memory.daemon_app._count_running_background_tasks", lambda _app: 0)
-
-    monkeypatch.setattr("mcp_memory.daemon_app.os.getpid", lambda: 4321)
-    monkeypatch.setattr("mcp_memory.daemon_app.os.kill", lambda pid, sig: shutdown_calls.append((pid, sig)))
-
-    idle_app = SimpleNamespace(
-        state=SimpleNamespace(
-            idle_shutdown_task=None,
-            routes=SimpleNamespace(
-                hook_service=SimpleNamespace(get_active_client_count=lambda: 0),
-            ),
+    await asyncio.wait_for(
+        daemon_app_module._stop_daemon_when_idle(
+            last_activity_at=lambda: time.monotonic() - 100.0,
+            running_task_count=lambda: 0,
+            stop_daemon=lambda: stops.append("stopped"),
+            idle_after_seconds=60.0,
+            check_interval_seconds=0.01,
         ),
+        timeout=1.0,
     )
 
-    idle_task = asyncio.create_task(daemon_app_module._shutdown_daemon_when_idle(cast(Any, idle_app)))
-    idle_app.state.idle_shutdown_task = idle_task
-    await asyncio.wait_for(idle_task, timeout=0.2)
-
-    assert shutdown_calls == [(4321, 15)]
-    assert idle_app.state.idle_shutdown_task is None
-
-    shutdown_calls.clear()
-
-    reconnect_app = SimpleNamespace(
-        state=SimpleNamespace(
-            idle_shutdown_task=None,
-            routes=SimpleNamespace(
-                hook_service=SimpleNamespace(get_active_client_count=lambda: 1),
-            ),
-        ),
-    )
-
-    reconnect_task = asyncio.create_task(daemon_app_module._shutdown_daemon_when_idle(cast(Any, reconnect_app)))
-    reconnect_app.state.idle_shutdown_task = reconnect_task
-    await asyncio.wait_for(reconnect_task, timeout=0.2)
-
-    assert shutdown_calls == []
-    assert reconnect_app.state.idle_shutdown_task is None
+    assert stops == ["stopped"]
 
 
 @pytest.mark.asyncio
-async def test_daemon_idle_shutdown_defers_while_background_tasks_are_running(monkeypatch) -> None:
-    monkeypatch.setattr("mcp_memory.daemon_app._IDLE_SHUTDOWN_DELAY_SECONDS", 0.01)
+async def test_idle_shutdown_stays_up_while_proxies_probe_over_zmq_without_sessions(tmp_path: Path) -> None:
+    """Health probes from connected proxies keep the daemon up even with no hook sessions."""
+    socket_path = tmp_path / "daemon.sock"
+    server = DaemonZmqServer(
+        context_factory=cast(Callable[[dict[str, object]], ApplicationContext], lambda _arguments: None),
+        hook_handlers={},
+        routes_provider=cast(DaemonRoutesProvider, lambda: None),
+        socket_path=socket_path,
+        metadata_provider=cast(DaemonMetadataProvider, lambda: {"pid": 1}),
+    )
+    metadata = SimpleNamespace(socket_path=str(socket_path), transport="zmq")
+    stopped = asyncio.Event()
+    await server.start()
+    await asyncio.sleep(0.01)
+    shutdown = asyncio.create_task(
+        daemon_app_module._stop_daemon_when_idle(
+            last_activity_at=lambda: server.last_request_at,
+            running_task_count=lambda: 0,
+            stop_daemon=stopped.set,
+            idle_after_seconds=0.5,
+            check_interval_seconds=0.01,
+        )
+    )
+    try:
+        probing_until = time.monotonic() + 1.0
+        while time.monotonic() < probing_until:
+            await _request_json(metadata, "/internal/health")
+            await asyncio.sleep(0.05)
+        assert not stopped.is_set()
 
-    shutdown_calls: list[tuple[int, int]] = []
-    running_counts_seen: list[int] = []
-    deferred_check = asyncio.Event()
-    running_counts = iter([1, 1, 0])
+        await asyncio.wait_for(stopped.wait(), timeout=2.0)
+        await asyncio.wait_for(shutdown, timeout=1.0)
+    finally:
+        shutdown.cancel()
+        await asyncio.gather(shutdown, return_exceptions=True)
+        await server.stop()
 
-    def _fake_count_running_background_tasks(_app) -> int:
-        count = next(running_counts, 0)
-        running_counts_seen.append(count)
-        if count > 0:
-            deferred_check.set()
+
+@pytest.mark.asyncio
+async def test_idle_shutdown_waits_for_running_background_tasks_then_stops() -> None:
+    """A running background task defers the stop until the task count reaches zero."""
+    pending_counts = [2, 1, 0]
+    checks: list[int] = []
+    stops: list[int] = []
+
+    def running_task_count() -> int:
+        count = pending_counts.pop(0)
+        checks.append(count)
         return count
 
-    monkeypatch.setattr(
-        "mcp_memory.daemon_app._count_running_background_tasks",
-        _fake_count_running_background_tasks,
-    )
-    monkeypatch.setattr("mcp_memory.daemon_app.os.getpid", lambda: 2468)
-    monkeypatch.setattr("mcp_memory.daemon_app.os.kill", lambda pid, sig: shutdown_calls.append((pid, sig)))
-
-    app = SimpleNamespace(
-        state=SimpleNamespace(
-            idle_shutdown_task=None,
-            routes=SimpleNamespace(
-                hook_service=SimpleNamespace(get_active_client_count=lambda: 0),
-            ),
+    await asyncio.wait_for(
+        daemon_app_module._stop_daemon_when_idle(
+            last_activity_at=lambda: time.monotonic() - 100.0,
+            running_task_count=running_task_count,
+            stop_daemon=lambda: stops.append(len(checks)),
+            idle_after_seconds=60.0,
+            check_interval_seconds=0.01,
         ),
+        timeout=1.0,
     )
 
-    shutdown_task = asyncio.create_task(daemon_app_module._shutdown_daemon_when_idle(cast(Any, app)))
-    app.state.idle_shutdown_task = shutdown_task
-
-    await asyncio.wait_for(deferred_check.wait(), timeout=0.2)
-    assert shutdown_calls == []
-
-    await asyncio.wait_for(shutdown_task, timeout=0.2)
-    assert shutdown_calls == [(2468, 15)]
-    assert running_counts_seen[:2] == [1, 1]
-    assert 0 in running_counts_seen
-    assert app.state.idle_shutdown_task is None
+    assert checks == [2, 1, 0]
+    assert stops == [3]
 
 
 @pytest.mark.asyncio
-async def test_daemon_idle_shutdown_defers_while_recent_http_activity_exists(monkeypatch) -> None:
-    monkeypatch.setattr("mcp_memory.daemon_app._IDLE_SHUTDOWN_DELAY_SECONDS", 0.01)
-    monkeypatch.setattr("mcp_memory.daemon_app._HTTP_ACTIVITY_GRACE_SECONDS", 1.0)
+async def test_idle_shutdown_survives_a_failed_running_task_count(caplog) -> None:
+    """A database error while counting tasks is logged and the daemon keeps checking."""
+    attempts = 0
+    stops: list[str] = []
 
-    shutdown_calls: list[tuple[int, int]] = []
+    def running_task_count() -> int:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("database unavailable")
+        return 0
 
-    monkeypatch.setattr("mcp_memory.daemon_app._count_running_background_tasks", lambda _app: 0)
-    monkeypatch.setattr("mcp_memory.daemon_app.os.getpid", lambda: 9753)
-    monkeypatch.setattr("mcp_memory.daemon_app.os.kill", lambda pid, sig: shutdown_calls.append((pid, sig)))
-
-    app = SimpleNamespace(
-        state=SimpleNamespace(
-            idle_shutdown_task=None,
-            last_http_activity_at=time.monotonic(),
-            routes=SimpleNamespace(
-                hook_service=SimpleNamespace(get_active_client_count=lambda: 0),
-            ),
+    await asyncio.wait_for(
+        daemon_app_module._stop_daemon_when_idle(
+            last_activity_at=lambda: time.monotonic() - 100.0,
+            running_task_count=running_task_count,
+            stop_daemon=lambda: stops.append("stopped"),
+            idle_after_seconds=60.0,
+            check_interval_seconds=0.01,
         ),
+        timeout=1.0,
     )
 
-    shutdown_task = asyncio.create_task(daemon_app_module._shutdown_daemon_when_idle(cast(Any, app)))
-    app.state.idle_shutdown_task = shutdown_task
-
-    await asyncio.sleep(0.05)
-    assert shutdown_calls == []
-
-    app.state.last_http_activity_at = 0.0
-
-    await asyncio.wait_for(shutdown_task, timeout=0.2)
-
-    assert shutdown_calls == [(9753, 15)]
-    assert app.state.idle_shutdown_task is None
-
-
-@pytest.mark.asyncio
-async def test_record_http_activity_cancels_idle_shutdown(monkeypatch) -> None:
-    monkeypatch.setattr("mcp_memory.daemon_app.time.monotonic", lambda: 12.5)
-
-    cancelled: list[str] = []
-
-    async def _fake_cancel(_app) -> None:
-        cancelled.append("cancelled")
-
-    monkeypatch.setattr("mcp_memory.daemon_app._cancel_idle_shutdown_task", _fake_cancel)
-
-    app = SimpleNamespace(
-        state=SimpleNamespace(
-            last_http_activity_at=0.0,
-        ),
-    )
-
-    await daemon_app_module._record_http_activity(cast(Any, app))
-
-    assert app.state.last_http_activity_at == 12.5
-    assert cancelled == ["cancelled"]
+    assert attempts == 2
+    assert stops == ["stopped"]
+    assert "running background task count" in caplog.text
 
 
 @pytest.mark.asyncio

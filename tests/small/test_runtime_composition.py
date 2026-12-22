@@ -381,7 +381,6 @@ async def test_daemon_session_uses_typed_bundle_for_startup_and_cleanup(monkeypa
         spec=spec,
         host="127.0.0.1",
         port=8123,
-        enable_idle_shutdown=False,
         request_scope_context_factory=lambda arguments: cast(ApplicationContext, object()),
         session_start_handler=lambda arguments: _pending_payload(),
         post_tool_use_handler=lambda arguments: _pending_payload(),
