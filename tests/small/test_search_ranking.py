@@ -9,6 +9,7 @@ from mcp_memory.core.search_ranking import (
     EXACT_IDENTIFIER_MATCH_MULTIPLIER,
     RankingEngine,
     RankingSignals,
+    ScoreComponents,
     _has_exact_identifier_match,
 )
 
@@ -231,3 +232,23 @@ def test_score_components_compose_to_the_ranked_score() -> None:
     )
 
     assert components.compose() == pytest.approx(ranked[0][1], abs=1e-12)
+
+
+def _components(calibrated_score: float) -> ScoreComponents:
+    return ScoreComponents(
+        calibrated_score=calibrated_score,
+        recency_bonus=0.3,
+        graph_support_bonus=0.0,
+        access_bonus=0.0,
+        workspace_multiplier=1.0,
+        authority_multiplier=1.0,
+        degradation_multiplier=1.0,
+        signal_multiplier=1.0,
+    )
+
+
+def test_composites_above_one_keep_their_order() -> None:
+    """
+    Strong results must stay distinguishable instead of tying at a ceiling.
+    """
+    assert _components(0.95).compose() > _components(0.9).compose() > 1.0
