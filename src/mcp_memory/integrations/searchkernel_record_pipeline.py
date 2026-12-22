@@ -479,11 +479,17 @@ class BlendingReranker:
         self._blend_weight = blend_weight
         self.model_name = inner.model_name
 
-    def rerank(self, query: str, documents: list[str]) -> list[float]:
-        return self._inner.rerank(query, documents)
+    def rerank(
+        self, query: str, documents: list[str], *, query_vector: Vector | None = None
+    ) -> list[float]:
+        return self._inner.rerank(query, documents, query_vector=query_vector)
 
-    def rerank_records(self, query: str, records: list[Record]) -> list[float]:
-        relevance = self._inner.rerank(query, [_record_text(record) for record in records])
+    def rerank_records(
+        self, query: str, records: list[Record], *, query_vector: Vector | None = None
+    ) -> list[float]:
+        relevance = self._inner.rerank(
+            query, [_record_text(record) for record in records], query_vector=query_vector
+        )
         signal_context = _signal_context()
         if signal_context is None or len(records) < 2:
             return relevance

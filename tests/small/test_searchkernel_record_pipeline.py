@@ -814,6 +814,31 @@ def test_pipeline_fails_open_when_reranker_load_fails(
     assert any("reranker unavailable" in reason for reason in pipeline.diagnostics.reasons)
 
 
+@pytest.mark.asyncio
+async def test_search_order_follows_the_configured_reranker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A search applies the reranker's order. The kernel hides a reranker that raises by
+    keeping the original order, so an incompatible adapter would otherwise go unnoticed.
+    """
+
+    def prefer_second(_model_name: str) -> object:
+        return lambda _query, documents: [float("second" in document) for document in documents]
+
+    monkeypatch.setattr(record_pipeline, "_load_cross_encoder", prefer_second)
+    records = {memory_id: _memory(memory_id) for memory_id in ("first", "second")}
+    pipeline = build_memory_record_pipeline(
+        cast("MemoryRepositoryPort", FakeRepository(records, keyword_ids=["first", "second"])),
+        config=Config(searchkernel=SearchKernelConfig(rerank_blend_weight=1.0)),
+    )
+
+    outcome = await pipeline.search("daemon transport", limit=2)
+
+    assert [result.record_id for result in outcome.results] == ["second", "first"]
+    assert outcome.failures == ()
+
+
 def _engine_record(source_id: str) -> Record:
     timestamp = datetime(2026, 1, 1, tzinfo=UTC)
     return Record(
