@@ -16,6 +16,7 @@ from mcp_memory.core.tasks import TaskRecord
 from mcp_memory.management.pipeline_alerts import claim_loop_alert
 from mcp_memory.storage.postgres_journal import PostgresSystem1Journal
 from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
+from tests.support.postgres_queries import query_postgres
 
 pytestmark = [pytest.mark.medium, pytest.mark.asyncio]
 
@@ -176,6 +177,62 @@ async def test_each_verdict_is_applied_and_reported(ingest: _Ingest) -> None:
     assert (result["mutations"], result["meaningful_actions"], result["batches_processed"]) == (2, 2, 1)
     assert result["pending_remaining"] == 1
     assert threading.get_ident() not in ingest.search.threads
+
+
+async def test_successive_runs_leave_each_thought_in_its_journal_state(ingest: _Ingest, postgres_manager) -> None:
+    """
+    Across successive runs, only thoughts with an applied verdict leave the queue.
+    """
+    target = ingest.repository.create_memory(
+        title="Retries policy",
+        content="Retries stop after three attempts.",
+        workspace_ids=[WORKSPACE_ID],
+    )
+    assert target is not None
+
+    async def step(thought: str, **decision: object):
+        ingest.record(thought)
+
+        def decide(ids: list[int], refs: list[str]):
+            target_ref = {"memory_ref": refs[0]} if decision["action"] in {"append", "match"} else {}
+            return [{"entry_ids": ids, **target_ref, **decision}]
+
+        return await ingest.run(_Provider(decide))
+
+    await step(
+        "backoff logging",
+        action="create",
+        title="Backoff is logged",
+        summary="Each backoff is logged.",
+        content="Each backoff writes one log line.",
+        tags=["backoff"],
+        memory_type="fact",
+    )
+    await step("retries jitter", action="append", content="Jitter is added.")
+    await step("retries limit", action="match", reason="same", quote="stop after three attempts.")
+    await step("ran the tests", action="ignore", reason="status only")
+    rejected = await step(
+        "retries budget", action="match", reason="same", quote="a quote the memory never held"
+    )
+    ingest.record("retries timeout")
+
+    class _Failing:
+        async def ask_json(self, prompt: str):
+            raise RuntimeError("provider unavailable")
+
+    with pytest.raises(RuntimeError):
+        await ingest.run(_Failing())
+
+    assert "quote" in rejected["entry_dispositions"][0]["reason"]
+    rows = query_postgres(postgres_manager, "SELECT content, status, claim_count FROM system1_journal ORDER BY id")
+    assert rows == [
+        ("backoff logging", "recoverable", 1),
+        ("retries jitter", "recoverable", 1),
+        ("retries limit", "recoverable", 1),
+        ("ran the tests", "recoverable", 1),
+        ("retries budget", "pending", 2),
+        ("retries timeout", "pending", 1),
+    ]
 
 
 async def test_thought_written_before_a_crash_is_not_written_again(ingest: _Ingest) -> None:
