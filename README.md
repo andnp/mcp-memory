@@ -122,6 +122,9 @@ Everything else is intentionally kept out of the public MCP surface. Admin, migr
 - `uv run mcp-memory admin dashboard open`: ensure the daemon is running and open the operator dashboard.
 - `uv run mcp-memory admin agent run memory-curator`: trigger one background agent for the active workspace.
 - `uv run mcp-memory admin agent run --all`: enqueue the active background campaigns for the active workspace.
+- `uv run mcp-memory admin agent pause memory-curator`: hold one background agent until resumed. Its pending run waits and does not start; a run that is already running is not cancelled. This survives daemon restarts and is separate from the automatic idle pause.
+- `uv run mcp-memory admin agent resume memory-curator`: let a paused agent run again from its pending run.
+- `uv run mcp-memory admin agent list`: show each background agent and whether an operator has paused it, and since when.
 - `uv run mcp-memory admin health --json`: print an AI-friendly health snapshot, including cache state.
 - `uv run mcp-memory admin overview`: print background task and memory statistics from Postgres.
 - `uv run mcp-memory admin search health`: show semantic search health for the current runtime context.
@@ -353,6 +356,7 @@ Daemon-backed MCP requests use a 60s client timeout budget. If a daemon request 
    ```bash
    uv run mcp-memory admin agent run memory-curator
    uv run mcp-memory admin agent run --all
+   uv run mcp-memory admin agent list
    uv run mcp-memory admin health --json
    uv run mcp-memory admin overview
    uv run mcp-memory admin search health
