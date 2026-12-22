@@ -2266,25 +2266,6 @@ def test_management_service_record_thought_uses_effective_service_workspace_not_
     assert journal.get_pending(workspace_id="workspace-boot") == []
 
 
-@pytest.mark.parametrize(
-    "task_name",
-    [
-        "project-manager",
-        "fact-checker",
-        "deduplicator",
-    ],
-)
-def test_management_service_redirects_manual_cleanup_aliases_to_memory_curator(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, task_name: str) -> None:
-    runtime = _runtime(monkeypatch, tmp_path)
-    service = ManagementService(replace(runtime, workspace_id="workspace-a"), _controller())
-
-    payload = service.enqueue_background_task(task_name, force=False)
-
-    assert payload["status"] == "enqueued"
-    assert payload["task"]["task_name"] == "memory-curator"
-    assert payload["redirected_from_task_name"] == task_name
-
-
 @pytest.mark.parametrize("task_name", ["sample-task", "sample-task"])
 def test_management_service_rejects_retired_maintenance_agents_as_unknown(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, task_name: str) -> None:
     runtime = _runtime(monkeypatch, tmp_path)
@@ -2309,46 +2290,6 @@ def test_management_service_force_enqueues_open_cleanup_task(monkeypatch: pytest
     assert forced["created"] is True
     assert forced["task"]["id"] != first["task"]["id"]
     assert len(task_queue.list_open_tasks_any_workspace("memory-curator")) == 2
-
-
-def test_management_service_force_enqueues_cleanup_alias(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    runtime = _runtime(monkeypatch, tmp_path)
-    task_queue = runtime.task_queue
-    service = ManagementService(replace(runtime, workspace_id="workspace-a"), _controller())
-
-    first = service.enqueue_background_task("fact-checker", force=False)
-    second = service.enqueue_background_task("memory-curator", force=False)
-    forced = service.enqueue_background_task("fact-checker", force=True)
-
-    assert first["status"] == "enqueued"
-    assert second["status"] == "already_pending"
-    assert forced["status"] == "enqueued"
-    assert forced["created"] is True
-    assert second["task"]["id"] == first["task"]["id"]
-    assert forced["task"]["id"] != first["task"]["id"]
-    assert first["redirected_from_task_name"] == "fact-checker"
-    assert forced["redirected_from_task_name"] == "fact-checker"
-    assert len(task_queue.list_open_tasks_any_workspace("memory-curator")) == 2
-
-
-def test_management_service_groups_manual_cleanup_aliases_in_run_all(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    runtime = _runtime(monkeypatch, tmp_path)
-    service = ManagementService(replace(runtime, workspace_id="workspace-a"), _controller())
-
-    results = service.enqueue_all_background_tasks(force=False)
-
-    task_names = {result["task"]["task_name"] for result in results}
-    assert task_names == {
-        "ingest-system1",
-        "memory-curator",
-        "sweeper",
-    }
-    curator_result = next(result for result in results if result["task"]["task_name"] == "memory-curator")
-    assert curator_result["redirected_from_task_names"] == [
-        "project-manager",
-        "fact-checker",
-        "deduplicator",
-    ]
 
 
 def test_management_service_scopes_runtime_context_to_workspace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

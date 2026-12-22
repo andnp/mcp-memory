@@ -78,7 +78,7 @@ export function CommandBar({ onResult }: CommandBarProps) {
               }
             }}
             className="mt-1 w-full rounded-lg border border-border bg-ink px-2.5 py-2 text-xs text-text outline-none transition focus:border-accent"
-            placeholder="Type a thought, or /run-agent deduplicator"
+            placeholder="Type a thought, or /run-agent memory-curator"
           />
         </label>
         <button

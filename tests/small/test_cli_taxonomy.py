@@ -768,37 +768,6 @@ def test_admin_agent_run_forwards_to_existing_single_agent_helper(monkeypatch) -
     }
 
 
-def test_admin_agent_run_shows_redirected_manual_maintenance_alias(monkeypatch) -> None:
-    runner = CliRunner()
-
-    payload: dict[str, object] = {
-        "status": "enqueued",
-        "created": True,
-        "task": {
-            "id": "task-1",
-            "task_name": "memory-curator",
-            "status": "pending",
-        },
-        "redirected_from_task_name": "fact-checker",
-    }
-
-    class FakeService:
-        def enqueue_background_task(self, agent_name: str, force: bool = False) -> dict[str, object]:
-            return payload
-
-    monkeypatch.setattr("mcp_memory.cli.ensure_daemon_started", lambda: object())
-    monkeypatch.setattr(
-        "mcp_memory.cli._with_management_service",
-        lambda workspace_root, action, workspace_id=None: action(FakeService()),
-    )
-
-    result = runner.invoke(main, ["admin", "agent", "run", "fact-checker", "--workspace-root", "/tmp/demo"])
-
-    assert result.exit_code == 0, result.output
-    assert "fact-checker -> memory-curator" in result.output
-    assert "Deprecated manual trigger:" in result.output
-
-
 def test_admin_agent_run_all_forwards_to_existing_all_agents_helper(monkeypatch) -> None:
     runner = CliRunner()
     captured: dict[str, object] = {}

@@ -261,7 +261,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         run_agent = await _request_json(
             metadata,
             "/api/admin/agents/run",
-            {"task_name": "fact-checker", "force": True},
+            {"task_name": "memory-curator", "force": True},
         )
         run_all = await _request_json(
             metadata,
@@ -472,7 +472,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert run_agent["status"] == "enqueued"
         assert run_agent["created"] is True
         assert run_agent["task"]["task_name"] == "memory-curator"
-        assert run_agent["redirected_from_task_name"] == "fact-checker"
         assert run_agent["task"]["id"] != running_task["task"]["id"]
         assert any(result["task"]["task_name"] == "memory-curator" for result in run_all["results"])
         assert cancel_task["status"] in {"cancellation_requested", "cancelled"}
