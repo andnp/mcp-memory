@@ -13,7 +13,6 @@
 The memory store is global.
 
 - memories, tasks, telemetry, and runtime state live in one shared logical store selected by backend mode
-- SQLite is the default authoritative backend for local single-machine use
 - Postgres is the authoritative backend in shared mode
 - shared-mode local cache sidecars may exist, but they are derivative and non-authoritative
 - workspaces are not storage shards

@@ -5,7 +5,6 @@
 ## 1. Relational-First Persistence
 The runtime remains relational-first, but authority depends on backend mode.
 
-- SQLite is the default authoritative backend for local single-machine mode
 - Postgres is the authoritative backend in shared mode
 - shared-mode local SQLite cache sidecars are derivative, disposable, and never authoritative
 - memories, links, tags, workspaces, journal entries, and tasks all persist relationally
@@ -38,7 +37,7 @@ The MCP-facing process should stay thin.
 ### 4.1 Application and Storage Boundaries
 
 - the application layer owns the cache and search contracts used by memory read/search use cases
-- the storage layer owns the SQLite and Postgres adapters that implement those contracts
+- the storage layer owns the Postgres adapters that implement those contracts
 - backend-specific SQL, connection behavior, and cache persistence stay behind storage implementations
 - application use cases must not select a backend by inspecting connection or cursor details
 

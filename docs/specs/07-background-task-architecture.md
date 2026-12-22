@@ -14,8 +14,7 @@ Use the active backend's durable `tasks` store with a worker loop.
 - failed-task visibility
 - restart-safe background processing
 
-SQLite remains the default local task backend.
-In shared mode, Postgres stores the authoritative task queue and task-run records.
+Postgres stores the authoritative task queue and task-run records.
 
 ## 3. Current Task Lifecycle
 

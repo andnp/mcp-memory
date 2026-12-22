@@ -85,8 +85,7 @@ Use the authoritative backend's durable `tasks` store for background work.
 - worker state survives daemon restarts through the database
 - worker recovery now complements the hardened daemon stop path: stale daemon shutdown no longer relies on metadata removal alone and instead proves the underlying process is gone
 
-SQLite remains the default local task backend.
-In shared mode, Postgres is authoritative for the task system.
+Postgres is authoritative for the task system.
 
 The `record_thought` writeback flusher is a separate daemon-owned support loop, not a durable maintenance task family.
 

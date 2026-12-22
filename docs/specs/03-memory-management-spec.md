@@ -33,7 +33,7 @@
 
 The active runtime now uses a staged ranking pipeline:
 
-1. **Keyword Candidate Retrieval**: uses SQLite FTS5 / weighted BM25 over `title`, `summary`, `content`, and `tags`.
+1. **Keyword Candidate Retrieval**: uses weighted Postgres full-text search (`tsvector` ranking) over `title`, `summary`, `content`, and `tags`.
 2. **Semantic Candidate Retrieval**: optional local embedding/vector retrieval participates when the semantic layer is available.
 3. **Soft Workspace-Aware Semantic Ordering**: semantic candidates are still global-first, but workspace-local candidates are softly preferred during semantic ordering instead of relying only on later-stage boosts.
 4. **RRF Fusion**: combines keyword and semantic candidate rankings into one reciprocal-rank score space.
@@ -100,7 +100,7 @@ Existing-memory curation has one production entrypoint: `memory-curator`. The sp
 4. **The Project Manager policy**: Flags `plan` memories older than 60 days as `stale` through the appropriate review route.
 5. **The Sweeper**: Purges telemetry (`tasks`, `journal`) older than 7 days.
     - Also reports lineage/relationship hotspots before cleanup: active split originals, oversized lineage metadata, and high relationship-density memories.
-    - Metadata garbage collection for dead internal maintenance keys must stay backend-parity across SQLite and Postgres.
+    - Metadata garbage collection for dead internal maintenance keys must apply to the Postgres store.
 
 Potential future addition: **The Metadata Hygienist**. This should be a bounded maintenance task, not an always-on request-path cleaner. It may normalize lineage metadata, prune obsolete bookkeeping keys, and compact oversized audit payloads when doing so improves retrieval/dashboard quality. It must preserve auditability for ingest, merge, split, and workspace-routing decisions.
 

@@ -46,8 +46,8 @@ Live dogfooding remains valuable for this repo because the product is the workfl
 
 ## 3. Fixture Strategy
 
-### 3.1 Real SQLite First
-Prefer real temporary SQLite databases instead of mocking repository/database behavior.
+### 3.1 Real Postgres First
+Prefer real temporary Postgres databases instead of mocking repository/database behavior.
 
 ### 3.2 Fake Providers
 Use deterministic fake providers for:

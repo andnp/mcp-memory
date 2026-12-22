@@ -58,7 +58,7 @@ This document defines the highest-value user journeys that should stay green as 
 **Goal:** records seeded into the relational store survive runtime shutdown; a later session reopens the workspace and can still search and read them through the MCP surface.
 
 **Runtime path:**
-- relational SQLite storage
+- relational Postgres storage
 - daemon shutdown/reacquire
 - `search_memory_records`
 - `read_memory_records`

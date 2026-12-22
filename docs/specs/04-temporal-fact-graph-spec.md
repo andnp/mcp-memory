@@ -14,7 +14,7 @@ This allows:
 ## 2. Current Relationship Model
 
 ### 2.1 Storage
-Relationships live in SQLite.
+Relationships live in Postgres.
 
 - `source_id`
 - `target_id`
