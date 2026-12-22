@@ -3,11 +3,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any, cast
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curation_identity import record_token
 from mcp_memory.core.curation_investigation import CURATOR_MUTATION_TOOLS
-from mcp_memory.core.curation_quality_inputs import direct_action_id
 from mcp_memory.core.curator_evidence import current_curator_execution
 from mcp_memory.core.direct_mutation_evidence import DirectMutationEvidence
 from mcp_memory.curation_action_uow import (
@@ -26,6 +26,11 @@ _OPERATIONS = {
     "internal_merge_memory_into_canonical": "merge_memories",
     "internal_split_memory_record": "split_memory",
 }
+
+
+def direct_action_id(evidence_id: str) -> UUID:
+    """Return the stable action identity bridged from direct evidence."""
+    return uuid5(NAMESPACE_URL, f"mcp-memory:direct-quality:{evidence_id}")
 
 
 def is_curator_mutation_tool(name: str) -> bool:
