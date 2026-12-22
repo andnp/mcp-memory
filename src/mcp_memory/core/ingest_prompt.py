@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 
-from mcp_memory.core.ingest_decision import IngestBatch
+from mcp_memory.core.ingest_decision import IngestBatch, parse_decision_set
+from mcp_memory.core.providers.interfaces import JSONTaskProvider
 
 MAX_PROMPT_CHARS = 60_000
 
@@ -79,6 +80,11 @@ def build_decision_prompt(batch: IngestBatch):
         f"{_INSTRUCTIONS}\nTHOUGHTS:\n{json.dumps(thoughts, ensure_ascii=False)}"
         f"\nCANDIDATES:\n{json.dumps(candidates, ensure_ascii=False)}\n"
     )
+
+
+async def decide_ingest_batch(provider: JSONTaskProvider, batch: IngestBatch):
+    payload = await provider.ask_json(build_decision_prompt(batch))
+    return parse_decision_set(payload, thoughts=batch.thoughts, candidates=batch.candidates)
 
 
 def fit_batch_to_budget(batch: IngestBatch, max_chars: int = MAX_PROMPT_CHARS):
