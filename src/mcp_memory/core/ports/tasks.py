@@ -127,6 +127,13 @@ class TaskDataMutationPort(Protocol):
 
 
 @runtime_checkable
+class TaskAgentPausePort(Protocol):
+    def pause_agent(self, task_name: str) -> bool: ...
+    def resume_agent(self, task_name: str) -> bool: ...
+    def list_paused_agents(self) -> list[PausedAgentRecord]: ...
+
+
+@runtime_checkable
 class TaskReportingPort(Protocol):
     def list_tasks(self, status: str | None = None, workspace_id: str | None = None, limit: int = 100) -> list[TaskRecord]: ...
     def get_latest_successful_task_completion(self, task_name: str) -> float | None: ...
@@ -141,6 +148,7 @@ class TaskQueue(
     TaskProcessSupervisionPort,
     TaskCancellationPort,
     TaskDataMutationPort,
+    TaskAgentPausePort,
     TaskReportingPort,
     Protocol,
 ):
