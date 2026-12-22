@@ -375,7 +375,6 @@ async def process_ingest_batch(
     batch_sequence: int | None = None,
 ) -> dict[str, Any]:
     assert ctx.journal is not None
-    claimed_ids = [entry.id for entry in entries]
     _persist_ingress_batch_evidence(
         ctx,
         task,
@@ -435,17 +434,6 @@ async def process_ingest_batch(
         handled_ids.extend(group_handled_ids)
         semantic_entry_dispositions.extend(group_entry_dispositions)
         meaningful_actions += group_meaningful_actions + tool_mutations
-
-    if meaningful_actions <= 0:
-        released_ids = ctx.journal.release_claims(task.id)
-        return {
-            "created_ids": created_ids,
-            "claimed_ids": claimed_ids,
-            "recoverable_ids": [],
-            "released_ids": released_ids,
-            "meaningful_actions": meaningful_actions,
-            "entry_dispositions": semantic_entry_dispositions,
-        }
 
     batch_claimed_ids, batch_recoverable_ids, batch_released_ids = _finalize_claimed_ingest_entries(
         ctx,

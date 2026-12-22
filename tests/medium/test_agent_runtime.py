@@ -1759,7 +1759,7 @@ async def test_ingest_handler_can_use_internal_tools_before_appending(monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_ingest_handler_releases_claimed_entries_when_actions_are_ignore_only(monkeypatch, tmp_path: Path) -> None:
+async def test_ingest_handler_finalizes_ignored_entries_when_actions_are_ignore_only(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
@@ -1797,9 +1797,11 @@ async def test_ingest_handler_releases_claimed_entries_when_actions_are_ignore_o
 
         assert result["created_memory_ids"] == []
         assert result["deleted_entry_ids"] == []
-        assert result["released_entry_ids"] == [entry.id]
+        assert result["recoverable_entry_ids"] == [entry.id]
+        assert result["released_entry_ids"] == []
         assert result["meaningful_actions"] == 0
-        assert [pending.id for pending in runtime.journal.get_pending(workspace_id=runtime.workspace_id)] == [entry.id]
+        assert runtime.journal.get_pending(workspace_id=runtime.workspace_id) == []
+        assert runtime.journal.count_by_status() == {"recoverable": 1}
         assert runtime.repository.list_memories(workspace_id=runtime.workspace_id) == []
     finally:
         runtime.close()

@@ -40,10 +40,16 @@ class _Journal:
         self.recovered = []
         self.events = events
 
-    def release_claims(self, task_id: str) -> list[int]:
+    def get_claimed_entry_ids(self, task_id: str) -> list[int]:
+        return [2, 1]
+
+    def move_claimed_entry_ids_to_recoverable(self, task_id: str, entry_ids: list[int]) -> list[int]:
+        return []
+
+    def release_claimed_entry_ids(self, task_id: str, entry_ids: list[int]) -> list[int]:
         if self.events is not None:
             self.events.append("release")
-        return []
+        return entry_ids
 
     def move_claims_to_recoverable(self, task_id: str) -> None:
         self.recovered.append(task_id)
