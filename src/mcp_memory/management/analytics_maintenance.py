@@ -2,13 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from mcp_memory.core.task_handlers import (
-    CURATOR_TASK_NAME,
-    DEDUPLICATOR_TASK_NAME,
-    FACT_CHECKER_TASK_NAME,
-    PROJECT_MANAGER_TASK_NAME,
-    SWEEPER_TASK_NAME,
-)
+from mcp_memory.core.task_handlers import CURATOR_TASK_NAME, SWEEPER_TASK_NAME
 from mcp_memory.management.analytics_common import _bucket_starts
 from mcp_memory.management.models import (
     NerdMaintenanceAgentYieldPayload,
@@ -36,21 +30,22 @@ _RUN_REPORTED_DELTA_KEYS: tuple[tuple[str, str], ...] = (
     ("retry_count", "retry_count"),
 )
 
+# Retired agents keep their historical rows grouped under their former family.
 _MAINTENANCE_FAMILY_DEFS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "organization",
         "Organization & taxonomy",
-        (PROJECT_MANAGER_TASK_NAME,),
+        ("project-manager",),
     ),
     (
         "verification",
         "Verification & linkage",
-        (FACT_CHECKER_TASK_NAME,),
+        ("fact-checker",),
     ),
     (
         "compaction",
         "Compaction & curation",
-        (DEDUPLICATOR_TASK_NAME, CURATOR_TASK_NAME),
+        ("deduplicator", CURATOR_TASK_NAME),
     ),
     (
         "retention",
