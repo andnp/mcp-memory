@@ -7,7 +7,6 @@ from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ingest_claim_lifecycle import _record_ingest_tool_invocation, _record_touched_memory_ids
 from mcp_memory.mcp.internal_service_support import (
     _append_content,
-    _enqueue_summary_task,
     _memory_write_quality_error,
     _memory_write_quality_warnings,
     _merge_memory_metadata,
@@ -306,8 +305,6 @@ def internal_create_memory_record_service(ctx: ApplicationContext, arguments: di
         metadata=optional_object(arguments, "metadata"),
     )
     assert record is not None
-    if optional_bool(arguments, "enqueue_summary_task"):
-        _enqueue_summary_task(ctx, record.id, list(record.workspace_ids))
     _maybe_record_ingest_tool_invocation(ctx, arguments, tool_name="internal_create_memory_record")
     _maybe_record_ingest_touched_memory_ids(ctx, arguments, memory_ids=[record.id])
     payload: dict[str, Any] = {"status": "ok", "record": internal_mutation_record_payload(record)}

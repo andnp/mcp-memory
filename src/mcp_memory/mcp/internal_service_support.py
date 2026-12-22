@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curation_policy import is_generic_summary
 
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -56,18 +55,6 @@ def _merge_metadata_lists(existing: list[Any], override: list[Any]) -> list[Any]
                 str_values.add(stripped)
         return sorted(str_values)
     return list(override)
-
-
-def _enqueue_summary_task(ctx: ApplicationContext, memory_id: str, workspace_ids: list[str]) -> None:
-    if ctx.task_queue is None:
-        return
-    from mcp_memory.core.task_submission import enqueue_summary_refresh_task
-
-    enqueue_summary_refresh_task(
-        ctx,
-        memory_id=memory_id,
-        workspace_ids=workspace_ids,
-    )
 
 
 def _memory_write_quality_error(

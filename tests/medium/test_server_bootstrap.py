@@ -1328,7 +1328,6 @@ async def test_call_internal_ingest_tools_preserve_ingest_invariants(monkeypatch
         assert created.metadata["ingest_task_id"] == "ingest-maintenance-task"
         assert create_payload["record"]["tags"] == ["pytest"]
         assert create_payload["record"]["summary"]
-        assert runtime.task_queue.find_open_task("summarize-memory", runtime.workspace_id or "global") is None
     finally:
         runtime.close()
 
@@ -1404,39 +1403,6 @@ async def test_call_internal_memory_tool_can_create_update_link_and_delete(monke
         assert delete_link_payload["status"] == "ok"
         assert delete_payload["status"] == "ok"
         assert runtime.repository.get_memory(created_id) is None
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_call_internal_memory_tool_can_create_record_and_enqueue_summary(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    runtime = create_runtime(workspace_root_override=None, cwd=tmp_path / "workspace")
-    try:
-        assert runtime.task_queue is not None
-        created_result = await call_internal_memory_tool(
-            runtime,
-            "internal_create_memory_record",
-            {
-                "title": "Canonical testing preference",
-                "content": "Prefer deterministic fixtures.",
-                "memory_type": "observation",
-                "tags": ["testing"],
-                "enqueue_summary_task": True,
-            },
-        )
-        created_payload = json.loads(created_result[0].text)
-        created_id = created_payload["record"]["id"]
-        summary_task = runtime.task_queue.find_open_task_with_data_any_workspace(
-            "summarize-memory",
-            data_fields={"memory_id": created_id},
-        )
-
-        assert created_payload["status"] == "ok"
-        assert summary_task is not None
-        assert summary_task.data["memory_id"] == created_id
     finally:
         runtime.close()
 

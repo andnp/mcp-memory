@@ -442,7 +442,6 @@ def get_internal_maintenance_tools() -> list[Tool]:
                     "tags": {"type": "array", "items": {"type": "string"}},
                     "task_id": {"type": "string"},
                     "metadata": {"type": "object"},
-                    "enqueue_summary_task": {"type": "boolean"},
                 },
                 "required": ["title", "content"],
             },
