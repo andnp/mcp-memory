@@ -122,15 +122,20 @@ def test_a_merge_unions_workspaces_and_tags(stores) -> None:
     assert canonical.metadata["merged_source_ids"] == [records[1].id]
 
 
-def test_protection_does_not_stop_a_curator_write(stores) -> None:
-    """Protection modes are advisory for the curator."""
+@pytest.mark.parametrize("decisions", [REWRITE, ARCHIVE, MERGE, SPLIT], ids=["rewrite", "archive", "merge", "split"])
+def test_a_memory_protected_after_gathering_is_left_alone(stores, decisions: list[dict[str, object]]) -> None:
+    """A late protection refuses the whole change and records nothing."""
     records = seed_memories(stores, 2)
     protection = Protection(memory_id=records[0].id, mode=ProtectionMode.NO_AUTONOMOUS_MUTATION, reason="test")
-    stores.history.set_protection(protection)
+    before = _state(stores, records)
 
-    _run, _decision_set, outcomes = decide_and_apply(stores, records, [*ARCHIVE, _keep(1)])
+    run, _decision_set, outcomes = decide_and_apply(
+        stores, records, decisions, edit_after_gather=lambda: stores.history.set_protection(protection)
+    )
 
-    assert [outcome.applied for outcome in outcomes] == [True]
+    assert [(outcome.applied, outcome.reason) for outcome in outcomes] == [(False, "a target memory is protected")]
+    assert _state(stores, records) == before
+    assert stores.curation.list_receipts(run.run_id) == []
 
 
 def test_the_sweep_leaves_a_running_tasks_run_to_its_handler(stores) -> None:

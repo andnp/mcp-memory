@@ -20,6 +20,7 @@ from mcp_memory.curation_action_uow import (
     CurationTransaction,
     MutationResult,
 )
+from mcp_memory.mutation_history import has_active_protection
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,13 +190,19 @@ def _execute(
             expected_tokens[memory.memory_id] = memory.token
             if guard_links:
                 expected_tokens[f"graph:{memory.memory_id}"] = memory.graph_token
+    def apply_unless_protected(transaction: CurationTransaction):
+        # Read under the target locks, which adding a protection also takes.
+        if any(has_active_protection(transaction.get_protections(memory_id)) for memory_id in memory_ids):
+            raise CurationActionStaleError("a target memory is protected")
+        return apply(transaction)
+
     try:
         context.action_store.execute_action(
             run_id=context.run_id,
             action_id=uuid5(context.run_id, f"{operation}:{':'.join(memory_ids)}"),
             target_ids=list(memory_ids),
             expected_tokens=expected_tokens,
-            apply=apply,
+            apply=apply_unless_protected,
             operation=operation,
             payload={"reason": reason, "packet_id": context.group.packet_id},
         )
