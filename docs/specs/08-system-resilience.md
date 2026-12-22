@@ -116,11 +116,11 @@ The Sweeper task deletes old completed-task and old processed-journal telemetry 
 The following are still product decisions, not current guarantees:
 
 - the final socket location and retention policy for stale-socket cleanup
-- whether to add reference counting and daemon autoshutdown
 - whether to add richer recovery/repair flows beyond current startup locking, stale-socket cleanup, and durable tasks
 
 ## 8. Current Stop/Restart Safety Notes
 
+- the daemon stops itself after 60 seconds without a request over ZMQ or HTTP, provided no background task is running; connected stdio proxies probe its health every 10 seconds, so it stays up while any client is connected
 - daemon stop/restart now targets the daemon process group, not only the top-level daemon PID
 - shutdown first requests terminal cancellation for running tasks with daemon provenance (`reason = "daemon_shutdown"`, `cancelled_by = "daemon"`); runner cancellation is a follow-up cleanup action, not a replacement for the terminal task state
 - graceful shutdown still starts with `SIGTERM`
