@@ -805,9 +805,9 @@ class PostgresRelationalMemoryRepository:
             SELECT DISTINCT memories.id,
                 memories.updated_at,
                 (
-                    SELECT COALESCE(SUM(ts_rank_cd(memory_search_documents.search_document, plainto_tsquery('simple', token))), 0.0)
-                    FROM unnest(%s::text[]) AS token
-                    WHERE memory_search_documents.search_document @@ plainto_tsquery('simple', token)
+                    SELECT COALESCE(SUM(ts_rank_cd(memory_search_documents.search_document, token_query)), 0.0)
+                    FROM unnest(ARRAY(SELECT plainto_tsquery('simple', token) FROM unnest(%s::text[]) AS token)) AS token_query
+                    WHERE memory_search_documents.search_document @@ token_query
                 ) AS rank
             FROM memory_search_documents
             JOIN memories ON memories.id = memory_search_documents.memory_id
