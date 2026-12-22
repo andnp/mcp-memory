@@ -123,8 +123,6 @@ class ProviderRoutingConfig:
     model_burst_call_limit: int = 2
     model_burst_window_seconds: float = 300.0
     default_json_route: list[str] = field(default_factory=list)
-    default_agentic_route: list[str] = field(default_factory=list)
-    fallback_to_json_only: bool = False
     low_priority_task_names: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -157,7 +155,6 @@ class ProviderRoutingConfig:
         if self.model_burst_window_seconds <= 0:
             raise ValueError("provider_routing.model_burst_window_seconds must be > 0")
         self.default_json_route = [item.strip() for item in self.default_json_route if isinstance(item, str) and item.strip()]
-        self.default_agentic_route = [item.strip() for item in self.default_agentic_route if isinstance(item, str) and item.strip()]
         self.low_priority_task_names = [item.strip() for item in self.low_priority_task_names if isinstance(item, str) and item.strip()]
 
 
@@ -556,8 +553,6 @@ def _load_provider_routing_config(data: dict[str, Any]) -> ProviderRoutingConfig
         model_burst_call_limit=int(data.get("model_burst_call_limit", 2)),
         model_burst_window_seconds=float(data.get("model_burst_window_seconds", 300.0)),
         default_json_route=_normalize_route_list(data.get("default_json_route", [])),
-        default_agentic_route=_normalize_route_list(data.get("default_agentic_route", [])),
-        fallback_to_json_only=bool(data.get("fallback_to_json_only", False)),
         low_priority_task_names=_normalize_route_list(data.get("low_priority_task_names", [])),
     )
 
@@ -574,13 +569,6 @@ def _load_storage_config(data: dict[str, Any]) -> StorageConfig:
 def _default_provider_routing_data() -> dict[str, Any]:
     return {
         "profiles": {
-            "copilot-strong": {
-                "provider": "copilot-sdk",
-                "model": "gpt-6-luna",
-                "reasoning_effort": "medium",
-                "timeout_seconds": 900,
-                "max_retries": 0,
-            },
             "copilot-mini": {
                 "provider": "copilot-sdk",
                 "model": "gpt-6-luna",
@@ -599,14 +587,11 @@ def _default_provider_routing_data() -> dict[str, Any]:
             "sweeper": "deterministic",
         },
         "profile_daily_call_limits": {
-            "copilot-strong": 20,
             "copilot-mini": 50,
         },
         "model_burst_call_limit": 2,
         "model_burst_window_seconds": 300.0,
         "default_json_route": ["copilot-mini"],
-        "default_agentic_route": ["copilot-mini"],
-        "fallback_to_json_only": False,
         "low_priority_task_names": [],
     }
 
@@ -622,8 +607,6 @@ def _merge_provider_routing_defaults(raw_provider_routing: object) -> dict[str, 
         "model_burst_call_limit",
         "model_burst_window_seconds",
         "default_json_route",
-        "default_agentic_route",
-        "fallback_to_json_only",
         "low_priority_task_names",
     ):
         if key in raw_provider_routing:

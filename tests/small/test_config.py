@@ -270,17 +270,12 @@ def test_default_config_is_created_once(tmp_path: Path) -> None:
     assert config_path.exists()
     assert loaded.provider_routing.task_routes["ingest-system1"] == ["copilot-mini"]
     assert loaded.provider_routing.task_routes["memory-curator"] == ["copilot-mini"]
-    assert loaded.provider_routing.fallback_to_json_only is False
     assert loaded.provider_routing.task_classes["memory-curator"] == "cheap_json"
     assert loaded.provider_routing.task_classes["sweeper"] == "deterministic"
     assert loaded.provider_routing.low_priority_task_names == []
-    assert loaded.provider_routing.profile_daily_call_limits["copilot-strong"] == 20
     assert loaded.provider_routing.profile_daily_call_limits["copilot-mini"] == 50
     assert loaded.provider_routing.model_burst_call_limit == 2
     assert loaded.provider_routing.model_burst_window_seconds == 300.0
-    assert loaded.provider_routing.profiles["copilot-strong"].provider == "copilot-sdk"
-    assert loaded.provider_routing.profiles["copilot-strong"].model == "gpt-6-luna"
-    assert loaded.provider_routing.profiles["copilot-strong"].reasoning_effort == "medium"
     assert loaded.provider_routing.profiles["copilot-mini"].provider == "copilot-sdk"
     assert loaded.provider_routing.profiles["copilot-mini"].model == "gpt-6-luna"
     assert loaded.provider_routing.profiles["copilot-mini"].reasoning_effort == "low"

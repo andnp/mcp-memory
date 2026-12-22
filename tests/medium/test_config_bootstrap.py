@@ -25,15 +25,11 @@ def test_load_config_prefers_created_default(tmp_path: Path) -> None:
     assert config.provider_routing.task_routes["ingest-system1"] == ["copilot-mini"]
     assert config.provider_routing.task_routes["memory-curator"] == ["copilot-mini"]
     assert config.provider_routing.default_json_route == ["copilot-mini"]
-    assert config.provider_routing.default_agentic_route == ["copilot-mini"]
-    assert config.provider_routing.fallback_to_json_only is False
     assert config.provider_routing.task_classes["memory-curator"] == "cheap_json"
     assert config.provider_routing.task_classes["sweeper"] == "deterministic"
     assert config.provider_routing.low_priority_task_names == []
     assert config.provider_routing.model_burst_call_limit == 2
     assert config.provider_routing.model_burst_window_seconds == 300.0
-    assert config.provider_routing.profiles["copilot-strong"].model == "gpt-6-luna"
-    assert config.provider_routing.profiles["copilot-strong"].reasoning_effort == "medium"
     assert config.provider_routing.profiles["copilot-mini"].model == "gpt-6-luna"
     assert config.provider_routing.profiles["copilot-mini"].reasoning_effort == "low"
     assert config.ingest_suppression.enabled is False
@@ -114,8 +110,6 @@ def test_load_config_reads_provider_routing_overrides(tmp_path: Path) -> None:
     config = load_config(config_path)
 
     assert config.provider_routing.default_json_route == ["copilot-mini"]
-    assert config.provider_routing.default_agentic_route == ["gemini-cheap"]
-    assert config.provider_routing.fallback_to_json_only is False
     assert config.provider_routing.low_priority_task_names == ["deduplicator"]
     assert config.provider_routing.model_burst_call_limit == 1
     assert config.provider_routing.model_burst_window_seconds == 600.0
@@ -140,7 +134,6 @@ def test_load_config_disables_implicit_provider_routing_for_legacy_ai_none(tmp_p
 
     assert config.provider_routing.task_routes == {}
     assert config.provider_routing.default_json_route == []
-    assert config.provider_routing.default_agentic_route == []
     assert config.provider_routing.profiles == {}
 
 
@@ -242,3 +235,27 @@ def test_resolve_daemon_metadata_path_uses_state_dir(tmp_path: Path, monkeypatch
     metadata_path = resolve_daemon_metadata_path("workspace-123")
 
     assert metadata_path == state_home / "mcp-memory" / "daemons" / "daemon.json"
+
+
+def test_load_config_accepts_settings_of_the_removed_agentic_curator(tmp_path: Path) -> None:
+    """A config written before the curator stopped using agent sessions still loads."""
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        "[provider_routing]\n"
+        'default_agentic_route = ["copilot-strong"]\n'
+        "fallback_to_json_only = false\n"
+        "\n"
+        "[provider_routing.task_routes]\n"
+        'memory-curator = ["copilot-strong", "copilot-mini"]\n'
+        "\n"
+        "[provider_routing.profiles.copilot-strong]\n"
+        'provider = "copilot-sdk"\n'
+        'model = "gpt-6-luna"\n',
+        encoding="utf-8",
+    )
+
+    config = load_config(config_path)
+
+    assert config.provider_routing.task_routes["memory-curator"] == ["copilot-strong", "copilot-mini"]
+    assert config.provider_routing.profiles["copilot-strong"].model == "gpt-6-luna"
+

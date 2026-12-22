@@ -67,7 +67,7 @@ def evaluate_provider_admission(
     calls_last_day = None
     if daily_call_limit is not None:
         calls_last_day = usage_repository.count_recent_calls(
-            provider_keys=[budget_key, f"{budget_key}:agentic"],
+            provider_keys=[budget_key],
             now=now,
         )
         if calls_last_day >= daily_call_limit:

@@ -7,8 +7,6 @@ from mcp_memory.core.task_handlers.constants import (
     SYSTEM1_INGEST_TASK_NAME,
 )
 
-TASK_CLASS_PREMIUM_AGENTIC = "premium_agentic"
-TASK_CLASS_CHEAP_AGENTIC = "cheap_agentic"
 TASK_CLASS_CHEAP_JSON = "cheap_json"
 TASK_CLASS_DETERMINISTIC = "deterministic"
 
@@ -17,14 +15,6 @@ DEFAULT_TASK_CLASS_BY_NAME = {
     CURATOR_TASK_NAME: TASK_CLASS_CHEAP_JSON,
     SWEEPER_TASK_NAME: TASK_CLASS_DETERMINISTIC,
 }
-
-DEFAULT_AGENTIC_TASK_NAMES = frozenset(
-    {
-        task_name
-        for task_name, task_class in DEFAULT_TASK_CLASS_BY_NAME.items()
-        if task_class in {TASK_CLASS_CHEAP_AGENTIC, TASK_CLASS_PREMIUM_AGENTIC}
-    }
-)
 
 
 def task_class_for_task(config: Config | None, task_name: str) -> str:
