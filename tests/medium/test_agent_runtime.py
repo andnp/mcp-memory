@@ -1558,6 +1558,74 @@ async def test_ingest_handler_agentic_releases_no_mutation_and_unbacked_matches(
 
 
 @pytest.mark.asyncio
+async def test_ingest_handler_agentic_consumes_matched_existing_that_names_memory(monkeypatch, tmp_path: Path) -> None:
+    """A matched_existing verdict that names its memory consumes the thought."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
+    assert runtime.journal is not None
+    assert runtime.task_queue is not None
+
+    try:
+        matched_entry = runtime.journal.record("Thought matching a known memory.", workspace_id=runtime.workspace_id)
+        task = runtime.task_queue.enqueue(
+            SYSTEM1_INGEST_TASK_NAME,
+            workspace_id=runtime.workspace_id,
+            data={"workspace_id": runtime.workspace_id},
+            available_at=0.0,
+            task_id="ingest-agentic-matched-task",
+        )
+
+        class _MatchedAgenticProvider:
+            async def run_agent(self, prompt: str) -> AgenticRunResult:
+                await call_internal_memory_tool(
+                    runtime,
+                    "internal_get_next_ingest_batch",
+                    {"task_id": task.id, "batch_size": 10, "grouping_strategy": "fifo"},
+                )
+                return AgenticRunResult(
+                    status="success",
+                    summary="Matched the existing memory.",
+                    parsed={
+                        "response": json.dumps(
+                            {
+                                "summary": "Matched the existing memory.",
+                                "created_memory_ids": [],
+                                "meaningful_actions": 0,
+                                "entry_outcomes": [
+                                    {
+                                        "entry_id": matched_entry.id,
+                                        "disposition": "matched_existing",
+                                        "memory_id": "memory-already-known",
+                                        "reason": "Same decision thread as the memory.",
+                                    }
+                                ],
+                            }
+                        ),
+                        "stats": {
+                            "tools": {
+                                "totalCalls": 1,
+                                "byName": {
+                                    "mcp_mcp-memory-internal_internal_get_next_ingest_batch": {"count": 1},
+                                },
+                            }
+                        },
+                    },
+                )
+
+        result = await handle_ingest_system1_task(runtime, task, _MatchedAgenticProvider())
+
+        assert result["recoverable_entry_ids"] == [matched_entry.id]
+        assert result["released_entry_ids"] == []
+        assert runtime.journal.get_pending(workspace_id=runtime.workspace_id) == []
+    finally:
+        runtime.close()
+
+
+@pytest.mark.asyncio
 async def test_ingest_handler_agentic_releases_unbacked_write_and_ignores_unclaimed_verdicts(
     monkeypatch, tmp_path: Path
 ) -> None:
