@@ -150,8 +150,32 @@ def _merge(stores: SimpleNamespace):
     return _apply(stores, "merge_memories", [canonical.id, source.id], apply), [canonical, source]
 
 
-OPERATIONS = {"rewrite": _rewrite, "archive": _archive, "merge": _merge}
-LINKING_OPERATIONS = {"merge": _merge}
+def _split(stores: SimpleNamespace):
+    original = _memory(stores, "original")
+    part_ids = [str(uuid4()), str(uuid4())]
+
+    def apply(transaction: CurationTransaction) -> MutationResult:
+        for part_id in part_ids:
+            transaction.create_memory(
+                memory_id=part_id,
+                title="Part title",
+                content="Part content",
+                workspace_ids=["workspace"],
+                memory_type="observation",
+            )
+            transaction.add_link(part_id, original.id, "DEPENDS_ON", "split")
+        transaction.update_memory(
+            original.id,
+            status="archived",
+            metadata={**original.metadata, "split_child_memory_ids": part_ids},
+        )
+        return MutationResult("split_memory", [original.id, *part_ids])
+
+    return _apply(stores, "split_memory", [original.id], apply), [original]
+
+
+OPERATIONS = {"rewrite": _rewrite, "archive": _archive, "merge": _merge, "split": _split}
+LINKING_OPERATIONS = {"merge": _merge, "split": _split}
 
 
 @pytest.mark.parametrize("operation", OPERATIONS)
@@ -245,3 +269,18 @@ def test_management_restore_of_a_merge_requires_confirmation(stores, tmp_path) -
     assert confirmed.status == "applied"
     assert record_token(stores.repository.get_memory(source.id)) == record_token(source)
     assert record_token(stores.repository.get_memory(canonical.id)) == record_token(canonical)
+
+
+def test_restore_of_a_split_archives_the_parts(stores) -> None:
+    """Undoing a split keeps the parts as archived records instead of deleting them."""
+    event_id, (original,) = _split(stores)
+    part_ids = [
+        str(revision.memory_id)
+        for revision in stores.history.get_record_revisions(event_id)
+        if not revision.before_exists
+    ]
+
+    _restore(stores, event_id)
+
+    assert len(part_ids) == 2
+    assert {stores.repository.get_memory(part_id).status for part_id in part_ids} == {"archived"}

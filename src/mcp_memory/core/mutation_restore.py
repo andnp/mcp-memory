@@ -76,7 +76,6 @@ class InverseDescription(BaseModel):
 
 _UNSUPPORTED = {
     "remove_link",
-    "split_memory",
     "delete_memory",
     "delete",
 }
@@ -161,6 +160,9 @@ def build_inverse(
     if operation == "merge_memories":
         return _compound_inverse(event, records, links, inverse_operation="restore_merge")
 
+    if operation == "split_memory":
+        return _compound_inverse(event, records, links, inverse_operation="restore_split")
+
     return _conflict(RestoreConflictCode.UNSUPPORTED_OPERATION, operation, "operation has no safe inverse")
 
 
@@ -178,7 +180,7 @@ def _compound_inverse(
         snapshot_conflict = _record_conflict(event, revision)
         if snapshot_conflict is not None:
             return snapshot_conflict
-    if any(revision.before_snapshot is None or revision.after_snapshot is None for revision in records):
+    if any(revision.after_snapshot is None for revision in records):
         return _conflict(RestoreConflictCode.INCOMPLETE_HISTORY, operation, "record snapshots are required")
     # History keeps no prior context, so only edges the event added can be undone.
     if any(link.event_id != event.id or link.before_exists or not link.after_exists for link in links):
@@ -202,7 +204,17 @@ def _compound_inverse(
 
 
 def _record_restore(revision: RecordRevision) -> InverseRecordChange:
-    assert revision.before_snapshot is not None
+    if revision.before_snapshot is None:
+        # A record the event created is archived, never deleted.
+        assert revision.after_snapshot is not None
+        snapshot = _semantic_snapshot(revision.after_snapshot)
+        snapshot["record"]["status"] = "archived"
+        return InverseRecordChange(
+            memory_id=revision.memory_id,
+            exists=True,
+            snapshot=snapshot,
+            expected_current_token=revision.after_token,
+        )
     return InverseRecordChange(
         memory_id=revision.memory_id,
         exists=revision.before_exists,

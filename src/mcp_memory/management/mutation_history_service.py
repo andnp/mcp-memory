@@ -89,7 +89,7 @@ class _RestoreAnalysis:
     conflict_reason: str | None = None
 
 
-_CONFIRMED_RESTORE_OPERATIONS = frozenset({"merge_memories"})
+_CONFIRMED_RESTORE_OPERATIONS = frozenset({"merge_memories", "split_memory"})
 
 
 def _restore_risk(operation: str) -> str:
