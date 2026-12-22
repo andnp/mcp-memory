@@ -6,8 +6,8 @@ import pytest
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curation_direct_mcp import (
-    _direct_quality_run,
-    _persist_direct_quality_run,
+    _direct_run,
+    _persist_direct_run,
 )
 from mcp_memory.core.curation_quality_clusters import evaluate_cluster_utility
 from mcp_memory.core.curation_quality_consistency import assess_replay_consistency
@@ -42,22 +42,22 @@ class _RacingCurationRepository:
         raise RuntimeError("simulated concurrent insert")
 
 
-def test_direct_quality_run_recovers_from_concurrent_insert() -> None:
+def test_direct_run_recovers_from_concurrent_insert() -> None:
     repository = _RacingCurationRepository()
-    run = _direct_quality_run(make_direct_task())
+    run = _direct_run(make_direct_task())
     context = ApplicationContext(curation=repository)
 
-    persisted = _persist_direct_quality_run(context, run)
+    persisted = _persist_direct_run(context, run)
 
     assert persisted == run
 
 
-def test_direct_quality_run_preserves_uuid_task_execution_identity() -> None:
+def test_direct_run_preserves_uuid_task_execution_identity() -> None:
     """Carry UUID task identity and execution epoch into the durable quality run."""
     task = make_direct_task()
     task.id = str(uuid4())
 
-    run = _direct_quality_run(task)
+    run = _direct_run(task)
 
     assert str(run.task_id) == task.id
     assert run.execution_epoch == task.execution_epoch

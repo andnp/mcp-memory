@@ -7,13 +7,9 @@ from uuid import uuid4
 from mcp_memory.core.curation_direct_mcp import (
     _curator_agentic_provider,
     _direct_curator_prompt,
-    _direct_quality_run,
     _direct_receipt_summaries,
+    _direct_run,
     run_curator_direct_mcp,
-)
-from mcp_memory.core.curation_quality import (
-    CurationQualityEvidence,
-    quality_productive_mutation_count,
 )
 from mcp_memory.core.curation_reconciliation import (
     CurationProviderAttribution,
@@ -105,23 +101,6 @@ def test_direct_receipt_summaries_explain_reader_unavailability() -> None:
 
     assert summaries == []
     assert reason == "canonical_receipt_reader_unavailable"
-
-
-def test_campaign_productive_count_requires_measured_quality_outcome() -> None:
-    now = datetime.now(UTC)
-    evidence = [
-        CurationQualityEvidence(
-            run_id=uuid4(),
-            action_id=uuid4(),
-            operation="rewrite_memory",
-            policy_version="1",
-            status=status,
-            created_at=now,
-        )
-        for status in ("productive", "structural_only", "neutral", "unverified", "regressed")
-    ]
-
-    assert quality_productive_mutation_count(evidence) == 2
 
 
 def test_direct_curator_prompt_contains_durability_retention_guardrails() -> None:
@@ -315,7 +294,7 @@ def test_direct_run_persists_packet_identity_and_disclosure_audit() -> None:
     )
     task = cast(TaskRecord, _packet_task({"policy_version": "policy-v2"}))
 
-    run = _direct_quality_run(task, packet)
+    run = _direct_run(task, packet)
 
     assert run.context_fingerprint == packet.packet_id
     assert run.policy_version == "policy-v2"

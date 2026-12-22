@@ -4,20 +4,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass
 from typing import Any, cast
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curation_investigation import CURATOR_AGENT_TOOLS
 from mcp_memory.core.curation_models import CampaignHypothesis
-from mcp_memory.core.curation_quality import (
-    CurationQualityEvidence,
-    CurationQualityQueryPort,
-    CurationQualitySampler,
-    quality_productive_mutation_count,
-)
-from mcp_memory.core.curation_quality_inputs import mutations_from_direct_evidence
 from mcp_memory.core.direct_mutation_evidence import DirectMutationOutcome, productive_mutation_count
 from mcp_memory.core.ports.curation import (
     CurationRepository,
@@ -25,7 +17,6 @@ from mcp_memory.core.ports.curation import (
     CurationRunOutcome,
     CurationRunState,
 )
-from mcp_memory.core.ports.memory import MemoryRepositoryPort
 from mcp_memory.core.ports.tasks import TaskRecord
 
 _DIRECT_RECEIPT_READ_LIMIT = 100
@@ -95,7 +86,7 @@ async def run_curator_direct_mcp(
             packet_id=packet_id,
         )
 
-    run = _prepare_direct_run(ctx, _direct_quality_run(task, context_packet))
+    run = _prepare_direct_run(ctx, _direct_run(task, context_packet))
     if run is None:
         if claimed_work_item is not None:
             release_work_item(ctx, claimed_work_item.id)
@@ -147,24 +138,12 @@ async def run_curator_direct_mcp(
         allowed_tool_names=CURATOR_AGENT_TOOLS,
     )
     direct_evidence = _direct_evidence_for_task(ctx, task)
-    quality_evaluation = _evaluate_direct_quality(
-        ctx,
-        task,
-        direct_evidence,
-        campaign_hypothesis=campaign_hypothesis,
-        run=run,
-    )
-    quality_evidence = quality_evaluation.evidence
+    _terminalize_direct_run(ctx, run, CurationRunOutcome.APPLIED)
     verified_mutations = productive_mutation_count(direct_evidence)
-    quality_productive_mutations = quality_productive_mutation_count(quality_evidence)
     mutations = verified_mutations
     provider_metadata = _direct_provider_usage_metadata(ctx, task)
-    quality_evidence_status = quality_evaluation.status
-    quality_evidence_reason = quality_evaluation.reason
     if actual_mutations and not direct_evidence:
         outcome = DirectMutationOutcome.APPLIED_UNVERIFIED.value
-        quality_evidence_status = "not_observed"
-        quality_evidence_reason = "direct_mutation_evidence_missing"
     elif direct_evidence:
         outcome = _project_direct_evidence_outcome(direct_evidence, actual_mutations)
     else:
@@ -196,26 +175,16 @@ async def run_curator_direct_mcp(
             "packet_id": packet_id,
             "outcome": outcome,
             "mutation_count": mutations,
-            "productive_mutation_count": quality_productive_mutations,
             "verified_mutation_count": verified_mutations,
             "actual_mutation_count": actual_mutations,
             "tool_calls_executed": tool_calls,
             "tool_names_used": list(getattr(tool_snapshot, "tool_names_used", [])),
             "tool_call_ledger": tool_call_ledger,
             "tool_call_ledger_validation": ledger_validation,
-            "quality_evidence": [
-                item.model_dump(mode="json") for item in quality_evidence
-            ],
-            "quality_outcomes": _quality_outcome_counts(quality_evidence),
-            "quality_evidence_status": quality_evidence_status,
-            "quality_evidence_reason": quality_evidence_reason,
             "curation_receipts": curation_receipts,
             "curation_receipt_reconciliation_reason": curation_receipt_reconciliation_reason,
             **provider_metadata,
         },
-        quality_evidence=[item.model_dump(mode="json") for item in quality_evidence],
-        quality_evidence_status=quality_evidence_status,
-        quality_evidence_reason=quality_evidence_reason,
         curation_receipts=curation_receipts,
         curation_receipt_reconciliation_reason=curation_receipt_reconciliation_reason,
         curation_run_id=str(run.run_id),
@@ -270,55 +239,7 @@ def _direct_evidence_for_task(ctx: ApplicationContext, task: TaskRecord) -> list
     return list(cast(Iterable[Any], reader(task.id, task.execution_epoch)))
 
 
-def _evaluate_direct_quality(
-    ctx: ApplicationContext,
-    task: TaskRecord,
-    evidence: list[Any],
-    *,
-    campaign_hypothesis: CampaignHypothesis | None,
-    run: CurationRun | None = None,
-) -> _DirectQualityEvaluation:
-    """Record quality observations without rejecting curator execution."""
-    if not evidence and run is None:
-        return _DirectQualityEvaluation((), "not_applicable")
-    quality_repository = getattr(ctx, "curation_quality", None)
-    if quality_repository is None:
-        if run is not None:
-            _terminalize_direct_quality_run(ctx, run, CurationRunOutcome.APPLIED)
-        return _DirectQualityEvaluation((), "unavailable", "quality_repository_unavailable")
-    search_repository = cast(MemoryRepositoryPort | None, ctx.repository)
-    if search_repository is None:
-        if run is not None:
-            _terminalize_direct_quality_run(ctx, run, CurationRunOutcome.APPLIED)
-        return _DirectQualityEvaluation((), "unavailable", "search_unavailable")
-    sampler = CurationQualitySampler(
-        quality_query=cast(CurationQualityQueryPort, quality_repository),
-        search=search_repository,
-        repository=quality_repository,
-        candidate_repository=getattr(ctx, "curation", None),
-        sample_rate=1.0,
-    )
-    if run is None:
-        run = _prepare_direct_run(ctx, _direct_quality_run(task))
-        if run is None:
-            return _DirectQualityEvaluation((), "unavailable", "curation_repository_unavailable")
-    if not evidence:
-        _terminalize_direct_quality_run(ctx, run, CurationRunOutcome.APPLIED)
-        return _DirectQualityEvaluation((), "not_applicable")
-    quality_evidence = sampler.evaluate(
-        run=run,
-        mutations=[mutations_from_direct_evidence(item) for item in evidence],
-        campaign_hypothesis=campaign_hypothesis,
-    )
-    if not quality_evidence:
-        _terminalize_direct_quality_run(ctx, run, CurationRunOutcome.APPLIED)
-        return _DirectQualityEvaluation((), "not_observed", "no_sampled_mutations")
-    run_outcome = CurationRunOutcome.APPLIED
-    _terminalize_direct_quality_run(ctx, run, run_outcome)
-    return _DirectQualityEvaluation(quality_evidence, "recorded", run_outcome=run_outcome)
-
-
-def _persist_direct_quality_run(ctx: ApplicationContext, run: CurationRun) -> CurationRun | None:
+def _persist_direct_run(ctx: ApplicationContext, run: CurationRun) -> CurationRun | None:
     repository = cast(CurationRepository | None, getattr(ctx, "curation", None))
     getter = getattr(repository, "get_run", None)
     creator = getattr(repository, "create_run", None)
@@ -337,7 +258,7 @@ def _persist_direct_quality_run(ctx: ApplicationContext, run: CurationRun) -> Cu
 
 
 def _prepare_direct_run(ctx: ApplicationContext, run: CurationRun) -> CurationRun | None:
-    prepared = _persist_direct_quality_run(ctx, run)
+    prepared = _persist_direct_run(ctx, run)
     if prepared is None:
         return None
     repository = cast(CurationRepository | None, getattr(ctx, "curation", None))
@@ -355,7 +276,7 @@ def _prepare_direct_run(ctx: ApplicationContext, run: CurationRun) -> CurationRu
     return prepared
 
 
-def _terminalize_direct_quality_run(
+def _terminalize_direct_run(
     ctx: ApplicationContext,
     run: CurationRun,
     outcome: CurationRunOutcome,
@@ -368,7 +289,7 @@ def _terminalize_direct_quality_run(
         terminalizer(run.run_id, run.state, outcome)
 
 
-def _direct_quality_run(task: TaskRecord, context_packet: Any | None = None) -> CurationRun:
+def _direct_run(task: TaskRecord, context_packet: Any | None = None) -> CurationRun:
     run_id = uuid5(NAMESPACE_URL, f"mcp-memory:direct-quality-run:{task.id}:{task.execution_epoch}")
     packet_mapping = _context_packet_mapping(context_packet)
     packet_id = _context_packet_id(context_packet)
@@ -419,23 +340,6 @@ def _optional_task_uuid(task_id: str) -> UUID | None:
         return UUID(task_id)
     except ValueError:
         return None
-
-
-@dataclass(frozen=True, slots=True)
-class _DirectQualityEvaluation:
-    """Quality telemetry that never changes the curator execution outcome."""
-
-    evidence: tuple[CurationQualityEvidence, ...]
-    status: str
-    reason: str | None = None
-    run_outcome: CurationRunOutcome = CurationRunOutcome.APPLIED
-
-
-def _quality_outcome_counts(evidence: Iterable[CurationQualityEvidence]) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for item in evidence:
-        counts[item.status] = counts.get(item.status, 0) + 1
-    return counts
 
 
 def _project_direct_evidence_outcome(evidence: list[Any], actual_mutations: int) -> str:

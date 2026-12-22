@@ -8,7 +8,7 @@ import pytest
 
 from mcp_memory.config import PostgresStorageConfig
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core.curation_direct_mcp import _direct_quality_run
+from mcp_memory.core.curation_direct_mcp import _direct_run
 from mcp_memory.core.curator_evidence import (
     begin_tool_call,
     current_curator_execution,
@@ -79,7 +79,7 @@ def test_curator_action_replay_returns_one_canonical_receipt(manager: PostgresCo
     )
     assert record is not None
     task = _task()
-    run = _direct_quality_run(task)
+    run = _direct_run(task)
     curation = PostgresCurationStore(manager)
     curation.create_run(run)
     planning = run.model_copy(update={"state": CurationRunState.PLANNING})
@@ -173,7 +173,7 @@ def test_curator_adapter_preserves_external_link_targets(manager: PostgresConnec
     )
     assert source is not None
     task = _task()
-    run = _direct_quality_run(task)
+    run = _direct_run(task)
     curation = PostgresCurationStore(manager)
     curation.create_run(run)
     planning = run.model_copy(update={"state": CurationRunState.PLANNING})
@@ -230,7 +230,7 @@ def test_curator_adapter_uses_isolated_transaction_context(manager: PostgresConn
     )
     assert record is not None
     task = _task()
-    run = _direct_quality_run(task)
+    run = _direct_run(task)
     curation = PostgresCurationStore(manager)
     curation.create_run(run)
     planning = run.model_copy(update={"state": CurationRunState.PLANNING})

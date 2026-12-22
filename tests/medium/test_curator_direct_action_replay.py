@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mcp_memory.core.curation_direct_mcp import _direct_quality_run
+from mcp_memory.core.curation_direct_mcp import _direct_run
 from mcp_memory.core.curator_evidence import finalize_curator_execution, reset_curator_execution
 from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.curation_records import CurationRunState
@@ -60,7 +60,7 @@ async def test_dispatch_replay_reuses_direct_action_identity(monkeypatch: pytest
     )
     assert record is not None
     task = _task()
-    run = _direct_quality_run(task)
+    run = _direct_run(task)
     runtime.curation.create_run(run)
     planning = run.model_copy(update={"state": CurationRunState.PLANNING})
     runtime.curation.transition_run(run.run_id, CurationRunState.CREATED, planning)
