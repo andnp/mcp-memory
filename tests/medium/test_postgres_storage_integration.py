@@ -21,7 +21,6 @@ from mcp_memory.core.ports.work_items import EXECUTION_LANE_DETERMINISTIC
 from mcp_memory.core.providers.interfaces import ProviderTokenUsage
 from mcp_memory.core.task_handlers import (
     CURATOR_TASK_NAME,
-    DEDUPLICATOR_TASK_NAME,
     RECURRING_TASK_INTERVAL_SECONDS,
 )
 from mcp_memory.core.task_worker import RuntimeTaskWorker
@@ -862,7 +861,7 @@ def test_postgres_integration_task_queue_allows_only_one_background_cleanup_to_r
             task_id="postgres-cleanup-one",
         )
         second_cleanup = queue.enqueue(
-            DEDUPLICATOR_TASK_NAME,
+            SWEEPER_TASK_NAME,
             priority=90,
             available_at=0.0,
             task_id="postgres-cleanup-two",

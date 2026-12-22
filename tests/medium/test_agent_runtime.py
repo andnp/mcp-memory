@@ -14,8 +14,6 @@ from mcp_memory.context import ApplicationContext
 from mcp_memory.core.agent_runtime import (
     AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS,
     CURATOR_TASK_NAME,
-    FACT_CHECKER_TASK_NAME,
-    PROJECT_MANAGER_TASK_NAME,
     SUMMARIZE_MEMORY_TASK_NAME,
     SWEEPER_TASK_NAME,
     SYSTEM1_INGEST_TASK_NAME,
@@ -26,7 +24,7 @@ from mcp_memory.core.agent_runtime import (
     handle_summarize_memory_task,
     handle_sweeper_task,
 )
-from mcp_memory.core.maintenance_schedule import DEDUPLICATOR_TASK_NAME, RECURRING_TASK_INTERVAL_SECONDS
+from mcp_memory.core.maintenance_schedule import RECURRING_TASK_INTERVAL_SECONDS
 from mcp_memory.core.ports.work_items import EXECUTION_LANE_AGENTIC, WORK_FAMILY_MEMORY_CURATION_REVIEW
 from mcp_memory.core.providers import AgenticRunResult
 from mcp_memory.core.task_handlers import SYSTEM1_INGEST_PRIORITY
@@ -60,6 +58,9 @@ from tests.support.postgres_queries import execute_postgres, query_postgres
 pytestmark = pytest.mark.medium
 
 
+PROJECT_MANAGER_TASK_NAME = "project-manager"
+FACT_CHECKER_TASK_NAME = "fact-checker"
+DEDUPLICATOR_TASK_NAME = "deduplicator"
 REMOVED_CONFLICT_SCREENING_TASK_NAME = "conflict-screening"
 REMOVED_DEDUP_PREP_TASK_NAME = "dedup-prep"
 REMOVED_TAG_NORMALIZER_TASK_NAME = "tag-normalizer"
@@ -2276,15 +2277,10 @@ def test_bootstrap_background_tasks_accepts_bootstrap_capability_view(db_manager
     assert queue.count_by_status() == {"pending": 2}
     assert queue.find_open_task(PROJECT_MANAGER_TASK_NAME, None) is None
     assert queue.find_open_task(DEDUPLICATOR_TASK_NAME, None) is None
-
-
-def test_low_yield_maintenance_tasks_use_the_updated_recurring_cadence() -> None:
-    assert RECURRING_TASK_INTERVAL_SECONDS[PROJECT_MANAGER_TASK_NAME] == 1800.0
-    assert RECURRING_TASK_INTERVAL_SECONDS[FACT_CHECKER_TASK_NAME] == 1800.0
-    assert RECURRING_TASK_INTERVAL_SECONDS[DEDUPLICATOR_TASK_NAME] == 21600.0
-    assert PROJECT_MANAGER_TASK_NAME not in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
-    assert FACT_CHECKER_TASK_NAME not in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
-    assert DEDUPLICATOR_TASK_NAME not in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
+def test_retired_cleanup_agents_are_absent_from_recurring_schedule() -> None:
+    for retired_task_name in (PROJECT_MANAGER_TASK_NAME, FACT_CHECKER_TASK_NAME, DEDUPLICATOR_TASK_NAME):
+        assert retired_task_name not in RECURRING_TASK_INTERVAL_SECONDS
+        assert retired_task_name not in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
     assert SWEEPER_TASK_NAME in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
     assert CURATOR_TASK_NAME in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS
 

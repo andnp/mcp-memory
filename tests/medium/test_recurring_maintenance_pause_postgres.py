@@ -11,7 +11,6 @@ from mcp_memory.core.maintenance_idle import (
 )
 from mcp_memory.core.task_handlers import (
     CURATOR_TASK_NAME,
-    PROJECT_MANAGER_TASK_NAME,
     RECURRING_TASK_INTERVAL_SECONDS,
 )
 from mcp_memory.core.task_worker import RuntimeTaskWorker
@@ -241,6 +240,9 @@ def test_resume_paused_recurring_maintenance_ignores_removed_autonomous_tasks(
     assert queue.find_open_task(REMOVED_CONFLICT_SCREENING_TASK_NAME, None) is None
 
 
+LEGACY_CLEANUP_TASK_NAME = "project-manager"
+
+
 def test_resume_paused_recurring_maintenance_ignores_legacy_cleanup_rows(
     postgres_manager: PostgresConnectionManager,
     monkeypatch,
@@ -248,12 +250,12 @@ def test_resume_paused_recurring_maintenance_ignores_legacy_cleanup_rows(
     queue = PostgresTaskQueue(postgres_manager)
 
     paused = queue.enqueue(
-        PROJECT_MANAGER_TASK_NAME,
+        LEGACY_CLEANUP_TASK_NAME,
         workspace_id=None,
         data={
             "workspace_id": None,
             "trigger": "recurring_follow_up",
-            "interval_seconds": RECURRING_TASK_INTERVAL_SECONDS[PROJECT_MANAGER_TASK_NAME],
+            "interval_seconds": 1800.0,
         },
         available_at=0.0,
         task_id="paused-project-manager",
@@ -266,7 +268,7 @@ def test_resume_paused_recurring_maintenance_ignores_legacy_cleanup_rows(
             "paused_for_idle": True,
             "idle_seconds": AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS + 5.0,
             "last_thought_at": 5.0,
-            "interval_seconds": RECURRING_TASK_INTERVAL_SECONDS[PROJECT_MANAGER_TASK_NAME],
+            "interval_seconds": 1800.0,
         },
     )
 
@@ -277,7 +279,7 @@ def test_resume_paused_recurring_maintenance_ignores_legacy_cleanup_rows(
 
     assert resume_paused_recurring_maintenance(queue, now=200.0) == []
     assert queue.get_task(paused.id).status == "completed"
-    assert queue.find_open_task(PROJECT_MANAGER_TASK_NAME, None) is None
+    assert queue.find_open_task(LEGACY_CLEANUP_TASK_NAME, None) is None
 
 
 def test_removed_frontier_and_screening_tasks_no_longer_pause_as_autonomous_recurring(

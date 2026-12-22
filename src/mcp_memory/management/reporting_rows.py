@@ -1160,6 +1160,11 @@ def list_task_run_rows_since(
     return [adapt_task_run_row(row) for row in _fetchall_rows(db_manager, query, params, query_adapter=query_adapter)]
 
 
+# Historical rows of retired maintenance agents stay visible in reporting.
+_RETIRED_MAINTENANCE_TASK_NAMES = ("project-manager", "fact-checker", "deduplicator")
+_MAINTENANCE_REPORTING_TASK_NAMES = (*_RETIRED_MAINTENANCE_TASK_NAMES, *MAINTENANCE_TASK_NAMES)
+
+
 def list_maintenance_task_run_rows_since(
     db_manager,
     *,
@@ -1169,12 +1174,12 @@ def list_maintenance_task_run_rows_since(
 ) -> list[MaintenanceTaskRunRow]:
     if db_manager is None:
         return []
-    placeholders = ",".join("?" for _ in MAINTENANCE_TASK_NAMES)
+    placeholders = ",".join("?" for _ in _MAINTENANCE_REPORTING_TASK_NAMES)
     query = (
         f"SELECT task_id, task_name, status, completed_at, duration_seconds, result_json, error_text "
         f"FROM task_runs WHERE task_name IN ({placeholders}) AND completed_at >= ?"
     )
-    params: list[object] = [*MAINTENANCE_TASK_NAMES, cutoff]
+    params: list[object] = [*_MAINTENANCE_REPORTING_TASK_NAMES, cutoff]
     if workspace_id is not None:
         query += " AND workspace_id = ?"
         params.append(workspace_id)

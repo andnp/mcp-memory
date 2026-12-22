@@ -24,8 +24,6 @@ from mcp_memory.core.task_handlers import (
     AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS,
     CURATOR_TASK_NAME,
     EMBEDDING_REPAIR_TASK_NAME,
-    FACT_CHECKER_TASK_NAME,
-    PROJECT_MANAGER_TASK_NAME,
     SUMMARIZE_MEMORY_TASK_NAME,
     SWEEPER_TASK_NAME,
     SYSTEM1_INGEST_TASK_NAME,
@@ -67,8 +65,6 @@ def build_runtime_task_worker(
         SUMMARIZE_MEMORY_TASK_NAME,
         EMBEDDING_REPAIR_TASK_NAME,
         CURATOR_TASK_NAME,
-        PROJECT_MANAGER_TASK_NAME,
-        FACT_CHECKER_TASK_NAME,
         SWEEPER_TASK_NAME,
     }
     missing_handlers = sorted(expected_handlers - set(handlers))

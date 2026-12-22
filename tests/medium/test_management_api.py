@@ -160,8 +160,8 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
             available_at=0.0,
         )
         seed_runtime.task_queue.enqueue(
-            "summarize-memory",
-            task_id="summarize-pending-1",
+            "sweeper",
+            task_id="sweeper-pending-1",
             workspace_id=seed_runtime.workspace_id,
             available_at=time.time() + 60.0,
             data={"trigger": "summary_follow_up"},
@@ -323,7 +323,7 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert overview["memory_metrics"]["total_memories"] == 3
         assert overview["queue_diagnostics"]
         assert all(item["pending_state"] in {"scheduled", "runnable"} for item in overview["queue_diagnostics"])
-        assert any(item["task_name"] in {"project-manager", "summarize-memory"} for item in overview["queue_diagnostics"])
+        assert any(item["task_name"] in {"sweeper"} for item in overview["queue_diagnostics"])
         assert "agent_runs" in overview
         assert overview["provider_usage"][0]["provider_key"] == "gemini-cli"
         assert overview["provider_usage"][0]["task_name"] == "memory-curator"
@@ -429,19 +429,13 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert nerd_metrics["provider_policy"]["stats"][0]["key"] == "provider_policy_route_exhaustion_count"
         assert "by_task" in nerd_metrics["provider_policy"]
         assert "by_provider" in nerd_metrics["provider_policy"]
-        summarize_route = next(item for item in nerd_metrics["route_audit"] if item["task_name"] == "summarize-memory")
-        assert summarize_route["task_class"] == "deterministic"
-        assert summarize_route["resolved_provider_key"] is None
+        sweeper_route = next(item for item in nerd_metrics["route_audit"] if item["task_name"] == "sweeper")
+        assert sweeper_route["task_class"] == "deterministic"
+        assert sweeper_route["resolved_provider_key"] is None
         assert any(alert["key"] == "cold_memory_rate" for alert in nerd_metrics["alerts"])
         assert prune_logs["deleted"] == 0
         assert repair_search["rebuilt"] is True
-        fact_checker = next(agent for agent in overview["agent_runs"] if agent["task_name"] == "fact-checker")
-        deduplicator = next(agent for agent in overview["agent_runs"] if agent["task_name"] == "deduplicator")
         sample_run = next(agent for agent in overview["agent_runs"] if agent["task_name"] == "memory-curator")
-        assert fact_checker["failed_runs"] == 1
-        assert deduplicator["last_result_metadata"]["strategy_used"] == "semantic"
-        assert deduplicator["last_result_metadata"]["candidate_count"] == 6
-        assert deduplicator["last_result_metadata"]["campaign_key"] is None
         assert sample_run["last_result_metadata"]["campaign_key"] == "lightweight_review"
         assert sample_run["last_result_metadata"]["provider_call_count"] == 1
         assert sample_run["last_result_metadata"]["compatible_batch_calls"] == 1
@@ -449,7 +443,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert sample_run["last_result_metadata"]["mutations_per_provider_call"] == 4.0
         assert sample_run["last_result_metadata"]["tool_calls_per_provider_call"] == 6.0
         assert overview["recent_agent_runs"]
-        assert any(run["result_metadata"]["strategy_used"] == "semantic" for run in overview["recent_agent_runs"])
         assert any(run["result_metadata"]["campaign_key"] == "lightweight_review" for run in overview["recent_agent_runs"])
         assert tasks["tasks"][0]["last_error"] == "missing ext link"
         assert {record["id"] for record in memories["records"]} == {primary.id, superseded.id}
@@ -466,9 +459,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert hook_end["status"] == "ok"
         assert hook_end["active_client_count"] == 0
         assert hook_end["shutdown_scheduled"] is False
-        assert "running_count" in fact_checker
-        assert "next_available_at" in fact_checker
-        assert "last_result_summary" in fact_checker
         assert run_agent["status"] == "enqueued"
         assert run_agent["created"] is True
         assert run_agent["task"]["task_name"] == "memory-curator"
@@ -1804,7 +1794,7 @@ def test_http_selector_stats_endpoint_reports_fresh_seeded_and_unknown(monkeypat
             available_at=0.0,
         )
         unknown_task = runtime.task_queue.enqueue(
-            "fact-checker",
+            "sweeper",
             task_id="selector-unknown-1",
             workspace_id=runtime.workspace_id,
             available_at=0.0,

@@ -1121,7 +1121,7 @@ def test_management_service_task_sampling_summary_aggregates_recent_run_utility(
         available_at=0.0,
     )
     task_three = task_queue.enqueue(
-        "fact-checker",
+        "sweeper",
         task_id="sampling-run-3",
         workspace_id="workspace-a",
         available_at=0.0,
@@ -1196,8 +1196,8 @@ def test_management_service_task_sampling_summary_aggregates_recent_run_utility(
         )
         for row in summary.selection_utility
     ] == [
-        ("fact-checker", "lexical", 1, 0, 1, 1, 2, 5.0, 1.0, 1.0, 0.5, 0, 0.0),
         ("memory-curator", "semantic", 2, 1, 1, 2, 5, 5.0, 0.5, 1.0, 0.4, 1, 0.5),
+        ("sweeper", "lexical", 1, 0, 1, 1, 2, 5.0, 1.0, 1.0, 0.5, 0, 0.0),
     ]
     assert [
         (
@@ -1215,9 +1215,9 @@ def test_management_service_task_sampling_summary_aggregates_recent_run_utility(
         )
         for row in summary.selector_behavior
     ] == [
-        ("fact-checker", "unspecified", "lexical", "unknown", 1, 0, 1, 2, 5.0, 0, 0.0),
         ("memory-curator", "deterministic_scores", "semantic", "deterministic_signals", 1, 0, 0, 1, 4.0, 1, 1.0),
         ("memory-curator", "utility_priors", "semantic", "fallback", 1, 1, 2, 4, 6.0, 0, 0.0),
+        ("sweeper", "unspecified", "lexical", "unknown", 1, 0, 1, 2, 5.0, 0, 0.0),
     ]
 
 
@@ -1469,7 +1469,7 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
     repository.record_access(secondary.id, access_score=1.0, accessed_at="2026-03-15T10:10:00+00:00", increment_read_count=True)
 
     task = task_queue.enqueue(
-        "summarize-memory",
+        "sweeper",
         task_id="task-1",
         workspace_id="workspace-a",
         available_at=0.0,
@@ -1477,7 +1477,7 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
     assert task_queue.claim_next(now=10.0) is not None
     task_queue.fail_permanently(task.id, "summary provider offline", failed_at=11.0)
     completed = task_queue.enqueue(
-        "deduplicator",
+        "sweeper",
         task_id="task-2",
         workspace_id="workspace-a",
         available_at=0.0,
@@ -1689,7 +1689,7 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
     assert overview.provider_usage[0].active_admission_reason == "provider_quota_exhausted"
     assert {item.provider_key for item in overview.provider_usage} == {"gemini-cli", "copilot-cli", "copilot-mini"}
     assert overview.tasks.failed_count == 1
-    deduplicator = next(agent for agent in overview.agent_runs if agent.task_name == "deduplicator")
+    deduplicator = next(agent for agent in overview.agent_runs if agent.task_name == "sweeper")
     assert deduplicator.last_result_metadata.strategy_used == "semantic"
     assert deduplicator.last_result_metadata.candidate_count == 8
     assert deduplicator.last_result_metadata.sampled_memory_ids == [primary.id]
@@ -1727,11 +1727,11 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
     assert nerd_metrics.search_quality.semantic_enabled is False
     assert nerd_metrics.search_quality.graph_supported_rate == 0.0
     curator_route = next(item for item in nerd_metrics.route_audit if item.task_name == "memory-curator")
-    summarize_route = next(item for item in nerd_metrics.route_audit if item.task_name == "summarize-memory")
+    sweeper_route = next(item for item in nerd_metrics.route_audit if item.task_name == "sweeper")
     assert curator_route.task_class == "premium_agentic"
     assert curator_route.recent_provider_key == "gemini-cli"
-    assert summarize_route.task_class == "deterministic"
-    assert summarize_route.resolved_provider_key is None
+    assert sweeper_route.task_class == "deterministic"
+    assert sweeper_route.resolved_provider_key is None
     assert nerd_metrics.provider_policy.stats[0].key == "provider_policy_route_exhaustion_count"
     assert nerd_metrics.provider_policy.stats[0].value == 1.0
     assert nerd_metrics.provider_policy.stats[1].value == 1.0
@@ -1913,12 +1913,12 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(m
             "WARNING",
             "Provider routing exhausted all configured routes",
             time.time(),
-            '{"extra":{"task_name":"fact-checker"}}',
+            '{"extra":{"task_name":"sweeper"}}',
         ),
     )
 
     task = task_queue.enqueue(
-        "fact-checker",
+        "sweeper",
         task_id="snapshot-run-1",
         workspace_id="workspace-a",
         available_at=0.0,
@@ -1927,7 +1927,7 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(m
     task_queue.complete(task.id, completed_at=12.0, run_result={"updated": 1})
 
     retry_task = task_queue.enqueue(
-        "fact-checker",
+        "sweeper",
         task_id="snapshot-run-2",
         workspace_id="workspace-a",
         available_at=0.0,
@@ -1940,7 +1940,7 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(m
         "INSERT INTO provider_policy_events (workspace_id, task_name, task_id, event_kind, warning_kind, provider_key, provider_name, model_name, route_key, candidate_routes_json, reason_category, reason_code, retry_delay_seconds, warning_suppressed, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
             "workspace-a",
-            "fact-checker",
+            "sweeper",
             task.id,
             "route_exhausted",
             "provider_routing_exhausted",
@@ -1961,7 +1961,7 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(m
         "INSERT INTO provider_usage (workspace_id, task_name, provider_key, provider_name, model_name, status, duration_seconds, created_at, error_text, reason_category, reason_code, retry_delay_seconds) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
             "workspace-a",
-            "fact-checker",
+            "sweeper",
             "gemini-cli",
             "Gemini CLI",
             "gemini-3-flash-preview",
@@ -1978,7 +1978,7 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(m
     provider_usage.record_conversation(
         request_id="snapshot-conversation",
         attempt=1,
-        task_name="fact-checker",
+        task_name="sweeper",
         task_id=task.id,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
@@ -2023,7 +2023,7 @@ def test_management_service_operator_health_snapshot_aggregates_recent_signals(m
     provider_policy_stats = {stat.key: stat.value for stat in snapshot.provider_policy.stats}
     assert provider_policy_stats["provider_policy_route_exhaustion_count"] == 1.0
     assert provider_policy_stats["provider_policy_admission_skip_count"] == 1.0
-    assert snapshot.provider_policy.by_task[0].task_name == "fact-checker"
+    assert snapshot.provider_policy.by_task[0].task_name == "sweeper"
 
 
 def test_management_service_operator_health_snapshot_applies_conversation_and_memory_windows(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -2160,13 +2160,13 @@ def test_management_service_operator_health_snapshot_ignores_service_workspace_s
     )
 
     task_a = task_queue.enqueue(
-        "fact-checker",
+        "sweeper",
         task_id="snapshot-workspace-a",
         workspace_id="workspace-a",
         available_at=0.0,
     )
     task_b = task_queue.enqueue(
-        "fact-checker",
+        "sweeper",
         task_id="snapshot-workspace-b",
         workspace_id="workspace-b",
         available_at=0.0,
@@ -2179,7 +2179,7 @@ def test_management_service_operator_health_snapshot_ignores_service_workspace_s
     provider_usage.record_conversation(
         request_id="workspace-a-conversation",
         attempt=1,
-        task_name="fact-checker",
+        task_name="sweeper",
         task_id=task_a.id,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",
@@ -2196,7 +2196,7 @@ def test_management_service_operator_health_snapshot_ignores_service_workspace_s
     provider_usage.record_conversation(
         request_id="workspace-b-conversation",
         attempt=1,
-        task_name="fact-checker",
+        task_name="sweeper",
         task_id=task_b.id,
         provider_key="gemini-cli",
         provider_name="Gemini CLI",

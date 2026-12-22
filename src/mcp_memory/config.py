@@ -628,8 +628,6 @@ def _default_provider_routing_data() -> dict[str, Any]:
         "task_classes": {
             "ingest-system1": "cheap_agentic",
             "memory-curator": "premium_agentic",
-            "fact-checker": "deterministic",
-            "project-manager": "deterministic",
             "summarize-memory": "deterministic",
             "sweeper": "deterministic",
         },

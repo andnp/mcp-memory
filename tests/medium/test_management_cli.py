@@ -1389,7 +1389,7 @@ def test_task_recent_runs_and_sampling_summary_commands(monkeypatch, tmp_path: P
         assert runtime.task_queue is not None
         assert runtime.workspace_id is not None
         dedup = runtime.task_queue.enqueue(
-            "deduplicator",
+            "memory-curator",
             task_id="recent-run-dedup",
             workspace_id=runtime.workspace_id,
             available_at=0.0,
@@ -1444,7 +1444,6 @@ def test_task_recent_runs_and_sampling_summary_commands(monkeypatch, tmp_path: P
     assert "Selection Strategy Usage" in summary_result.output
     assert "Ingest Grouping Strategy Usage" in summary_result.output
     assert "Selector Behavior by Recent Runs" in summary_result.output
-    assert "deterministic_scores" in summary_result.output
     assert "semantic" in summary_result.output
     assert "fifo" in summary_result.output
     summary_payload = json.loads(summary_json_result.output)

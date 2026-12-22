@@ -175,95 +175,6 @@ def test_provider_for_task_uses_next_route_when_first_model_is_burst_limited() -
         "task_id": "sample-task-task",
         "workspace_id": "workspace-a",
     }
-
-
-def test_provider_for_runtime_providerless_structural_seeders_returns_none_even_with_routes() -> None:
-    ctx = ApplicationContext(
-        config=Config(
-            provider_routing=ProviderRoutingConfig(
-                task_routes={
-                    "deduplicator": ["gemini-cheap"],
-                },
-                profiles={
-                    "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
-                },
-            ),
-        ),
-        ai_provider_registry={
-            "gemini-cheap": {
-                "agentic": _FakeProvider("gemini-cheap-agentic", available=True),
-                "json": _FakeProvider("gemini-cheap", available=True),
-            }
-        },
-    )
-
-    for task_name in ("deduplicator",):
-        task = TaskRecord(
-            id=f"{task_name}-task",
-            task_name=task_name,
-            data={},
-            workspace_id="workspace-a",
-            status="pending",
-            priority=100,
-            retries_count=0,
-            max_retries=3,
-            created_at=0.0,
-            updated_at=0.0,
-            available_at=0.0,
-            claimed_at=None,
-            started_at=None,
-            completed_at=None,
-            last_error=None,
-        )
-
-        assert _provider_for_task(ctx, None, None, task_name, task) is None
-
-
-def test_provider_for_runtime_providerless_structural_seeders_ignores_task_class_overrides() -> None:
-    ctx = ApplicationContext(
-        config=Config(
-            provider_routing=ProviderRoutingConfig(
-                task_classes={
-                    "deduplicator": "cheap_agentic",
-                },
-                task_routes={
-                    "deduplicator": ["gemini-cheap"],
-                },
-                profiles={
-                    "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
-                },
-            ),
-        ),
-        ai_provider_registry={
-            "gemini-cheap": {
-                "agentic": _FakeProvider("gemini-cheap-agentic", available=True),
-                "json": _FakeProvider("gemini-cheap", available=True),
-            }
-        },
-    )
-
-    for task_name in ("deduplicator",):
-        task = TaskRecord(
-            id=f"override:{task_name}",
-            task_name=task_name,
-            data={},
-            workspace_id="workspace-a",
-            status="pending",
-            priority=100,
-            retries_count=0,
-            max_retries=3,
-            created_at=0.0,
-            updated_at=0.0,
-            available_at=0.0,
-            claimed_at=None,
-            started_at=None,
-            completed_at=None,
-            last_error=None,
-        )
-
-        assert _provider_for_task(ctx, None, None, task_name, task) is None
-
-
 def test_provider_for_task_returns_none_when_all_routed_providers_are_over_budget(caplog) -> None:
     provider_policy_module._provider_warning_state.clear()
     ctx = ApplicationContext(
@@ -611,7 +522,6 @@ def test_build_task_route_audit_selects_provider_without_fabricated_task_record(
     config = Config(
         provider_routing=ProviderRoutingConfig(
             task_routes={
-                "deduplicator": ["gemini-cheap"],
                 "ingest-system1": ["gemini-cheap"],
             },
             profiles={
@@ -638,13 +548,8 @@ def test_build_task_route_audit_selects_provider_without_fabricated_task_record(
         },
     )
 
-    deduplicator_audit = next(item for item in audits if item.task_name == "deduplicator")
     ingest_audit = next(item for item in audits if item.task_name == "ingest-system1")
 
-    assert deduplicator_audit.resolved_provider_key is None
-    assert deduplicator_audit.resolved_model_name is None
-    assert deduplicator_audit.resolved_provider_type is None
-    assert deduplicator_audit.resolved_supports_agentic is None
     assert ingest_audit.resolved_provider_key == "gemini-cheap"
     assert ingest_audit.resolved_model_name == "gemini-3-flash-preview"
     assert ingest_audit.resolved_provider_type == "_AuditProvider"
@@ -655,112 +560,6 @@ def test_build_task_route_audit_selects_provider_without_fabricated_task_record(
     } == {
         ("ingest-system1", "audit:ingest-system1", "workspace-a"),
     }
-
-
-def test_build_task_route_audit_suppresses_runtime_only_structural_seeder_provider_resolution() -> None:
-    class _AuditProvider:
-        def __init__(self) -> None:
-            self.bound_calls: list[dict[str, str | None]] = []
-
-        def supports_agentic(self) -> bool:
-            return True
-
-        def with_usage_context(
-            self,
-            *,
-            task_name: str | None,
-            task_id: str | None = None,
-            execution_epoch: int | None = None,
-            workspace_id: str | None = None,
-        ):
-            self.bound_calls.append(
-                {
-                    "task_name": task_name,
-                    "task_id": task_id,
-                    "workspace_id": workspace_id,
-                }
-            )
-            return SimpleNamespace(
-                _provider_key="gemini-cheap",
-                _model_name="gemini-3-flash-preview",
-                _provider=self,
-                supports_agentic=self.supports_agentic,
-            )
-
-    provider = _AuditProvider()
-    config = Config(
-        provider_routing=ProviderRoutingConfig(
-            task_routes={
-                "deduplicator": ["gemini-cheap"],
-            },
-            profiles={
-                "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
-            },
-        ),
-    )
-    provider_usage_repo = SimpleNamespace(
-        list_conversations=lambda task_name, limit=1: [],
-    )
-
-    audits = build_task_route_audit(
-        config=config,
-        workspace_id="workspace-a",
-        provider_usage_repo=provider_usage_repo,
-        provider_usage_rows=[],
-        ai_json_provider=None,
-        ai_agent_provider=None,
-        ai_provider_registry={"gemini-cheap": {"agentic": provider, "json": provider}},
-    )
-
-    suppressed_task_names = {"deduplicator"}
-    suppressed_audits = [item for item in audits if item.task_name in suppressed_task_names]
-
-    assert {item.task_name for item in suppressed_audits} == suppressed_task_names
-    assert all(item.resolved_provider_key is None for item in suppressed_audits)
-    assert all(item.resolved_model_name is None for item in suppressed_audits)
-    assert all(item.resolved_provider_type is None for item in suppressed_audits)
-    assert all(item.resolved_supports_agentic is None for item in suppressed_audits)
-    assert all(call["task_name"] not in suppressed_task_names for call in provider.bound_calls)
-
-
-def test_build_task_route_audit_keeps_providerless_structural_seeders_deterministic_under_overrides() -> None:
-    provider = _FakeProvider("gemini-cheap", available=True)
-    config = Config(
-        provider_routing=ProviderRoutingConfig(
-            task_classes={
-                "deduplicator": "cheap_agentic",
-            },
-            task_routes={
-                "deduplicator": ["gemini-cheap"],
-            },
-            profiles={
-                "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
-            },
-        ),
-    )
-    provider_usage_repo = SimpleNamespace(
-        list_conversations=lambda task_name, limit=1: [],
-    )
-
-    audits = build_task_route_audit(
-        config=config,
-        workspace_id="workspace-a",
-        provider_usage_repo=provider_usage_repo,
-        provider_usage_rows=[],
-        ai_json_provider=None,
-        ai_agent_provider=None,
-        ai_provider_registry={"gemini-cheap": {"agentic": provider, "json": provider}},
-    )
-
-    for task_name in ("deduplicator",):
-        audit = next(item for item in audits if item.task_name == task_name)
-        assert audit.task_class == "deterministic"
-        assert audit.execution_kind == "deterministic"
-        assert audit.configured_primary_route is None
-        assert audit.configured_fallback_routes == []
-        assert audit.resolved_provider_key is None
-
-
 def test_select_provider_for_request_records_real_route_skip_but_route_audit_does_not() -> None:
     class _BoundSkippingProvider(SimpleNamespace):
         def record_admission_skip(self, decision) -> None:
