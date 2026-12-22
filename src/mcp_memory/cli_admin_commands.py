@@ -597,14 +597,14 @@ def build_admin_utility_command_cluster(
         "--tool",
         "tools",
         multiple=True,
-        type=click.Choice(["all", "copilot", "claude", "gemini"]),
+        type=click.Choice(["all", "copilot", "claude"]),
         help="Install for selected tool integrations (defaults to all).",
     )
     @click.option(
         "--component",
         "components",
         multiple=True,
-        type=click.Choice(["all", "hooks", "mcp"]),
+        type=click.Choice(["all", "hooks"]),
         help="Install only selected integration components (defaults to all).",
     )
     @click.option(

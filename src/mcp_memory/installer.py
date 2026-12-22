@@ -12,8 +12,8 @@ from mcp_memory.daemon import ensure_daemon_started
 from mcp_memory.daemon_transport import request_daemon_json
 from mcp_memory.utils.atomic_io import atomic_write_json
 
-SUPPORTED_INSTALL_TOOLS = ("copilot", "claude", "gemini")
-SUPPORTED_INSTALL_COMPONENTS = ("hooks", "mcp")
+SUPPORTED_INSTALL_TOOLS = ("copilot", "claude")
+SUPPORTED_INSTALL_COMPONENTS = ("hooks",)
 HOOK_EVENT_ENDPOINTS = {
     "SessionStart": "/api/hooks/session-start",
     "PostToolUse": "/api/hooks/post-tool-use",
@@ -21,7 +21,6 @@ HOOK_EVENT_ENDPOINTS = {
     "SessionEnd": "/api/hooks/session-end",
 }
 DEFAULT_HOOK_TIMEOUT_SECONDS = 10
-DEFAULT_GEMINI_SERVER_NAME = "mcp-memory-internal"
 
 
 @dataclass(slots=True)
@@ -49,9 +48,6 @@ def install_integrations(
     normalized_components = _normalize_requested_values(components, SUPPORTED_INSTALL_COMPONENTS)
     if scope not in {"workspace", "user"}:
         raise ValueError("invalid_install_scope")
-    if scope == "user" and "gemini" in normalized_tools and "mcp" in normalized_components:
-        raise ValueError("gemini_mcp_requires_workspace_scope")
-
     target_workspace = resolve_workspace_root(workspace_root=workspace_root)
     repo_root = _resolve_repo_root()
     result = InstallResult(workspace_root=target_workspace)
@@ -61,9 +57,6 @@ def install_integrations(
             result.actions.append(_install_copilot_hooks(repo_root, target_workspace, scope))
         if "claude" in normalized_tools:
             result.actions.append(_install_claude_hooks(repo_root, target_workspace, scope))
-
-    if "mcp" in normalized_components and "gemini" in normalized_tools:
-        result.actions.append(_install_gemini_mcp(repo_root, target_workspace))
 
     return result
 
@@ -123,33 +116,6 @@ def _install_claude_hooks(repo_root: Path, workspace_root: Path, scope: str) -> 
     )
     _merge_hook_settings(path, hook_payload)
     return InstallAction(tool="claude", component="hooks", path=path, status="updated")
-
-
-def _install_gemini_mcp(repo_root: Path, workspace_root: Path) -> InstallAction:
-    path = workspace_root / ".gemini" / "settings.json"
-    settings = _load_json_object(path)
-    mcp_settings = settings.get("mcp")
-    if not isinstance(mcp_settings, dict):
-        mcp_settings = {}
-    allowed = mcp_settings.get("allowed")
-    normalized_allowed = [] if not isinstance(allowed, list) else [str(value) for value in allowed if str(value).strip()]
-    if DEFAULT_GEMINI_SERVER_NAME not in normalized_allowed:
-        normalized_allowed.append(DEFAULT_GEMINI_SERVER_NAME)
-    mcp_settings["allowed"] = normalized_allowed
-    settings["mcp"] = mcp_settings
-
-    mcp_servers = settings.get("mcpServers")
-    if not isinstance(mcp_servers, dict):
-        mcp_servers = {}
-    mcp_servers[DEFAULT_GEMINI_SERVER_NAME] = {
-        "command": "uv",
-        "args": _build_uv_args(repo_root, "internal-run", workspace_root),
-        "timeout": 30000,
-        "trust": True,
-    }
-    settings["mcpServers"] = mcp_servers
-    atomic_write_json(path, settings)
-    return InstallAction(tool="gemini", component="mcp", path=path, status="updated")
 
 
 def _build_hook_configuration(repo_root: Path, workspace_root: Path) -> dict[str, Any]:

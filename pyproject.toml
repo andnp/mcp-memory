@@ -144,7 +144,6 @@ ignore = [
 "src/mcp_memory/management/task_sampling_summary.py" = ["E501"]
 "src/mcp_memory/mcp/internal_ingest_services.py" = ["E501"]
 "src/mcp_memory/mcp/internal_mutation_services.py" = ["E501"]
-"src/mcp_memory/mcp/internal_tools.py" = ["E501"]
 "src/mcp_memory/mcp/tools.py" = ["E501"]
 "src/mcp_memory/mcp/transport.py" = ["E501"]
 "src/mcp_memory/operational_store_rows.py" = ["E501"]

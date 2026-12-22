@@ -20,7 +20,6 @@ from mcp_memory.core.direct_mutation_evidence import (
     reconcile_direct_mutation_evidence,
 )
 from mcp_memory.internal_tool_call_tracking import InternalToolCallTracker, internal_tool_is_mutating
-from mcp_memory.mcp.internal_search_contract import INTERNAL_SEARCH_TOOL_NAME
 
 ToolService = Callable[..., Any]
 ToolServiceResolver = Callable[[], dict[str, ToolService]]
@@ -226,69 +225,14 @@ def tool_services() -> dict[str, ToolService]:
 
 
 def internal_tool_services() -> dict[str, ToolService]:
-    from mcp_memory.mcp.internal_batch_services import (
-        internal_get_next_curator_batch_service,
-        internal_list_memory_records_service,
-    )
     from mcp_memory.mcp.internal_mutation_services import (
-        internal_append_memory_content_service,
         internal_archive_memory_record_service,
-        internal_create_memory_link_service,
-        internal_create_memory_record_service,
-        internal_delete_memory_link_service,
-        internal_delete_memory_record_service,
-        internal_merge_memory_into_canonical_service,
-        internal_split_memory_record_service,
         internal_update_memory_record_service,
-    )
-    from mcp_memory.mcp.internal_read_services import (
-        internal_bounded_adjacency_service,
-        internal_list_relationships_service,
-        internal_maintenance_search_service,
-        internal_peek_record_service,
-        internal_read_memory_record_service,
-        internal_read_memory_records_service,
-        internal_search_memory_records_async_service,
-    )
-    from mcp_memory.mcp.internal_task_services import (
-        internal_task_complete_service,
-    )
-    from mcp_memory.mcp.internal_work_item_services import (
-        internal_complete_work_item_service,
-        internal_defer_work_item_service,
-        internal_get_compatible_work_batch_service,
-        internal_get_work_batch_service,
-        internal_heartbeat_work_item_service,
-        internal_release_work_item_service,
     )
 
     return {
-        INTERNAL_SEARCH_TOOL_NAME: internal_search_memory_records_async_service,
-        "internal_read_memory_record": internal_read_memory_record_service,
-        "internal_read_memory_records": internal_read_memory_records_service,
-        "internal_peek_record": internal_peek_record_service,
-        "internal_maintenance_search": internal_maintenance_search_service,
-        "internal_list_relationships": internal_list_relationships_service,
-        "internal_bounded_adjacency": internal_bounded_adjacency_service,
-        "internal_list_memory_records": internal_list_memory_records_service,
-        "task_complete": internal_task_complete_service,
-        "internal_task_complete": internal_task_complete_service,
-        "internal_get_next_curator_batch": internal_get_next_curator_batch_service,
-        "internal_get_work_batch": internal_get_work_batch_service,
-        "internal_get_compatible_work_batch": internal_get_compatible_work_batch_service,
-        "internal_heartbeat_work_item": internal_heartbeat_work_item_service,
-        "internal_complete_work_item": internal_complete_work_item_service,
-        "internal_defer_work_item": internal_defer_work_item_service,
-        "internal_release_work_item": internal_release_work_item_service,
-        "internal_append_memory_content": internal_append_memory_content_service,
-        "internal_archive_memory_record": internal_archive_memory_record_service,
-        "internal_merge_memory_into_canonical": internal_merge_memory_into_canonical_service,
-        "internal_split_memory_record": internal_split_memory_record_service,
-        "internal_create_memory_record": internal_create_memory_record_service,
         "internal_update_memory_record": internal_update_memory_record_service,
-        "internal_delete_memory_record": internal_delete_memory_record_service,
-        "internal_create_memory_link": internal_create_memory_link_service,
-        "internal_delete_memory_link": internal_delete_memory_link_service,
+        "internal_archive_memory_record": internal_archive_memory_record_service,
     }
 
 

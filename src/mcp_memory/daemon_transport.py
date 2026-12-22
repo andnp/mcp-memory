@@ -25,8 +25,7 @@ from mcp_memory.daemon_dispatch import (
     serialize_tool_response,
 )
 from mcp_memory.daemon_ports import DaemonMetadataProvider, DaemonRoutesProvider
-from mcp_memory.mcp.handlers import call_internal_memory_tool, call_memory_tool
-from mcp_memory.mcp.internal_tools import get_internal_maintenance_tools
+from mcp_memory.mcp.handlers import call_memory_tool
 from mcp_memory.mcp.tools import get_memory_tools
 
 logger = logging.getLogger(__name__)
@@ -43,7 +42,6 @@ _EXTENDED_TIMEOUT_PATH_PREFIXES = (
     "/api/mutation-history/",
     "/api/record-thought",
     "/internal/tools",
-    "/internal/maintenance/tools",
 )
 _RECENT_TRANSPORT_SAMPLE_LIMIT = 32
 _ACTIVE_TRANSPORT_REQUEST_SUMMARY_LIMIT = 8
@@ -555,15 +553,9 @@ class DaemonZmqServer:
                 return self._build_health_payload()
             if normalized_path == "/internal/tools":
                 return {"tools": [serialize_tool(tool) for tool in get_memory_tools()]}
-            if normalized_path == "/internal/maintenance/tools":
-                return {"tools": [serialize_tool(tool) for tool in get_internal_maintenance_tools()]}
             if normalized_path.startswith("/internal/tools/"):
                 name = normalized_path.rsplit("/", 1)[-1]
                 response = await call_memory_tool(self._context_factory(request_payload), name, request_payload)
-                return serialize_tool_response(response)
-            if normalized_path.startswith("/internal/maintenance/tools/"):
-                name = normalized_path.rsplit("/", 1)[-1]
-                response = await call_internal_memory_tool(self._context_factory(request_payload), name, request_payload)
                 return serialize_tool_response(response)
             hook_handler = self._hook_handlers.get(normalized_path)
             if hook_handler is not None:

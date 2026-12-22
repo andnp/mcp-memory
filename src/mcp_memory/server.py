@@ -19,10 +19,6 @@ from mcp_memory.client_clock import (
     suspend_aware_now,
 )
 from mcp_memory.config import resolve_workspace_root
-from mcp_memory.mcp.internal_tools import (
-    INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX,
-    internal_maintenance_tool_names,
-)
 from mcp_memory.mcp.tools import get_memory_tools
 
 
@@ -73,24 +69,17 @@ class MCPServer:
     def __init__(
         self,
         workspace_root: str | None = None,
-        *,
-        server_name: str = "mcp-memory",
-        tool_path_prefix: str = "/internal/tools",
     ):
         self.workspace_root = workspace_root or str(resolve_workspace_root())
         self.server = Server(
-            server_name,
+            "mcp-memory",
             on_list_tools=self._list_tools,
             on_call_tool=self._call_tool,
         )
         self._daemon: object | None = None
         self._daemon_recovery_task: asyncio.Task[None] | None = None
-        self._tool_path_prefix = tool_path_prefix
-        self._allowed_tool_names = (
-            internal_maintenance_tool_names()
-            if tool_path_prefix == INTERNAL_MAINTENANCE_TOOL_PATH_PREFIX
-            else frozenset(tool.name for tool in get_memory_tools())
-        )
+        self._tool_path_prefix = "/internal/tools"
+        self._allowed_tool_names = frozenset(tool.name for tool in get_memory_tools())
         self._session_id: str | None = None
         self._session_started = False
         self._suspend_monitor_task: asyncio.Task[None] | None = None

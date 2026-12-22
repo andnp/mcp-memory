@@ -164,7 +164,7 @@ def test_daemon_restart_command_restarts_and_prints_url(monkeypatch) -> None:
     assert "escalated=True" in result.output
 
 
-def test_install_command_writes_workspace_hook_and_gemini_configs(monkeypatch, tmp_path: Path) -> None:
+def test_install_command_writes_workspace_hook_config(monkeypatch, tmp_path: Path) -> None:
     runner = CliRunner()
 
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -178,25 +178,18 @@ def test_install_command_writes_workspace_hook_and_gemini_configs(monkeypatch, t
             "install",
             "--tool",
             "copilot",
-            "--tool",
-            "gemini",
             "--workspace-root",
             str(workspace),
         ],
     )
 
     hook_path = workspace / ".github" / "hooks" / "mcp-memory.json"
-    gemini_path = workspace / ".gemini" / "settings.json"
     hook_payload = json.loads(hook_path.read_text(encoding="utf-8"))
-    gemini_payload = json.loads(gemini_path.read_text(encoding="utf-8"))
 
     assert result.exit_code == 0
     assert hook_path.exists()
-    assert gemini_path.exists()
     assert set(hook_payload["hooks"]) == {"SessionStart", "PostToolUse", "Stop"}
     assert "hook-runner" in hook_payload["hooks"]["PostToolUse"][0]["command"]
-    assert gemini_payload["mcp"]["allowed"] == ["mcp-memory-internal"]
-    assert gemini_payload["mcpServers"]["mcp-memory-internal"]["command"] == "uv"
 
 
 def test_install_command_updates_user_claude_settings_without_duplicate_hooks(monkeypatch, tmp_path: Path) -> None:

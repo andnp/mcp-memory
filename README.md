@@ -117,8 +117,6 @@ Agent-facing search results use `memory_ref` values such as `mem-123`. These ref
 
 Everything else is intentionally kept out of the public MCP surface. Admin, migration, browsing, and operational views belong in the daemon management surface or CLI, not in the assistant-facing protocol.
 
-For trusted maintenance agents, the repo also now includes a workspace-local internal MCP surface exposed through `uv run mcp-memory internal-run`. The bundled `.gemini/settings.json` enables that internal tool surface only inside this workspace.
-
 ### Admin / Maintenance Commands
 - `uv run mcp-memory memory stash "Remember to normalize workspace metadata."`: record one raw thought into the System 1 journal.
 - `uv run mcp-memory admin install`: install local tool integrations.
@@ -366,13 +364,11 @@ Daemon-backed MCP requests use a 60s client timeout budget. If a daemon request 
    uv run mcp-memory admin install
    uv run mcp-memory admin install --tool copilot --component hooks
    uv run mcp-memory admin install --tool claude --scope user --component hooks
-   uv run mcp-memory admin install --tool gemini --component mcp
    ```
 
    This installer can write:
    - workspace Copilot hook config in `.github/hooks/mcp-memory.json`
    - Claude-format hook config in `.claude/settings.local.json` or `~/.claude/settings.json`
-   - Gemini MCP config in `.gemini/settings.json`
 
    The installed hook commands forward `SessionStart`, `PostToolUse`, and `Stop` payloads into the workspace daemon through the hidden `hook-runner` command.
 

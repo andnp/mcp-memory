@@ -4,7 +4,6 @@ import pytest
 
 from mcp_memory.config import Config
 from mcp_memory.context import ApplicationContext
-from mcp_memory.mcp.internal_read_services import internal_read_memory_records_service
 from mcp_memory.mcp.services import (
     read_memory_records_service,
     search_memory_records_service,
@@ -100,35 +99,3 @@ def test_batch_read_deduplicates_references_and_enforces_bound(postgres_manager)
             context,
             {"memory_refs": [f"mem-{index}" for index in range(1, 22)]},
         )
-
-
-def test_read_supports_summary_and_bounded_content_projections(postgres_manager) -> None:
-    context, repository = _context(postgres_manager)
-    record = repository.create_memory(
-        title="Projection memory",
-        content="0123456789" * 20,
-        summary="Compact projection summary.",
-        workspace_ids=["workspace-alpha"],
-    )
-    assert record is not None
-
-    summary = internal_read_memory_records_service(
-        context,
-        {"memory_refs": [f"mem-{record.memory_ref}"], "summary_only": True},
-    )
-    chunk = internal_read_memory_records_service(
-        context,
-        {
-            "memory_refs": [f"mem-{record.memory_ref}"],
-            "content_offset": 5,
-            "content_limit": 10,
-        },
-    )
-
-    assert summary["records"][0] == {
-        "memory_ref": f"mem-{record.memory_ref}",
-        "title": "Projection memory",
-        "summary": "Compact projection summary.",
-    }
-    assert chunk["records"][0]["content"] == "5678901234"
-    assert chunk["records"][0]["content_has_more"] is True

@@ -27,14 +27,13 @@ from mcp_memory.daemon_ports import DaemonMetadataProvider, DaemonRoutesProvider
 from mcp_memory.daemon_transport import DaemonZmqServer, request_daemon_json
 from mcp_memory.hook_reminders import HookReminderService
 from mcp_memory.management.service import ManagementService
-from mcp_memory.mcp.internal_read_services import internal_search_memory_records_service
 from mcp_memory.mcp.runtime import (
     RuntimeComposition,
     create_runtime,
     create_runtime_composition,
     resolve_workspace_runtime_spec,
 )
-from mcp_memory.mcp.services import read_memory_record_service
+from mcp_memory.mcp.services import read_memory_record_service, search_memory_records_service
 from mcp_memory.storage.postgres_provider_usage_store import PostgresProviderUsageRepository
 from mcp_memory.storage.postgres_runtime_log_store import PostgresStructuredLogHandler
 from mcp_memory.storage.shared_read_cache import SharedReadCache
@@ -128,8 +127,8 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         )
         assert primary is not None and superseded is not None
         seed_runtime.repository.add_link(primary.id, superseded.id, "SUPERSEDES", "Superseded during epic 6")
-        internal_search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5, "status": "active"})
-        internal_search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5, "status": "archived"})
+        search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5, "status": "active"}, caller_kind="internal")
+        search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5, "status": "archived"}, caller_kind="internal")
         read_memory_record_service(seed_runtime, {"memory_id": primary.id})
         read_memory_record_service(seed_runtime, {"memory_id": primary.id})
         foreign_memory = seed_runtime.repository.create_memory(
@@ -237,7 +236,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         detail = await _request_json(metadata, f"/api/memories/{primary.id}")
         missing_detail = await _request_json(metadata, "/api/memories/missing-memory-id")
         invalid_limit = await _request_json(metadata, "/api/tasks", {"limit": 0})
-        internal_tools = await _request_json(metadata, "/internal/maintenance/tools")
         hook_start = await _request_json(
             metadata,
             "/api/hooks/session-start",
@@ -449,7 +447,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert detail["record"]["id"] == primary.id
         assert missing_detail == {"status": "error", "error": "memory_not_found"}
         assert invalid_limit == {"status": "error", "error": "limit_out_of_range"}
-        assert any(tool["name"] == "internal_merge_memory_into_canonical" for tool in internal_tools["tools"])
         assert detail["superseded"][0]["id"] == superseded.id
         assert hook_start["status"] == "ok"
         assert hook_start["active_client_count"] == 1

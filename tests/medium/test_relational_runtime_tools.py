@@ -4,8 +4,9 @@ from typing import cast
 
 import pytest
 
-from mcp_memory.mcp.handlers import call_internal_memory_tool, call_memory_tool
+from mcp_memory.mcp.handlers import call_memory_tool
 from mcp_memory.mcp.runtime import create_runtime
+from mcp_memory.mcp.services import search_memory_records_service
 from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.storage.postgres_vector_store import PostgresVectorStore
 
@@ -80,25 +81,6 @@ async def test_relational_runtime_search_and_read_tools(monkeypatch, tmp_path: P
         assert "related_counts" not in read_payload
         assert "superseded" not in read_payload
         assert "relationships" not in read_payload
-
-        expanded_payload = json.loads(
-            (
-                await call_internal_memory_tool(
-                    runtime,
-                    "internal_read_memory_record",
-                    {
-                        "memory_id": first.id,
-                        "include_relationships": True,
-                        "include_superseded": True,
-                    },
-                )
-            )[0].text
-        )
-
-        assert [
-            record["memory_ref"] for record in expanded_payload["superseded"]
-        ] == [f"mem-{second.memory_ref}"]
-        assert expanded_payload["relationships"]["outgoing"][0]["link_type"] == "SUPERSEDES"
     finally:
         runtime.close()
 
@@ -128,14 +110,10 @@ async def test_relational_runtime_search_debug_reports_stage_timing(monkeypatch,
         )
         assert record is not None
 
-        payload = json.loads(
-            (
-                await call_internal_memory_tool(
-                    runtime,
-                    "internal_search_memory_records",
-                    {"query": "credential security", "limit": 5, "debug": True},
-                )
-            )[0].text
+        payload = search_memory_records_service(
+            runtime,
+            {"query": "credential security", "limit": 5, "debug": True},
+            caller_kind="operator",
         )
 
         assert payload["status"] == "ok"
@@ -179,14 +157,10 @@ async def test_relational_runtime_search_debug_reports_kernel_diagnostics(
             )
             assert record is not None
 
-        payload = json.loads(
-            (
-                await call_internal_memory_tool(
-                    runtime,
-                    "internal_search_memory_records",
-                    {"query": "daemon_request_timed_out", "limit": 5, "debug": True},
-                )
-            )[0].text
+        payload = search_memory_records_service(
+            runtime,
+            {"query": "daemon_request_timed_out", "limit": 5, "debug": True},
+            caller_kind="operator",
         )
 
         assert payload["status"] == "ok"
@@ -198,7 +172,7 @@ async def test_relational_runtime_search_debug_reports_kernel_diagnostics(
 
 
 @pytest.mark.asyncio
-async def test_search_memory_tool_hides_archived_by_default_but_can_request_them(monkeypatch, tmp_path: Path) -> None:
+async def test_search_memory_tool_hides_archived_by_default(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
@@ -227,25 +201,14 @@ async def test_search_memory_tool_hides_archived_by_default_but_can_request_them
 
         default_payload = json.loads(
             (
-                await call_internal_memory_tool(
+                await call_memory_tool(
                     runtime,
-                    "internal_search_memory_records",
+                    "search_memory_records",
                     {"query": "architecture", "limit": 10},
                 )
             )[0].text
         )
-        archived_payload = json.loads(
-            (
-                await call_internal_memory_tool(
-                    runtime,
-                    "internal_search_memory_records",
-                    {"query": "architecture", "limit": 10, "status": "archived"},
-                )
-            )[0].text
-        )
-
         assert default_payload["results"][0]["memory_ref"] == f"mem-{active.memory_ref}"
-        assert archived_payload["results"][0]["memory_ref"] == f"mem-{archived.memory_ref}"
     finally:
         runtime.close()
 
@@ -378,18 +341,14 @@ async def test_relational_runtime_search_debug_explains_workspace_and_degradatio
         )
         assert local_active is not None and cross_workspace is not None and local_stale is not None
 
-        payload = json.loads(
-            (
-                await call_internal_memory_tool(
-                    runtime,
-                    "internal_search_memory_records",
-                    {
+        payload = search_memory_records_service(
+            runtime,
+            {
                         "query": "search quality summary",
                         "limit": 5,
                         "debug": True,
                     },
-                )
-            )[0].text
+            caller_kind="operator",
         )
 
         returned_ids = [result["memory_id"] for result in payload["results"]]

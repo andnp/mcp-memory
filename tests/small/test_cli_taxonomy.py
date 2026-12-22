@@ -14,60 +14,24 @@ from mcp_memory.management.models import TaskSamplingSummaryPayload
 pytestmark = pytest.mark.small
 
 
-def test_run_forwards_to_existing_stdio_proxy_helper(monkeypatch) -> None:
-    runner = CliRunner()
-    captured: dict[str, object] = {}
+def test_run_serves_the_stdio_proxy_for_the_requested_workspace(monkeypatch) -> None:
+    """The `run` command hands its workspace to the public proxy."""
+    served: list[str | None] = []
 
-    def fake_run_stdio_proxy(
-        debug_enabled: bool,
-        workspace_root: str | None,
-        server_name: str,
-        tool_path_prefix: str,
-    ) -> None:
-        captured["debug_enabled"] = debug_enabled
-        captured["workspace_root"] = workspace_root
-        captured["server_name"] = server_name
-        captured["tool_path_prefix"] = tool_path_prefix
+    class _RecordingServer:
+        def __init__(self, *, workspace_root: str | None) -> None:
+            self.workspace_root = workspace_root
 
-    monkeypatch.setattr("mcp_memory.cli_proxy._run_stdio_proxy", fake_run_stdio_proxy)
+        async def run(self) -> None:
+            served.append(self.workspace_root)
 
-    result = runner.invoke(main, ["--debug", "run", "--workspace-root", "/tmp/demo"])
+    monkeypatch.setattr("mcp_memory.server.MCPServer", _RecordingServer)
+    monkeypatch.setattr("mcp_memory.runtime_logging.configure_cli_logging", lambda _debug: None)
+
+    result = CliRunner().invoke(main, ["run", "--workspace-root", "/tmp/demo"])
 
     assert result.exit_code == 0, result.output
-    assert captured == {
-        "debug_enabled": True,
-        "workspace_root": "/tmp/demo",
-        "server_name": "mcp-memory",
-        "tool_path_prefix": "/internal/tools",
-    }
-
-
-def test_internal_run_forwards_to_existing_internal_stdio_proxy_helper(monkeypatch) -> None:
-    runner = CliRunner()
-    captured: dict[str, object] = {}
-
-    def fake_run_stdio_proxy(
-        debug_enabled: bool,
-        workspace_root: str | None,
-        server_name: str,
-        tool_path_prefix: str,
-    ) -> None:
-        captured["debug_enabled"] = debug_enabled
-        captured["workspace_root"] = workspace_root
-        captured["server_name"] = server_name
-        captured["tool_path_prefix"] = tool_path_prefix
-
-    monkeypatch.setattr("mcp_memory.cli_proxy._run_stdio_proxy", fake_run_stdio_proxy)
-
-    result = runner.invoke(main, ["--debug", "internal-run", "--workspace-root", "/tmp/demo"])
-
-    assert result.exit_code == 0, result.output
-    assert captured == {
-        "debug_enabled": True,
-        "workspace_root": "/tmp/demo",
-        "server_name": "mcp-memory-internal",
-        "tool_path_prefix": "/internal/maintenance/tools",
-    }
+    assert served == ["/tmp/demo"]
 
 
 def test_daemon_start_forwards_to_existing_daemon_start_helper(monkeypatch) -> None:
@@ -1234,7 +1198,7 @@ def test_stdio_proxy_logs_to_stderr_without_a_storage_handler(monkeypatch) -> No
 
     monkeypatch.setattr("mcp_memory.server.MCPServer", _ExitingServer)
     try:
-        cli_proxy._run_stdio_proxy(False, None, "mcp-memory", "/internal/tools")
+        cli_proxy._run_stdio_proxy(False, None)
         handler_types = {type(handler).__name__ for handler in root.handlers}
     finally:
         for handler in list(root.handlers):

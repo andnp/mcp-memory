@@ -1538,9 +1538,7 @@ main.add_command(memory_group)
 
 
 run = stdio_proxy_command_family.run
-internal_run = stdio_proxy_command_family.internal_run
 main.add_command(run)
-main.add_command(internal_run)
 
 
 def _daemon_start_command_action(

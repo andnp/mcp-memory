@@ -7,7 +7,6 @@ import pytest
 
 from mcp_memory.config import DEFAULT_MODEL_PRICES
 from mcp_memory.management.analytics_reporting import build_nerd_metrics
-from mcp_memory.mcp.internal_read_services import internal_search_memory_records_service
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.mcp.services import read_memory_record_service, search_memory_records_service
 
@@ -53,10 +52,10 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
         assert gamma is not None
 
         alpha_search = search_memory_records_service(runtime, {"query": "alpha phrase", "limit": 5, "memory_type": "fact"})
-        beta_search = internal_search_memory_records_service(runtime, {"query": "beta phrase", "limit": 5, "status": "stale"})
+        beta_search = search_memory_records_service(runtime, {"query": "beta phrase", "limit": 5, "status": "stale"}, caller_kind="internal")
         gamma_search = search_memory_records_service(runtime, {"query": "gamma phrase", "limit": 5, "memory_type": "reflection"})
-        missing_search = internal_search_memory_records_service(runtime, {"query": "alpha phrase", "limit": 5, "status": "archived", "memory_type": "fact"})
-        internal_beta_search = internal_search_memory_records_service(runtime, {"query": "beta phrase", "limit": 5, "status": "stale"})
+        missing_search = search_memory_records_service(runtime, {"query": "alpha phrase", "limit": 5, "status": "archived", "memory_type": "fact"}, caller_kind="internal")
+        internal_beta_search = search_memory_records_service(runtime, {"query": "beta phrase", "limit": 5, "status": "stale"}, caller_kind="internal")
         alpha_read = read_memory_record_service(runtime, {"memory_id": alpha.id})
         second_alpha_read = read_memory_record_service(runtime, {"memory_id": alpha.id})
         beta_read = read_memory_record_service(runtime, {"memory_id": beta.id})
