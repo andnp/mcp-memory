@@ -138,6 +138,17 @@ class TestNeighbours:
 
         assert _gather(_context([anchor, other], hits=[other], links=links), anchor) == [anchor.id]
 
+    @pytest.mark.parametrize("mode", list(ProtectionMode))
+    def test_a_protected_neighbour_is_never_offered(self, mode: ProtectionMode) -> None:
+        """
+        Every protection mode keeps a memory out of the group the model sees.
+        """
+        anchor, protected, free = _record(1), _record(2), _record(3)
+        history = ProtectionHistory([Protection(memory_id=UUID(protected.id), mode=mode, reason="test")])
+        ctx = _context([anchor, protected, free], hits=[protected, free], mutation_history=history)
+
+        assert _gather(ctx, anchor) == [anchor.id, free.id]
+
     def test_a_freshly_edited_neighbour_is_left_to_settle(self) -> None:
         """
         A memory changed within the stabilization window does not join.

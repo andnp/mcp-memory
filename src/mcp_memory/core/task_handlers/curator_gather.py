@@ -112,6 +112,7 @@ def _may_join(ctx: ApplicationContext, record: MemoryRecord):
         record.status == "active"
         and record.type != "journal"
         and not ctx.repository.has_incoming_link(record.id, "SUPERSEDES")
+        and not curator_support.is_protected(ctx, record.id)
         and not curator_support.has_recent_stabilizing_edit(ctx, UUID(record.id), datetime.now(UTC))
     )
 
