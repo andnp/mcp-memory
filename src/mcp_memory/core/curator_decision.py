@@ -6,6 +6,9 @@ from dataclasses import dataclass
 
 from mcp_memory.core.curator_group import CuratorGroup, CuratorMemory
 from mcp_memory.core.ports.memory import parse_memory_ref
+from mcp_memory.core.write_quality import memory_write_quality_error
+
+MIN_CONTENT_RATIO = 0.6
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +117,10 @@ def parse_decision(
         return KeepDecision(target.memory_id, _required_text(item, "reason"))
     if action == "archive":
         return ArchiveDecision(target.memory_id, _required_text(item, "reason"), _replacement(item, offered))
+    if action == "rewrite":
+        text = _memory_text(item)
+        _require_content_floor(text, targets)
+        return RewriteDecision(target.memory_id, text, _required_text(item, "reason"))
     raise ValueError(f"unknown action: {action}")
 
 
@@ -166,3 +173,25 @@ def _required_text(item: Mapping[str, object], field: str):
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{field} must be a non-empty string")
     return value.strip()
+
+
+def _memory_text(item: Mapping[str, object]):
+    tags = item.get("tags")
+    if not isinstance(tags, list):
+        raise ValueError("tags must be a list")
+    text = MemoryText(
+        title=_required_text(item, "title"),
+        summary=_required_text(item, "summary"),
+        content=_required_text(item, "content"),
+        tags=tuple(tag.strip() for tag in tags if isinstance(tag, str) and tag.strip()),
+    )
+    quality_error = memory_write_quality_error(title=text.title, content=text.content, summary=text.summary)
+    if quality_error is not None:
+        raise ValueError(quality_error)
+    return text
+
+
+def _require_content_floor(text: MemoryText, targets: Sequence[CuratorMemory]):
+    longest = max(len(memory.content.strip()) for memory in targets)
+    if len(text.content) < MIN_CONTENT_RATIO * longest:
+        raise ValueError(f"content is shorter than {MIN_CONTENT_RATIO:.0%} of the longest text it replaces")
