@@ -49,6 +49,8 @@ class _TaskRuntimeContextStub:
     provider_policy_events: object = None
     task_execution_attempts: object = None
     embedding_repair_queue: object = None
+    embedder: object = None
+    vector_store: object = None
 
 
 @pytest.mark.asyncio

@@ -69,6 +69,8 @@ class TaskRuntimeContext(MemoryPipelineContext, Protocol):
     provider_policy_events: Any
     task_execution_attempts: Any
     embedding_repair_queue: Any
+    embedder: Any
+    vector_store: Any
 
 
 class ProviderSelectionContext(Protocol):
@@ -241,6 +243,8 @@ class TaskRuntimeCapabilities:
             task_execution_attempts=self.provider.task_execution_attempts,
             embedding_repair_queue=self.embedding_repair_queue,
             housekeeping=self.housekeeping,
+            embedder=self.memory.embedder,
+            vector_store=self.memory.vector_store,
         ))
 
 
@@ -293,6 +297,8 @@ class _TaskRuntimeContextAdapter:
     task_execution_attempts: TaskExecutionAttemptPort | None
     embedding_repair_queue: object | None
     housekeeping: MaintenanceHousekeepingPort | None
+    embedder: object | None
+    vector_store: object | None
 
 
 class _ApplicationContextView:
@@ -369,6 +375,8 @@ _TASK_RUNTIME_FIELDS = _MEMORY_PIPELINE_FIELDS | frozenset(
         "provider_policy_events",
         "task_execution_attempts",
         "embedding_repair_queue",
+        "embedder",
+        "vector_store",
         "direct_mutation_evidence",
         "housekeeping",
     }
