@@ -175,26 +175,7 @@ def _enqueue_system1_ingest_task(
     if suppressed_until is not None:
         task_data["suppressed_until"] = suppressed_until
     existing = task_queue.find_open_task_any_workspace(SYSTEM1_INGEST_TASK_NAME)
-    if existing is not None:
-        task = existing
-        created = False
-        if (
-            task.status == "pending"
-            and _is_auto_scheduled_ingest_task(task)
-            and (
-                task.workspace_id is not None
-                or abs(available_at - task.available_at) > 1e-6
-                or task.priority != SYSTEM1_INGEST_PRIORITY
-                or task.data != task_data
-            )
-        ):
-            task = task_queue.update_pending_task(
-                task.id,
-                available_at=available_at,
-                data=task_data,
-                priority=SYSTEM1_INGEST_PRIORITY,
-            )
-    else:
+    if existing is None:
         task, created = task_queue.enqueue_unique(
             task_name=SYSTEM1_INGEST_TASK_NAME,
             workspace_id=None,
@@ -202,23 +183,26 @@ def _enqueue_system1_ingest_task(
             priority=SYSTEM1_INGEST_PRIORITY,
             available_at=available_at,
         )
-        if (
-            not created
-            and task.status == "pending"
-            and _is_auto_scheduled_ingest_task(task)
-            and (
-                task.workspace_id is not None
-                or abs(available_at - task.available_at) > 1e-6
-                or task.priority != SYSTEM1_INGEST_PRIORITY
-                or task.data != task_data
-            )
-        ):
-            task = task_queue.update_pending_task(
-                task.id,
-                available_at=available_at,
-                data=task_data,
-                priority=SYSTEM1_INGEST_PRIORITY,
-            )
+    else:
+        task, created = existing, False
+
+    if (
+        not created
+        and task.status == "pending"
+        and _is_auto_scheduled_ingest_task(task)
+        and (
+            task.workspace_id is not None
+            or abs(available_at - task.available_at) > 1e-6
+            or task.priority != SYSTEM1_INGEST_PRIORITY
+            or task.data != task_data
+        )
+    ):
+        task = task_queue.update_pending_task(
+            task.id,
+            available_at=available_at,
+            data=task_data,
+            priority=SYSTEM1_INGEST_PRIORITY,
+        )
 
     return System1IngestScheduleResult(
         task=task,
