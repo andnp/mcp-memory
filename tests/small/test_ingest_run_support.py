@@ -16,6 +16,7 @@ def test_ingest_run_accumulator_absorbs_batch_results_and_builds_handler_payload
             "released_ids": [3],
             "entry_dispositions": [{"entry_id": 1, "disposition": "created", "memory_id": "memory-1"}],
             "meaningful_actions": 2,
+            "mutations": 1,
         }
     )
 
@@ -32,6 +33,8 @@ def test_ingest_run_accumulator_absorbs_batch_results_and_builds_handler_payload
     assert payload["recoverable_entry_ids"] == [2]
     assert payload["released_entry_ids"] == [3]
     assert payload["meaningful_actions"] == 2
+    assert payload["mutations"] == 1
+    assert payload["summary"] == "1 created, 1 recoverable_unclassified"
     assert payload["requested_grouping_strategy"] == "semantic-seeded"
     assert payload["grouping_strategy_used"] == "lexical-seeded"
     assert payload["grouping_fallback_reason"] == "semantic_grouping_unavailable"

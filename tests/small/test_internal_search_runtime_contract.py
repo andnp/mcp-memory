@@ -8,7 +8,6 @@ from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.core.providers.copilot_sdk import CopilotSDKAgenticProvider
 from mcp_memory.core.task_handlers import ingest
-from mcp_memory.core.task_handlers.tool_loop import InternalToolLoopResult
 from mcp_memory.internal_tool_call_tracking import internal_tool_is_mutating
 from mcp_memory.mcp import transport
 from mcp_memory.mcp.internal_search_contract import INTERNAL_SEARCH_TOOL_NAME
@@ -76,26 +75,6 @@ async def test_internal_dispatch_routes_the_registered_search_name(monkeypatch: 
 
     assert json.loads(response[0].text)["results"] == [{"memory_ref": "mem-1"}]
     assert calls == [{"query": "runtime contract"}]
-
-
-@pytest.mark.asyncio
-async def test_ingest_handler_allows_the_shared_search_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The ingest handler passes the registered search name to its tool loop."""
-    captured: dict[str, object] = {}
-
-    async def fake_tool_loop(*_args, **kwargs) -> InternalToolLoopResult:
-        captured.update(kwargs)
-        return InternalToolLoopResult(response={"actions": []})
-
-    monkeypatch.setattr(ingest, "run_internal_tool_loop", fake_tool_loop)
-
-    await ingest._analyze_ingest_actions(ApplicationContext(), object(), "workspace-1", [])
-
-    assert captured["allowed_tool_names"] == [
-        INTERNAL_SEARCH_TOOL_NAME,
-        "internal_read_memory_record",
-        "internal_list_memory_records",
-    ]
 
 
 def test_ingest_prompt_mentions_the_shared_search_name() -> None:

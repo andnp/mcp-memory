@@ -338,69 +338,6 @@ async def test_ingest_handler_leaves_thoughts_pending_without_provider(
 
 
 @pytest.mark.asyncio
-async def test_ingest_handler_can_append_directly_into_existing_memory(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(parents=True, exist_ok=True)
-    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
-    assert runtime.journal is not None
-    assert runtime.task_queue is not None
-    assert runtime.repository is not None
-
-    try:
-        target = runtime.repository.create_memory(
-            title="User testing preferences",
-            content="Prefer pytest-based integration coverage.",
-            workspace_ids=[runtime.workspace_id or "global"],
-            memory_type="fact",
-            tags=["testing"],
-        )
-        assert target is not None
-        runtime.journal.record("The user also prefers deterministic fixtures for pytest.")
-        task = runtime.task_queue.enqueue(
-            SYSTEM1_INGEST_TASK_NAME,
-            workspace_id=runtime.workspace_id,
-            data={"workspace_id": runtime.workspace_id},
-            available_at=0.0,
-            task_id="ingest-append-test",
-        )
-
-        provider = FakeAIProvider(
-            responses=[
-                {
-                    "results": [
-                        {
-                            "type": "append",
-                            "entry_indices": [0],
-                            "target_memory_id": target.id,
-                            "content": "Prefer deterministic fixtures for pytest.",
-                        }
-                    ]
-                }
-            ]
-        )
-        result = await handle_ingest_system1_task(runtime, task, provider)
-        updated = runtime.repository.get_memory(target.id)
-        memories = runtime.repository.list_memories(workspace_id=runtime.workspace_id)
-
-        assert result["created_memory_ids"] == [target.id]
-        assert result["deleted_entry_ids"] == []
-        assert len(result["recoverable_entry_ids"]) == 1
-        assert result["released_entry_ids"] == []
-        assert updated is not None
-        assert "deterministic fixtures" in updated.content
-        assert updated.tags == ["testing"]
-        assert updated.metadata["appended_via_ingest"] is True
-        assert updated.metadata["appended_entry_ids"] == [result["claimed_entry_ids"][0]]
-        assert len(memories) == 1
-        assert runtime.journal.count_by_status() == {"recoverable": 1}
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
 async def test_ingest_handler_can_use_agentic_provider(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -1763,70 +1700,6 @@ async def test_ingest_handler_agentic_recorded_write_takes_precedence_over_verdi
         runtime.close()
 
 @pytest.mark.asyncio
-async def test_ingest_handler_releases_thought_when_agentic_provider_uses_no_tools(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(parents=True, exist_ok=True)
-    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
-    assert runtime.journal is not None
-    assert runtime.task_queue is not None
-    assert runtime.repository is not None
-
-    try:
-        entry = runtime.journal.record(
-            "This pending thought should not be silently ignored.",
-            workspace_id=runtime.workspace_id,
-        )
-        task = runtime.task_queue.enqueue(
-            SYSTEM1_INGEST_TASK_NAME,
-            workspace_id=runtime.workspace_id,
-            data={"workspace_id": runtime.workspace_id},
-            available_at=0.0,
-            task_id="ingest-agentic-no-tools",
-        )
-
-        class _NoToolAgenticProvider:
-            async def run_agent(self, prompt: str) -> AgenticRunResult:
-                return AgenticRunResult(
-                    status="success",
-                    summary="No action taken.",
-                    parsed={
-                        "response": json.dumps(
-                            {
-                                "summary": "No action taken.",
-                                "created_memory_ids": [],
-                                "meaningful_actions": 0,
-                            }
-                        ),
-                        "stats": {
-                            "tools": {
-                                "totalCalls": 0,
-                                "byName": {},
-                            }
-                        },
-                    },
-                )
-
-        result = await handle_ingest_system1_task(runtime, task, _NoToolAgenticProvider())
-
-        pending_entries = runtime.journal.get_pending(workspace_id=runtime.workspace_id)
-        records = runtime.repository.list_memories(workspace_id=runtime.workspace_id)
-
-        assert records == []
-        assert result["created_memory_ids"] == []
-        assert result["recoverable_entry_ids"] == []
-        assert result["released_entry_ids"] == [entry.id]
-        assert [pending.id for pending in pending_entries] == [entry.id]
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
 async def test_ingest_handler_releases_claims_when_agentic_provider_raises_after_claiming_entries(
     monkeypatch,
     tmp_path: Path,
@@ -1901,191 +1774,6 @@ async def test_ingest_handler_skips_provider_when_no_pending_entries(
         assert result["claimed_entry_ids"] == []
         assert result["reason"] == "no_pending_entries"
         assert provider.call_count == 0
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_ingest_append_accumulates_workspace_ids_across_runtimes(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    workspace_a = tmp_path / "workspace-a"
-    workspace_b = tmp_path / "workspace-b"
-    workspace_a.mkdir(parents=True, exist_ok=True)
-    workspace_b.mkdir(parents=True, exist_ok=True)
-
-    runtime_a = create_runtime(workspace_root_override=None, cwd=workspace_a)
-    runtime_b = create_runtime(workspace_root_override=None, cwd=workspace_b)
-    assert runtime_a.repository is not None
-    assert runtime_b.repository is not None
-    assert runtime_b.journal is not None
-    assert runtime_b.task_queue is not None
-
-    try:
-        target = runtime_a.repository.create_memory(
-            title="Shared testing preferences",
-            content="Prefer pytest integration coverage.",
-            workspace_ids=[runtime_a.workspace_id or "workspace-a"],
-            memory_type="fact",
-            tags=["testing"],
-        )
-        assert target is not None
-
-        runtime_b.journal.record(
-            "The user applies the same testing preference in this workspace.",
-            workspace_id=runtime_b.workspace_id,
-        )
-        task = runtime_b.task_queue.enqueue(
-            SYSTEM1_INGEST_TASK_NAME,
-            workspace_id=runtime_b.workspace_id,
-            data={"workspace_id": runtime_b.workspace_id},
-            available_at=0.0,
-            task_id="cross-workspace-append",
-        )
-
-        provider = FakeAIProvider(
-            responses=[
-                {
-                    "actions": [
-                        {
-                            "type": "append",
-                            "entry_indices": [0],
-                            "target_memory_id": target.id,
-                            "content": "Prefer pytest integration coverage.",
-                        }
-                    ]
-                }
-            ]
-        )
-
-        result = await handle_ingest_system1_task(runtime_b, task, provider)
-        updated = runtime_b.repository.get_memory(target.id)
-
-        assert result["created_memory_ids"] == [target.id]
-        assert updated is not None
-        assert set(updated.workspace_ids) == {runtime_a.workspace_id, runtime_b.workspace_id}
-    finally:
-        runtime_a.close()
-        runtime_b.close()
-
-
-@pytest.mark.asyncio
-async def test_ingest_handler_can_use_internal_tools_before_appending(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(parents=True, exist_ok=True)
-    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
-    assert runtime.journal is not None
-    assert runtime.task_queue is not None
-    assert runtime.repository is not None
-
-    try:
-        target = runtime.repository.create_memory(
-            title="User testing preferences",
-            content="Prefer pytest-based integration coverage.",
-            workspace_ids=[runtime.workspace_id or "global"],
-            memory_type="fact",
-            tags=["testing"],
-        )
-        assert target is not None
-        runtime.journal.record("The user also prefers deterministic fixtures for pytest.")
-        task = runtime.task_queue.enqueue(
-            SYSTEM1_INGEST_TASK_NAME,
-            workspace_id=runtime.workspace_id,
-            data={"workspace_id": runtime.workspace_id},
-            available_at=0.0,
-            task_id="ingest-tool-loop-test",
-        )
-
-        provider = FakeAIProvider(
-            responses=[
-                {
-                    "tool_calls": [
-                        {
-                            "name": "internal_search_memory_records",
-                            "arguments": {
-                                "query": "pytest deterministic fixtures",
-                                "workspace_id": runtime.workspace_id,
-                                "limit": 5,
-                            },
-                        }
-                    ]
-                },
-                {
-                    "actions": [
-                        {
-                            "type": "append",
-                            "entry_indices": [0],
-                            "target_memory_id": target.id,
-                            "content": "Prefer deterministic fixtures for pytest.",
-                        }
-                    ]
-                },
-            ]
-        )
-
-        result = await handle_ingest_system1_task(runtime, task, provider)
-        updated = runtime.repository.get_memory(target.id)
-
-        assert result["created_memory_ids"] == [target.id]
-        assert result["deleted_entry_ids"] == []
-        assert len(result["recoverable_entry_ids"]) == 1
-        assert updated is not None
-        assert "deterministic fixtures" in updated.content
-        assert provider.call_count == 2
-        assert "internal_search_memory_records" in provider.prompts[1]
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_ingest_handler_finalizes_ignored_entries_when_actions_are_ignore_only(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(parents=True, exist_ok=True)
-    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
-    assert runtime.journal is not None
-    assert runtime.task_queue is not None
-    assert runtime.repository is not None
-
-    try:
-        entry = runtime.journal.record("ignore-only thought", workspace_id=runtime.workspace_id)
-        task = runtime.task_queue.enqueue(
-            SYSTEM1_INGEST_TASK_NAME,
-            workspace_id=runtime.workspace_id,
-            data={"workspace_id": runtime.workspace_id},
-            available_at=0.0,
-            task_id="ingest-ignore-only",
-        )
-
-        provider = FakeAIProvider(
-            responses=[
-                {
-                    "actions": [
-                        {
-                            "type": "ignore",
-                            "entry_indices": [0],
-                        }
-                    ]
-                }
-            ]
-        )
-
-        result = await handle_ingest_system1_task(runtime, task, provider)
-
-        assert result["created_memory_ids"] == []
-        assert result["deleted_entry_ids"] == []
-        assert result["recoverable_entry_ids"] == [entry.id]
-        assert result["released_entry_ids"] == []
-        assert result["meaningful_actions"] == 0
-        assert runtime.journal.get_pending(workspace_id=runtime.workspace_id) == []
-        assert runtime.journal.count_by_status() == {"recoverable": 1}
-        assert runtime.repository.list_memories(workspace_id=runtime.workspace_id) == []
     finally:
         runtime.close()
 
@@ -3231,16 +2919,19 @@ async def test_runtime_worker_uses_configured_provider_for_ingest(monkeypatch, t
     assert runtime.repository is not None
 
     try:
-        runtime.journal.record("provider-backed ingest thought", workspace_id=runtime.workspace_id)
+        entry = runtime.journal.record("provider-backed ingest thought", workspace_id=runtime.workspace_id)
         fake_provider = FakeAIProvider(
             responses=[
                 {
-                    "actions": [
+                    "decisions": [
                         {
-                            "type": "create",
-                            "entry_indices": [0],
+                            "action": "create",
+                            "entry_ids": [entry.id],
                             "title": "Provider-backed ingest thought",
+                            "summary": "The configured provider decided this.",
                             "content": "Provider-backed ingest content.",
+                            "tags": ["ingest"],
+                            "memory_type": "observation",
                         }
                     ]
                 }
@@ -3265,10 +2956,7 @@ async def test_runtime_worker_uses_configured_provider_for_ingest(monkeypatch, t
 
         assert fake_provider.call_count >= 1
         assert fake_provider.prompts
-        assert any(
-            "Analyze these system1 journal entries" in prompt
-            for prompt in fake_provider.prompts
-        )
+        assert "provider-backed ingest thought" in fake_provider.prompts[0]
         records = runtime.repository.list_memories(workspace_id=runtime.workspace_id)
         assert records
         assert records[0].title == "Provider-backed ingest thought"

@@ -13,6 +13,9 @@ class FakeAIProvider:
     prompts: list[str] = field(default_factory=list)
     call_count: int = 0
 
+    async def ask_json(self, prompt: str) -> dict[str, Any]:
+        return await self.ask(prompt)
+
     async def ask(self, prompt: str) -> dict[str, Any]:
         self.prompts.append(prompt)
         self.call_count += 1

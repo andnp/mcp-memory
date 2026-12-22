@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import re
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from random import Random
@@ -10,6 +13,8 @@ from searchkernel.ingestion import embed_in_batches
 from searchkernel.utils.similarity import cosine_similarity_lists
 
 from mcp_memory.context import ApplicationContext
+from mcp_memory.core.ingest_apply import IngestWriteContext, apply_decisions
+from mcp_memory.core.ingest_candidates import CandidateSearch, gather_candidates
 from mcp_memory.core.ingest_claim_lifecycle import (
     _finalize_claimed_ingest_entries as _finalize_claimed_ingest_entries,
 )
@@ -35,14 +40,14 @@ from mcp_memory.core.ingest_claim_lifecycle import (
 from mcp_memory.core.ingest_claim_lifecycle import (
     _reset_recorded_ingest_handled_entry_ids as _reset_recorded_ingest_handled_entry_ids,
 )
-from mcp_memory.core.ingest_provenance import build_ingest_appended_metadata, build_ingest_created_metadata
+from mcp_memory.core.ingest_decision import IngestDecisionSet, IngestThought
+from mcp_memory.core.ingest_prompt import decide_ingest_batch, fit_batch_to_budget
+from mcp_memory.core.ports.journal import JournalEntry
 from mcp_memory.core.ports.search import INTERNAL_SEARCH_TOOL_NAME
 from mcp_memory.core.ports.tasks import TaskRecord
+from mcp_memory.core.providers.interfaces import JSONTaskProvider
 from mcp_memory.core.system1_scheduling import resolve_pending_workspace_id
-from mcp_memory.core.task_handlers.agentic_guardrails import (
-    build_ingest_guardrails,
-    ingest_memory_quality_error,
-)
+from mcp_memory.core.task_handlers.agentic_guardrails import build_ingest_guardrails
 from mcp_memory.core.task_handlers.agentic_result_support import (
     build_tool_usage_summary,
     coerce_non_negative_int,
@@ -57,7 +62,6 @@ from mcp_memory.core.task_handlers.agentic_tool_tracking import (
     reset_agentic_tool_tracking,
 )
 from mcp_memory.core.task_handlers.constants import DEFAULT_INGEST_BATCH_SIZE
-from mcp_memory.core.task_handlers.tool_loop import run_internal_tool_loop
 from mcp_memory.core.task_handlers.workspace_resolution import resolve_task_or_context_workspace_id
 
 # ---------------------------------------------------------------------------
@@ -386,75 +390,64 @@ FIFO_GROUPING_STRATEGY = "fifo"
 async def process_ingest_batch(
     ctx: ApplicationContext,
     task: TaskRecord,
-    provider: Any,
+    provider: JSONTaskProvider,
     *,
     workspace_id: str,
-    grouping_strategy: str,
-    analyze_ingest_actions,
-    entries,
-    batch_sequence: int | None = None,
+    entries: Sequence[JournalEntry],
 ) -> dict[str, Any]:
     assert ctx.journal is not None
-    created_ids: list[str] = []
-    handled_ids: list[int] = []
-    meaningful_actions = 0
-    semantic_entry_dispositions: list[dict[str, Any]] = []
-    grouped_entries = _build_ingest_groups(
-        ctx,
-        entries,
-        workspace_id,
-        task_id=task.id,
-        grouping_strategy=grouping_strategy,
+    assert ctx.repository is not None
+    thoughts = [IngestThought(entry.id, entry.content, entry.workspace_id, entry.timestamp) for entry in entries]
+    # A run that stopped before finalizing has already written some of these.
+    written = ctx.repository.find_ingested_memory_ids(
+        {thought.entry_id: thought.timestamp for thought in thoughts}
     )
+    outcomes: list[dict[str, Any]] = [
+        {
+            "entry_id": entry_id,
+            "disposition": "matched_existing",
+            "memory_id": memory_id,
+            "reason": "already written by an earlier run",
+        }
+        for entry_id, memory_id in written.items()
+    ]
+    unwritten = [thought for thought in thoughts if thought.entry_id not in written]
+    if unwritten:
+        gathered = await asyncio.to_thread(
+            gather_candidates,
+            cast(CandidateSearch, ctx.relational_search),
+            ctx.repository,
+            unwritten,
+        )
+        decision_set = await decide_ingest_batch(provider, fit_batch_to_budget(gathered))
+        claimed = set(ctx.journal.get_claimed_entry_ids(task.id))
+        still_claimed = IngestDecisionSet(
+            tuple(item for item in decision_set.decisions if claimed.issuperset(item.entry_ids)),
+            decision_set.rejections,
+        )
+        thoughts_by_id = {thought.entry_id: thought for thought in unwritten}
+        write_context = IngestWriteContext(ctx.repository, task.id, thoughts_by_id, workspace_id)
+        outcomes.extend(apply_decisions(write_context, still_claimed))
 
-    for group in grouped_entries:
-        actions = None
-        tool_mutations = 0
-        if provider is not None:
-            try:
-                actions, tool_mutations = await analyze_ingest_actions(ctx, provider, workspace_id, group)
-            except Exception:
-                actions = None
-                tool_mutations = 0
-
-        group_created_ids: list[str] = []
-        group_handled_ids: list[int] = []
-        group_meaningful_actions = 0
-        group_entry_dispositions: list[dict[str, Any]] = []
-        if actions:
-            group_created_ids, group_handled_ids, group_meaningful_actions, group_entry_dispositions = _execute_ingest_actions(
-                ctx,
-                task,
-                workspace_id,
-                group,
-                actions,
-            )
-
-        created_ids.extend(group_created_ids)
-        handled_ids.extend(group_handled_ids)
-        semantic_entry_dispositions.extend(group_entry_dispositions)
-        meaningful_actions += group_meaningful_actions + tool_mutations
-
-    batch_claimed_ids, batch_recoverable_ids, batch_released_ids = _finalize_claimed_ingest_entries(
+    handled_ids = [item["entry_id"] for item in outcomes if item["disposition"] != "released_unhandled"]
+    claimed_ids, recoverable_ids, released_ids = _finalize_claimed_ingest_entries(
         ctx,
         task_id=task.id,
         handled_entry_ids=handled_ids,
     )
+    writes = {
+        (item["disposition"], item["memory_id"])
+        for item in outcomes
+        if item["disposition"] in {"created", "appended"}
+    }
     return {
-        "created_ids": created_ids,
-        "claimed_ids": batch_claimed_ids,
-        "recoverable_ids": batch_recoverable_ids,
-        "released_ids": batch_released_ids,
-        "meaningful_actions": meaningful_actions,
-        "entry_dispositions": _build_ingest_result(
-            created_ids=created_ids,
-            claimed_ids=batch_claimed_ids,
-            deleted_ids=[],
-            recoverable_ids=batch_recoverable_ids,
-            released_ids=batch_released_ids,
-            meaningful_actions=meaningful_actions,
-            semantic_entry_dispositions=semantic_entry_dispositions,
-        )["entry_dispositions"],
+        "created_ids": sorted(memory_id for disposition, memory_id in writes if disposition == "created"),
+        "claimed_ids": claimed_ids,
+        "recoverable_ids": recoverable_ids,
+        "released_ids": released_ids,
+        "meaningful_actions": len(writes) or int(bool(recoverable_ids)),
+        "mutations": len(writes),
+        "entry_dispositions": outcomes,
     }
 
 
@@ -594,162 +587,6 @@ def _seed_entries_for_grouping(entries, *, task_id: str | None, grouping_strateg
     return seeded_entries
 
 
-def _execute_ingest_actions(
-    ctx: ApplicationContext,
-    task: TaskRecord,
-    workspace_id: str,
-    entries,
-    actions: list[dict[str, Any]],
-) -> tuple[list[str], list[int], int, list[dict[str, Any]]]:
-    assert ctx.repository is not None
-    created_ids: list[str] = []
-    handled_ids: list[int] = []
-    meaningful_actions = 0
-    entry_dispositions: list[dict[str, Any]] = []
-    for action in actions:
-        entry_indices = action.get("entry_indices", [])
-        selected_entries = [
-            entries[index]
-            for index in entry_indices
-            if isinstance(index, int) and 0 <= index < len(entries)
-        ]
-        if not selected_entries:
-            continue
-
-        action_type = str(action.get("type", "")).strip()
-        if action_type == "ignore":
-            handled_ids.extend(entry.id for entry in selected_entries)
-            entry_dispositions.extend(
-                _build_semantic_entry_dispositions(
-                    selected_entries,
-                    disposition="ignored",
-                    reason="provider_marked_ignore",
-                )
-            )
-            continue
-
-        if action_type == "append":
-            append_content = _format_entries(selected_entries)
-            quality_error = ingest_memory_quality_error(
-                title=str(action.get("title", "")),
-                content=append_content,
-                summary=action.get("summary") if isinstance(action.get("summary"), str) else None,
-            )
-            if quality_error is not None:
-                handled_ids.extend(entry.id for entry in selected_entries)
-                entry_dispositions.extend(
-                    _build_semantic_entry_dispositions(
-                        selected_entries,
-                        disposition="ignored",
-                        reason=quality_error,
-                    )
-                )
-                continue
-            target_memory_id = str(action.get("target_memory_id", "")).strip()
-            target = None if not target_memory_id else ctx.repository.get_memory(target_memory_id)
-            if target is None:
-                continue
-            updated = _append_entries_to_existing_memory(ctx, target, selected_entries, task)
-            requested_summary = action.get("summary")
-            if isinstance(requested_summary, str) and requested_summary.strip():
-                refreshed = ctx.repository.update_memory(updated.id, summary=requested_summary.strip())
-                if refreshed is not None:
-                    updated = refreshed
-            append_workspace_ids = _resolve_entry_workspace_ids(selected_entries, workspace_id)
-            missing_workspace_ids = [item for item in append_workspace_ids if item not in updated.workspace_ids]
-            if missing_workspace_ids:
-                refreshed = ctx.repository.append_workspace_ids(updated.id, missing_workspace_ids)
-                if refreshed is not None:
-                    updated = refreshed
-            handled_ids.extend(entry.id for entry in selected_entries)
-            created_ids.append(updated.id)
-            entry_dispositions.extend(
-                _build_semantic_entry_dispositions(
-                    selected_entries,
-                    disposition="appended",
-                    memory_id=updated.id,
-                    memory_title=updated.title,
-                )
-            )
-            meaningful_actions += 1
-            continue
-
-        if action_type != "create":
-            continue
-
-        content = str(action.get("content", "")).strip() or _format_entries(selected_entries)
-        title = str(action.get("title", "")).strip() or _build_title(selected_entries)
-        quality_error = ingest_memory_quality_error(
-            title=title,
-            content=content,
-            summary=action.get("summary") if isinstance(action.get("summary"), str) else None,
-        )
-        if quality_error is not None:
-            handled_ids.extend(entry.id for entry in selected_entries)
-            entry_dispositions.extend(
-                _build_semantic_entry_dispositions(
-                    selected_entries,
-                    disposition="ignored",
-                    reason=quality_error,
-                )
-            )
-            continue
-        record = ctx.repository.create_memory(
-            title=title,
-            content=content,
-            summary=(
-                str(action.get("summary")).strip()
-                if isinstance(action.get("summary"), str) and str(action.get("summary")).strip()
-                else None
-            ),
-            workspace_ids=_resolve_entry_workspace_ids(selected_entries, workspace_id),
-            tags=[],
-            memory_type="observation",
-            metadata=build_ingest_created_metadata(
-                task_id=task.id,
-                entry_ids=[entry.id for entry in selected_entries],
-            ),
-        )
-        assert record is not None
-        created_ids.append(record.id)
-        handled_ids.extend(entry.id for entry in selected_entries)
-        entry_dispositions.extend(
-            _build_semantic_entry_dispositions(
-                selected_entries,
-                disposition="created",
-                memory_id=record.id,
-                memory_title=record.title,
-            )
-        )
-        meaningful_actions += 1
-
-    return created_ids, handled_ids, meaningful_actions, entry_dispositions
-
-
-def _append_entries_to_existing_memory(
-    ctx: ApplicationContext,
-    target,
-    entries,
-    task: TaskRecord,
-):
-    assert ctx.repository is not None
-    addition = _format_entries(entries)
-    merged_content = target.content if addition in target.content else f"{target.content.rstrip()}\n\n{addition}".strip()
-    metadata = build_ingest_appended_metadata(
-        task_id=task.id,
-        entry_ids=[entry.id for entry in entries],
-        metadata=target.metadata,
-    )
-    updated = ctx.repository.update_memory(
-        target.id,
-        content=merged_content,
-        tags=sorted(set(target.tags)),
-        metadata=metadata,
-    )
-    assert updated is not None
-    return updated
-
-
 def _resolve_entry_workspace_ids(entries, fallback_workspace_id: str) -> list[str]:
     workspace_ids = sorted(
         {
@@ -761,13 +598,6 @@ def _resolve_entry_workspace_ids(entries, fallback_workspace_id: str) -> list[st
     if workspace_ids:
         return workspace_ids
     return [fallback_workspace_id]
-
-
-def _build_title(entries) -> str:
-    if not entries:
-        return "System 1 Note"
-    words = entries[0].content.strip().split()
-    return " ".join(words[:6]).strip().title() or "System 1 Note"
 
 
 def _format_entries(entries) -> str:
@@ -889,6 +719,7 @@ class IngestRunAccumulator:
     released_ids: list[int] = field(default_factory=list)
     semantic_entry_dispositions: list[dict[str, Any]] = field(default_factory=list)
     meaningful_actions: int = 0
+    mutations: int = 0
     batches_processed: int = 0
 
     def absorb_batch_result(self, batch_result: dict[str, Any]) -> None:
@@ -899,6 +730,7 @@ class IngestRunAccumulator:
         self.released_ids.extend(batch_result["released_ids"])
         self.semantic_entry_dispositions.extend(batch_result["entry_dispositions"])
         self.meaningful_actions += int(batch_result["meaningful_actions"])
+        self.mutations += int(batch_result["mutations"])
 
     def build_handler_result(
         self,
@@ -908,7 +740,7 @@ class IngestRunAccumulator:
         grouping_fallback_reason: str | None,
         pending_remaining: int,
     ) -> dict[str, Any]:
-        return _build_ingest_result(
+        result = _build_ingest_result(
             created_ids=self.created_ids,
             claimed_ids=sorted(set(self.claimed_ids)),
             deleted_ids=[],
@@ -916,7 +748,11 @@ class IngestRunAccumulator:
             released_ids=sorted(set(self.released_ids)),
             meaningful_actions=self.meaningful_actions,
             semantic_entry_dispositions=self.semantic_entry_dispositions,
-        ) | {
+        )
+        counts = Counter(item["disposition"] for item in result["entry_dispositions"])
+        return result | {
+            "summary": ", ".join(f"{count} {name}" for name, count in sorted(counts.items())),
+            "mutations": self.mutations,
             "requested_grouping_strategy": requested_grouping_strategy,
             "grouping_strategy_used": grouping_strategy_used,
             "grouping_fallback_reason": grouping_fallback_reason,
@@ -1168,7 +1004,7 @@ async def handle_ingest_system1_task(
     task: TaskRecord,
     provider: Any = None,
 ) -> dict[str, Any]:
-    if ctx.journal is None or ctx.repository is None:
+    if ctx.journal is None or ctx.repository is None or ctx.relational_search is None:
         return _build_ingest_result(
             created_ids=[],
             claimed_ids=[],
@@ -1228,10 +1064,7 @@ async def handle_ingest_system1_task(
                 task,
                 provider,
                 workspace_id=preflight.workspace_id,
-                grouping_strategy=preflight.grouping_strategy_used,
-                analyze_ingest_actions=_analyze_ingest_actions,
                 entries=entries,
-                batch_sequence=run_state.batches_processed + 1,
             )
             run_state.absorb_batch_result(batch_result)
             pending_remaining = journal.count_by_status(workspace_id=preflight.journal_workspace_id).get("pending", 0)
@@ -1252,41 +1085,6 @@ async def handle_ingest_system1_task(
         raise
 
 
-async def _analyze_ingest_actions(
-    ctx: ApplicationContext,
-    provider: Any,
-    workspace_id: str,
-    entries,
-) -> tuple[list[dict[str, Any]], int]:
-    entry_text = "\n".join(f"[{index}] {entry.content}" for index, entry in enumerate(entries))
-    prompt = (
-        "Analyze these system1 journal entries and return JSON with actions.\n"
-        'Allowed actions: {"type": "create"|"ignore"|"append", "entry_indices": [...], '
-        '"target_memory_id": "...", "title": "...", "content": "...", "summary": "..."}.\n'
-        f"{build_ingest_guardrails()}\n"
-        f"Active workspace_id: {workspace_id}. "
-        "If a thought clearly belongs in an existing canonical memory, prefer append and identify the target_memory_id. "
-        "When you already understand the resulting memory well, include a concise summary so the handler can update it without another background task. "
-        "Use internal maintenance tools to search and read existing memories before choosing a target whenever append might apply.\n\n"
-        f"Entries:\n{entry_text}"
-    )
-    response = await run_internal_tool_loop(
-        ctx,
-        provider,
-        prompt=prompt,
-        allowed_tool_names=[
-            INTERNAL_SEARCH_TOOL_NAME,
-            "internal_read_memory_record",
-            "internal_list_memory_records",
-        ],
-    )
-    actions = _extract_ingest_actions(response.response)
-    if not isinstance(actions, list):
-        raise ValueError("provider returned invalid actions")
-    normalized_actions = [dict(cast(dict[str, Any], action)) for action in actions if isinstance(action, dict)]
-    return normalized_actions, response.mutating_tool_calls
-
-
 _build_ingest_agent_prompt = build_ingest_agent_prompt
 
 
@@ -1302,11 +1100,3 @@ def _cleanup_deleted_thought_embeddings(ctx: ApplicationContext, deleted_ids: li
             source_id=str(entry_id),
             model_name=model_name,
         )
-def _extract_ingest_actions(response: dict[str, Any]) -> list[dict[str, Any]] | object:
-    actions = response.get("actions")
-    if isinstance(actions, list):
-        return actions
-    results = response.get("results")
-    if isinstance(results, list):
-        return results
-    return actions
