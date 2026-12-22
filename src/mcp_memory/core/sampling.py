@@ -80,8 +80,6 @@ class SamplingBatch(Generic[T]):
     strategy_selection_reason: str | None = None
     strategy_selection_scores: dict[str, float] | None = None
     selector_feature_snapshot: dict[str, Any] | None = None
-    sampler_priority_score: float | None = None
-    sampler_priority_explanation: str | None = None
 
 
 class RouletteProvider(Generic[T]):

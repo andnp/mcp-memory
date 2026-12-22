@@ -358,8 +358,6 @@ class RunResultMetadataPayload(BaseModel):
     strategy_selection_mode: str | None = None
     strategy_selection_reason: str | None = None
     strategy_selection_scores: dict[str, float] = Field(default_factory=dict)
-    sampler_priority_score: float | None = None
-    sampler_priority_explanation: str | None = None
     selector_feature_snapshot: SelectorFeatureSnapshotPayload = Field(default_factory=SelectorFeatureSnapshotPayload)
     candidate_count: int | None = None
     sampled_memory_ids: list[str] = Field(default_factory=list)

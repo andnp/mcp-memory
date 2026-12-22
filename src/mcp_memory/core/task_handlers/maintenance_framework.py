@@ -4,10 +4,6 @@ from typing import Any
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.sampling import RouletteProvider, SamplingBatch
-from mcp_memory.management.task_sampling_summary import build_selection_strategy_priority_feedback
-from mcp_memory.toolkit.maintenance_batch_selector import MaintenanceBatchSelector
-
-SELECTION_PRIORITY_RECENT_RUN_LIMIT = 100
 
 
 def requested_sampling_strategy(task: Any) -> str | None:
@@ -33,58 +29,27 @@ def sample_maintenance_candidates(
     support_counts: dict[str, int] | None = None,
 ) -> SamplingBatch:
     requested_strategy = requested_sampling_strategy(task)
-    task_name = task.task_name
-    task_id = task.task_id if hasattr(task, "task_id") else task.id
-
-    def empty_batch(strategy: str | None) -> SamplingBatch:
+    if not candidates:
         return SamplingBatch(
-            requested_strategy=strategy,
-            strategy_used=strategy or "none",
+            requested_strategy=requested_strategy,
+            strategy_used=requested_strategy or "none",
             strategy_fallback_reason=None,
             candidate_count=0,
             records=[],
         )
-
-    selector = MaintenanceBatchSelector(
-        requested_strategy=requested_strategy,
+    task_id = task.task_id if hasattr(task, "task_id") else task.id
+    provider = RouletteProvider(
+        task_name=task.task_name,
+        task_id=task_id,
         candidates=candidates,
-        batch_provider_factory=lambda: RouletteProvider(
-            task_name=task_name,
-            task_id=task_id,
-            candidates=candidates,
-            support_counts=support_counts or support_counts_for_candidates(ctx, candidates),
-        ),
-        priority_feedback_source=lambda: _selection_strategy_priority_feedback(
-            ctx,
-            task_name=task_name,
-            allowed_strategies=allowed_strategies,
-        ),
-        empty_batch_factory=empty_batch,
+        support_counts=support_counts or support_counts_for_candidates(ctx, candidates),
     )
-    return selector.select(allowed_strategies=allowed_strategies, limit=limit)
-
-
-def _selection_strategy_priority_feedback(
-    ctx: ApplicationContext,
-    *,
-    task_name: str,
-    allowed_strategies: tuple[str, ...],
-) -> dict[str, tuple[float, str]]:
-    from mcp_memory.management.agent_run_reporting import build_recent_agent_runs
-
-    recent_runs = build_recent_agent_runs(
-        ctx.db_manager,
-        ctx.workspace_id,
-        limit=SELECTION_PRIORITY_RECENT_RUN_LIMIT,
-        detail_level="compact",
-    )
-    if not recent_runs:
-        return {}
-    return build_selection_strategy_priority_feedback(
-        recent_runs,
-        task_name=task_name,
+    return provider.get_batch(
+        strategy=requested_strategy,
         allowed_strategies=allowed_strategies,
+        limit=limit,
     )
+
 
 def sampling_payload(
     batch: SamplingBatch,
@@ -108,10 +73,6 @@ def sampling_payload(
         payload["strategy_selection_scores"] = batch.strategy_selection_scores
     if batch.selector_feature_snapshot is not None:
         payload["selector_feature_snapshot"] = batch.selector_feature_snapshot
-    if batch.sampler_priority_score is not None:
-        payload["sampler_priority_score"] = batch.sampler_priority_score
-    if batch.sampler_priority_explanation is not None:
-        payload["sampler_priority_explanation"] = batch.sampler_priority_explanation
     if sampled_records is not None:
         payload["sampled_memory_ids"] = [record.id for record in sampled_records]
     if seed_records is not None:

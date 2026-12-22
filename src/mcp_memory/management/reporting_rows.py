@@ -264,8 +264,6 @@ def _build_run_result_metadata(result: JsonObject) -> RunResultMetadataPayload:
         strategy_selection_mode=_coerce_str(result.get("strategy_selection_mode")),
         strategy_selection_reason=_coerce_str(result.get("strategy_selection_reason")),
         strategy_selection_scores=_coerce_score_mapping(result.get("strategy_selection_scores")),
-        sampler_priority_score=_coerce_float(result.get("sampler_priority_score")),
-        sampler_priority_explanation=_coerce_str(result.get("sampler_priority_explanation")),
         selector_feature_snapshot=_coerce_selector_feature_snapshot(result.get("selector_feature_snapshot")),
         candidate_count=_coerce_int(result.get("candidate_count")),
         sampled_memory_ids=[item for item in sampled_memory_ids if isinstance(item, str)] if isinstance(sampled_memory_ids, list) else [],
