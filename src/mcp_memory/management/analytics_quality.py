@@ -432,9 +432,9 @@ def _producer_for_row(row: ScopedMemoryRow) -> NerdQualityProducerPayload:
     if tool_name == "unknown":
         if metadata.get("created_via_ingest") is True:
             tool_name = (
-                "internal_ingest_append_memory"
+                "ingest_append"
                 if metadata.get("appended_via_ingest") is True
-                else "internal_ingest_create_memory"
+                else "ingest_create"
             )
 
     provider = metadata.get("provider")
