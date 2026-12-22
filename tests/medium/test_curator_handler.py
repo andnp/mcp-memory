@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
 
+from mcp_memory.core.agent_runtime import build_runtime_task_worker
 from mcp_memory.core.curation_identity import record_token
 from mcp_memory.core.mutation_restore import RestoreExecutor
 from mcp_memory.core.ports.work_items import EXECUTION_LANE_AGENTIC, WORK_FAMILY_MEMORY_CURATION_REVIEW
 from mcp_memory.curation_records import CurationRunOutcome, CurationRunState
+from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.mutation_history import RestoreRequest, RestoreResultStatus
 from mcp_memory.storage.postgres_work_item_store import PostgresWorkItemRepository
-from tests.support.curator_corpus import curator_stores, new_text, seed_memories
+from tests.support.curator_corpus import CONTENT, curator_stores, new_text, seed_memories
 from tests.support.curator_handler import (
     FakeProvider,
     curator_context,
@@ -304,3 +307,51 @@ class TestQueuedReview:
 
         assert str(work_items.get_item(item.id).status) == status
 
+
+
+class TestRuntimeWorker:
+    @pytest.mark.asyncio
+    async def test_a_queued_curator_task_applies_the_decision(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """
+        The worker hands the handler a JSON provider and every store it needs.
+        """
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+        (tmp_path / "workspace").mkdir()
+        runtime = create_runtime(cwd=tmp_path / "workspace")
+        try:
+            assert runtime.repository is not None and runtime.task_queue is not None
+            runtime.ai_provider_registry = {}
+            record = runtime.repository.create_memory(
+                ALPHA,
+                CONTENT,
+                [runtime.workspace_id],
+                summary="Embedding retries slow the ingest queue.",
+                memory_type="observation",
+            )
+            assert record is not None
+            task = runtime.task_queue.enqueue(
+                "memory-curator", data={"strategy": "never-surfaced"}, priority=1000, task_id=str(uuid4())
+            )
+            provider = FakeProvider(lambda offered: [_rewrite(offered, ALPHA)])
+            worker = build_runtime_task_worker(runtime, provider=provider)
+
+            await worker.start()
+            try:
+                async with asyncio.timeout(30):
+                    while runtime.task_queue.get_task(task.id).status in {"pending", "running"}:
+                        await asyncio.sleep(0.05)
+            finally:
+                await worker.stop(grace_period_seconds=5)
+
+            finished = runtime.task_queue.get_task(task.id)
+            assert (finished.status, finished.last_error) == ("completed", None)
+            rewritten = runtime.repository.get_memory(record.id)
+            assert rewritten is not None and rewritten.title == "new title"
+            assert runtime.curation is not None
+            [run] = runtime.curation.list_runs()
+            assert (run.outcome, run.task_id) == (CurationRunOutcome.APPLIED, UUID(task.id))
+        finally:
+            runtime.close()
