@@ -377,7 +377,7 @@ class SearchKernelConfig:
     rerank_policy: SearchKernelRerankPolicy = "cross_encoder"
     rerank_budget: int = 10
     rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
-    rerank_blend_weight: float = 0.5
+    rerank_blend_weight: float = 0.75
 
     def __post_init__(self) -> None:
         if self.failure_mode not in {"strict", "lenient"}:
@@ -748,7 +748,7 @@ def ensure_default_config_exists(config_path: Path | None = None) -> Path:
         "rerank_policy": "cross_encoder",
         "rerank_budget": 10,
         "rerank_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
-        "rerank_blend_weight": 0.5,
+        "rerank_blend_weight": 0.75,
     }
     document["provider_routing"] = _default_provider_routing_data()
     document["ingest_suppression"] = {

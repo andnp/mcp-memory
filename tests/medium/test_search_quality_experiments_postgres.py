@@ -79,7 +79,7 @@ def test_local_builders_apply_requested_config_overrides(
         == "query-expansion:synonym"
     )
     assert config.searchkernel.active_feature_fingerprint() == (
-        "rerank:cross_encoder:10:cross-encoder/ms-marco-MiniLM-L-6-v2:blend0.5"
+        "rerank:cross_encoder:10:cross-encoder/ms-marco-MiniLM-L-6-v2:blend0.75"
     )
 
     comparison = run_policy_comparison(
