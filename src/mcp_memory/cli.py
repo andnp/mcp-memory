@@ -801,10 +801,6 @@ def _render_cache_health_table(cache_health) -> None:
     table.add_row("Cached projections", str(metrics.cached_projection_count))
     table.add_row("Search requests", str(metrics.search_requests))
     table.add_row(
-        "Stale exact fallbacks",
-        f"{metrics.stale_exact_search_fallbacks} ({metrics.stale_exact_search_fallback_rate:.1%})",
-    )
-    table.add_row(
         "Projection fallbacks",
         f"{metrics.projection_fallbacks} ({metrics.projection_fallback_rate:.1%})",
     )
@@ -825,10 +821,6 @@ def _render_cache_health_table(cache_health) -> None:
     recent = metrics.recent
     table.add_row("Recent window", f"{recent.window_minutes}m")
     table.add_row("Recent search requests", str(recent.search_requests))
-    table.add_row(
-        "Recent stale exact fallbacks",
-        f"{recent.stale_exact_search_fallbacks} ({recent.stale_exact_search_fallback_rate:.1%})",
-    )
     table.add_row(
         "Recent projection fallbacks",
         f"{recent.projection_fallbacks} ({recent.projection_fallback_rate:.1%})",

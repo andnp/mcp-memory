@@ -16,7 +16,6 @@ from mcp_memory.application.cache_policy import (
     _finish_inflight_search_coalescing,
     _increment_shared_read_cache_metric,
     _load_cached_read_fallback,
-    _load_cached_search_fallback,
     _load_projection_search_fallback,
     _load_validated_cached_read_hit,
     _resolve_read_cache_validation_token,
@@ -249,17 +248,6 @@ def _search_memory_records(
             if _shared_read_cache_enabled(
                 ctx, caller_kind=caller_kind, debug_enabled=debug_enabled
             ):
-                cached_payload = _load_cached_search_fallback(
-                    ctx, cache_request, error=error
-                )
-                if cached_payload is not None:
-                    _increment_shared_read_cache_metric(
-                        ctx,
-                        "stale_exact_search_fallbacks",
-                        caller_kind=caller_kind,
-                        debug_enabled=debug_enabled,
-                    )
-                    return cached_payload
                 projection_payload = _load_projection_search_fallback(
                     ctx, cache_request, error=error
                 )
@@ -350,17 +338,6 @@ def _search_memory_records(
         if _shared_read_cache_enabled(
             ctx, caller_kind=caller_kind, debug_enabled=debug_enabled
         ):
-            cached_payload = _load_cached_search_fallback(
-                ctx, cache_request, error=error
-            )
-            if cached_payload is not None:
-                _increment_shared_read_cache_metric(
-                    ctx,
-                    "stale_exact_search_fallbacks",
-                    caller_kind=caller_kind,
-                    debug_enabled=debug_enabled,
-                )
-                return cached_payload
             projection_payload = _load_projection_search_fallback(
                 ctx, cache_request, error=error
             )

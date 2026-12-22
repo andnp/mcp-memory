@@ -1096,52 +1096,6 @@ def test_load_validated_cached_projection_entries_filters_and_invalidates_stale_
     assert cache.load_projection_entry("memory-3") is None
 
 
-def test_search_memory_records_service_serves_stale_cache_on_authoritative_failure(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    cached_payload = {
-        "status": "ok",
-        "results": [
-            {
-                "memory_id": "memory-1",
-                "title": "Warm cache",
-                "summary": "Cached result",
-                "memory_type": "fact",
-                "status": "active",
-                "tags": ["cache"],
-                "workspace_ids": ["workspace-123"],
-                "score": 0.9,
-            }
-        ],
-        "recommended_follow_up_tool": "read_memory_records",
-        "guidance": "cached guidance",
-    }
-    request = SharedReadCacheSearchRequest(
-        query="warm cache",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version=MEMORY_SEARCH_POLICY_VERSION,
-    )
-    monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 100.0)
-    cache.store_search_response(request, cached_payload)
-    ctx = _build_context(read_cache=cache, relational_search=FailingSearchService())
-
-    monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 106.0)
-    response = search_memory_records_service(ctx, {"query": "warm cache"})
-
-    assert response["status"] == "ok"
-    assert response["cache_status"] == "stale_fallback"
-    assert response["degraded"] is True
-    assert response["results"] == [_compact_projection_payload(cached_payload["results"][0])]
-    assert ctx.retrieval_telemetry.search_calls == []
-
-
 def test_read_memory_record_service_validated_cached_hit_short_circuits_authoritative_read(tmp_path: Path) -> None:
     cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
     cached_payload = _build_cached_read_payload(summary="Cached validated record")
@@ -1366,33 +1320,6 @@ def test_search_memory_records_service_internal_call_does_not_warm_projection_ro
     assert cache.load_projection_entry("memory-1") is None
 
 
-def test_search_epoch_mismatch_preserves_degraded_stale_fallback(
-    tmp_path: Path,
-) -> None:
-    """An epoch-invalid response remains available when authoritative search fails.
-
-    Stale lookup remains keyed only by the stable request identity.
-    """
-    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    search_service = CountingSearchService()
-    repository = SearchEpochRepository()
-    ctx = _build_context(
-        read_cache=cache,
-        relational_search=search_service,
-        repository=repository,
-    )
-
-    warm_response = search_memory_records_service(ctx, {"query": "epoch fallback"})
-    repository.bump("keyword")
-    search_service.should_fail = True
-
-    response = search_memory_records_service(ctx, {"query": "epoch fallback"})
-
-    assert response["cache_status"] == "stale_fallback"
-    assert response["degraded"] is True
-    assert response["results"] == warm_response["results"]
-
-
 def test_search_cache_failures_do_not_fail_authoritative_search(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1432,98 +1359,6 @@ def test_search_memory_records_service_debug_call_does_not_warm_projection_rows(
     assert "timing_ms" in response["search_diagnostics"]
     assert search_service.validation_calls == []
     assert cache.load_projection_entry("memory-1") is None
-
-
-def test_search_memory_records_service_uses_stale_fallback_after_hot_hit_ttl_expiry(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    request = SharedReadCacheSearchRequest(
-        query="warm cache",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version=MEMORY_SEARCH_POLICY_VERSION,
-    )
-    cached_payload = {
-        "status": "ok",
-        "results": [
-            {
-                "memory_id": "memory-1",
-                "title": "Warm cache",
-                "summary": "Cached result",
-                "memory_type": "fact",
-                "status": "active",
-                "tags": ["cache"],
-                "workspace_ids": ["workspace-123"],
-                "score": 0.9,
-            }
-        ],
-        "recommended_follow_up_tool": "read_memory_records",
-        "guidance": "cached guidance",
-    }
-    monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 100.0)
-    cache.store_search_response(request, cached_payload)
-    search_service = CountingSearchService(should_fail=True)
-    ctx = _build_context(read_cache=cache, relational_search=search_service)
-
-    monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 106.0)
-    response = search_memory_records_service(ctx, {"query": "warm cache"})
-
-    assert response["status"] == "ok"
-    assert response["cache_status"] == "stale_fallback"
-    assert response["degraded"] is True
-    assert response["results"] == [_compact_projection_payload(cached_payload["results"][0])]
-    assert search_service.calls == 1
-
-
-def test_search_memory_records_service_stale_exact_fallback_takes_precedence_over_projection_fallback(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    request = SharedReadCacheSearchRequest(
-        query="warm cache",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version=MEMORY_SEARCH_POLICY_VERSION,
-    )
-    stale_payload = {
-        "status": "ok",
-        "results": [_projection_payload("memory-stale", title="Exact stale hit", summary="Exact cached response")],
-        "recommended_follow_up_tool": "read_memory_records",
-        "guidance": "cached guidance",
-    }
-    monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 100.0)
-    cache.store_search_response(request, stale_payload)
-    cache.store_projection_entries(
-        [
-            SharedReadCacheProjectionUpsert(
-                memory_id="memory-projection",
-                payload=_projection_payload(
-                    "memory-projection",
-                    title="Warm cache projection",
-                    summary="Projection fallback result",
-                ),
-                validation_token="token-1",
-            )
-        ]
-    )
-    ctx = _build_context(read_cache=cache, relational_search=FailingSearchService())
-
-    monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 106.0)
-    response = search_memory_records_service(ctx, {"query": "warm cache"})
-
-    assert response["cache_status"] == "stale_fallback"
-    assert response["results"] == [_compact_projection_payload(stale_payload["results"][0])]
 
 
 def test_search_memory_records_service_projection_fallback_activates_when_authoritative_fails_without_stale_exact_cache(
@@ -1982,31 +1817,11 @@ def test_search_memory_records_service_records_cache_metrics_for_external_non_de
 
     warm_response = search_memory_records_service(ctx, {"query": "warm cache"})
 
-    request = SharedReadCacheSearchRequest(
-        query="warm cache",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version=MEMORY_SEARCH_POLICY_VERSION,
-    )
-    monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 100.0)
-    cache.store_search_response(
-        request,
-        warm_response
-        | {"_cache_search_epochs": ctx.repository.get_search_epochs()},
-    )
-    ctx.relational_search = cast(MemorySearchPort, CountingSearchService())
-
     monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 104.0)
     authoritative_response = search_memory_records_service(ctx, {"query": "warm cache"})
 
     ctx.relational_search = cast(MemorySearchPort, FailingSearchService())
     monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 106.0)
-    stale_response = search_memory_records_service(ctx, {"query": "warm cache"})
-
     cache.store_projection_entries(
         [
             SharedReadCacheProjectionUpsert(
@@ -2027,14 +1842,11 @@ def test_search_memory_records_service_records_cache_metrics_for_external_non_de
 
     assert warm_response["status"] == "ok"
     assert authoritative_response["status"] == "ok"
-    assert stale_response["cache_status"] == "stale_fallback"
     assert projection_response["cache_status"] == "projection_fallback"
-    assert snapshot.search_requests == 4
-    assert snapshot.stale_exact_search_fallbacks == 1
+    assert snapshot.search_requests == 3
     assert snapshot.projection_fallbacks == 1
     assert snapshot.warmed_projection_rows == 2
-    assert snapshot.stale_exact_search_fallback_rate == 0.25
-    assert snapshot.projection_fallback_rate == 0.25
+    assert snapshot.projection_fallback_rate == pytest.approx(0.3333)
 
 
 def test_search_memory_records_service_coalesces_concurrent_identical_external_requests(tmp_path: Path) -> None:
@@ -2159,30 +1971,22 @@ def test_shared_read_cache_timeout_evicts_stale_inflight_entry_so_later_request_
     assert cache.begin_inflight_search(request).is_leader is True
 
 
-def test_search_memory_records_service_coalesced_authoritative_failure_preserves_stale_fallbacks(
+def test_search_memory_records_service_coalesced_authoritative_failure_preserves_projection_fallbacks(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    request = SharedReadCacheSearchRequest(
-        query="warm cache",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version=MEMORY_SEARCH_POLICY_VERSION,
-    )
-    cached_payload = {
-        "status": "ok",
-        "results": [_projection_payload("memory-1", title="Warm cache", summary="Cached result")],
-        "recommended_follow_up_tool": "read_memory_records",
-        "guidance": "cached guidance",
-    }
     monkeypatch.setattr("mcp_memory.storage.shared_read_cache.time", lambda: 100.0)
-    cache.store_search_response(request, cached_payload)
-    search_service = BlockingProjectionAwareSearchService()
+    cache.store_projection_entries(
+        [
+            SharedReadCacheProjectionUpsert(
+                memory_id="memory-1",
+                payload=_projection_payload("memory-1", title="Warm cache", summary="Cached result"),
+                validation_token="token-1",
+            )
+        ]
+    )
+    search_service = BlockingProjectionAwareSearchService(token_by_memory_id={"memory-1": "token-1"})
     original_search_memories = search_service.search_memories
 
     def _failing_search_memories(**kwargs):
@@ -2225,7 +2029,7 @@ def test_search_memory_records_service_coalesced_authoritative_failure_preserves
     assert search_service.calls == 1
     assert responses[0] == responses[1]
     assert responses[0] is not None
-    assert responses[0]["cache_status"] == "stale_fallback"
+    assert responses[0]["cache_status"] == "projection_fallback"
 
 
 def test_read_memory_record_service_records_cache_metrics_for_validation_paths(tmp_path: Path) -> None:

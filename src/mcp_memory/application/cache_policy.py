@@ -237,33 +237,6 @@ def _strip_cached_record_noise(record: object) -> None:
         record.pop(key, None)
 
 
-def _load_cached_search_fallback(
-    ctx: MemoryReadPort,
-    request: SharedReadCacheSearchRequest,
-    *,
-    error: Exception,
-) -> dict | None:
-    cache = getattr(ctx, "read_cache", None)
-    if cache is None:
-        return None
-    try:
-        payload = cache.load_search_response(request)
-    except Exception:
-        logger.warning("Shared read cache stale fallback load failed", exc_info=True)
-        return None
-    loader: StaleFallbackLoader[dict[str, object]] = StaleFallbackLoader(
-        logger=logger,
-        message="Serving cached stale search response after authoritative failure",
-    )
-    return loader.load(
-        lambda: payload,
-        error=error,
-        annotate=lambda payload: _annotate_cached_fallback(
-            _compact_cached_search_payload(payload), cache_status="stale_fallback"
-        ),
-    )
-
-
 def _load_projection_search_fallback(
     ctx: MemoryReadPort,
     request: SharedReadCacheSearchRequest,
