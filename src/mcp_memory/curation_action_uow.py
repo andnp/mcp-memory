@@ -12,6 +12,7 @@ import re
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from types import MappingProxyType
 from typing import Any, Protocol, cast
 from uuid import UUID
@@ -52,6 +53,10 @@ class CurationActionContractError(CurationActionFatalError):
 
 class CurationActionInjectedFailure(CurationActionFatalError):
     """Failure raised by the test-only transaction stage hook."""
+
+
+def now_text() -> str:
+    return datetime.now(UTC).isoformat()
 
 
 @dataclass(frozen=True)
@@ -436,8 +441,6 @@ class PreparedMemoryCreate:
 
 def prepare_memory_create(values: Mapping[str, object]) -> PreparedMemoryCreate:
     from uuid import uuid4
-
-    from mcp_memory.storage.ingress_mutation_uow import now_text
 
     memory_id = canonical_id(values.get("memory_id", uuid4()))
     title = str(values.get("title", "")).strip()
