@@ -72,3 +72,32 @@ def test_ranking_ladder_orders_working_and_fresh_above_stale_generic_match(postg
     assert positions[evergreen.id] < positions[obsolete.id]
     assert positions[fresh.id] < positions[obsolete.id]
     assert results[0].score >= results[1].score >= results[2].score >= results[3].score
+
+def test_recently_used_memory_ranks_first_between_otherwise_equivalent_memories(postgres_manager) -> None:
+    """
+    Memories that differ only by recorded use are ordered by that use, most recent first.
+    """
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    service = RelationalMemorySearchService(repository, Config())
+    now = datetime.now(UTC)
+    stamp = (now - timedelta(days=3)).isoformat()
+    twin = {
+        "title": "Platform search note",
+        "content": "Generic platform note for the search overhaul.",
+        "summary": "Search note.",
+        "memory_type": "fact",
+        "workspace_ids": ["workspace-alpha"],
+        "tags": ["generic", "search"],
+        "created_at": stamp,
+        "updated_at": stamp,
+    }
+    unused = repository.create_memory(**twin)
+    used = repository.create_memory(**twin)
+    assert unused is not None and used is not None
+
+    repository.record_access(used.id, access_score=15.0, accessed_at=now.isoformat())
+
+    results = service.search_memories("generic platform note", workspace_id="workspace-alpha", limit=2)
+
+    assert [result.memory_id for result in results] == [used.id, unused.id]
+    assert results[0].score > results[1].score
