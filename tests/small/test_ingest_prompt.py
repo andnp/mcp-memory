@@ -1,8 +1,10 @@
 import json
 
+import pytest
+
 from mcp_memory.core.ingest_candidates import CANDIDATE_EXCERPT_CHARS, gather_candidates
-from mcp_memory.core.ingest_decision import IngestThought
-from mcp_memory.core.ingest_prompt import build_decision_prompt, fit_batch_to_budget
+from mcp_memory.core.ingest_decision import IngestRejection, IngestThought, MatchDecision
+from mcp_memory.core.ingest_prompt import build_decision_prompt, decide_ingest_batch, fit_batch_to_budget
 from mcp_memory.core.ports.memory import MemoryRecord
 
 
@@ -125,3 +127,30 @@ def test_oversized_oldest_thought_is_still_admitted() -> None:
     fitted = fit_batch_to_budget(batch, 100)
 
     assert [thought.content for thought in fitted.thoughts] == ["z" * 500]
+
+
+class _Provider:
+    def __init__(self, payload: dict[str, object]) -> None:
+        self._payload = payload
+        self.prompts: list[str] = []
+
+    async def ask_json(self, prompt: str):
+        self.prompts.append(prompt)
+        return self._payload
+
+
+@pytest.mark.asyncio
+async def test_batch_is_decided_in_one_provider_call() -> None:
+    """
+    One prompt for the whole batch yields decisions checked against what it offered.
+    """
+    quote = "Title uuid-a and more"[:20]
+    decision = {"action": "match", "entry_ids": [1], "memory_ref": "mem-7", "reason": "same", "quote": quote}
+    batch = _batch(["one", "two"], {"one": [_record("uuid-a", quote, memory_ref=7)]})
+    provider = _Provider({"decisions": [decision]})
+
+    result = await decide_ingest_batch(provider, batch)
+
+    assert provider.prompts == [build_decision_prompt(batch)]
+    assert result.decisions == (MatchDecision((1,), "uuid-a", "same", quote),)
+    assert result.rejections == (IngestRejection((2,), "no decision returned"),)
