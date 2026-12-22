@@ -106,6 +106,11 @@ export interface TopReadMemory {
   read_count: number;
 }
 
+export interface PipelineAlert {
+  key: string;
+  message: string;
+}
+
 export interface OverviewResponse {
   memories: { total: number };
   memory_metrics: {
@@ -129,6 +134,7 @@ export interface OverviewResponse {
   journal: { pending_count: number };
   recent_memories: RecentMemory[];
   failed_tasks: FailedTask[];
+  pipeline_alerts: PipelineAlert[];
   recent_logs: RecentLog[];
   queue_diagnostics: QueueDiagnostic[];
   top_read_memories: TopReadMemory[];

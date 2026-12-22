@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 
 import { CommandBar } from '../components/CommandBar';
+import { PipelineAlertList } from '../components/PipelineAlertList';
 import { PulseOverview } from '../components/PulseOverview';
 import { fetchHealth, fetchOverview } from '../lib/api';
 
@@ -265,6 +266,7 @@ export function OverviewPage() {
                 <p className="panel-title">Failed tasks</p>
                 <h2 className="mt-2 text-lg font-semibold text-text">Needs operator attention</h2>
               </div>
+              <PipelineAlertList alerts={overviewQuery.data.pipeline_alerts} />
               <table>
                 <thead>
                   <tr>
