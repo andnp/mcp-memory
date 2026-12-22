@@ -47,7 +47,7 @@ def test_select_returns_empty_batch_without_calling_priority_feedback_when_no_ca
     selector: MaintenanceBatchSelector[str, _FakeBatch] = MaintenanceBatchSelector(
         requested_strategy="semantic",
         candidates=[],
-        batch_provider_factory=lambda _scores: _FakeBatchProvider(_FakeBatch(strategy_used="unused")),
+        batch_provider_factory=lambda: _FakeBatchProvider(_FakeBatch(strategy_used="unused")),
         priority_feedback_source=priority_feedback_source,
         empty_batch_factory=empty_batch_factory,
     )
@@ -64,7 +64,7 @@ def test_select_merges_priority_feedback_score_for_chosen_strategy() -> None:
     selector: MaintenanceBatchSelector[str, _FakeBatch] = MaintenanceBatchSelector(
         requested_strategy=None,
         candidates=["a", "b"],
-        batch_provider_factory=lambda _scores: provider,
+        batch_provider_factory=lambda: provider,
         priority_feedback_source=lambda: {"anomaly": (0.82, "quality_pass_rate=0.900")},
         empty_batch_factory=lambda strategy: _FakeBatch(strategy_used=strategy or "none"),
     )
@@ -87,7 +87,7 @@ def test_select_falls_back_to_batch_selection_scores_without_priority_feedback()
     selector: MaintenanceBatchSelector[str, _FakeBatch] = MaintenanceBatchSelector(
         requested_strategy=None,
         candidates=["a"],
-        batch_provider_factory=lambda _scores: provider,
+        batch_provider_factory=lambda: provider,
         priority_feedback_source=lambda: {},
         empty_batch_factory=lambda strategy: _FakeBatch(strategy_used=strategy or "none"),
     )
@@ -96,23 +96,3 @@ def test_select_falls_back_to_batch_selection_scores_without_priority_feedback()
 
     assert result.sampler_priority_score == 0.4
     assert result.sampler_priority_explanation == "selected=cold-storage"
-
-
-def test_select_passes_priority_feedback_scores_into_batch_provider_factory() -> None:
-    seen_scores: list[dict[str, float]] = []
-
-    def batch_provider_factory(scores: dict[str, float]) -> _FakeBatchProvider:
-        seen_scores.append(scores)
-        return _FakeBatchProvider(_FakeBatch(strategy_used="semantic"))
-
-    selector: MaintenanceBatchSelector[str, _FakeBatch] = MaintenanceBatchSelector(
-        requested_strategy=None,
-        candidates=["a"],
-        batch_provider_factory=batch_provider_factory,
-        priority_feedback_source=lambda: {"semantic": (0.6, "reason")},
-        empty_batch_factory=lambda strategy: _FakeBatch(strategy_used=strategy or "none"),
-    )
-
-    selector.select(allowed_strategies=("semantic",), limit=1)
-
-    assert seen_scores == [{"semantic": 0.6}]

@@ -48,63 +48,14 @@ def test_roulette_anomaly_strategy_surfaces_size_extremes() -> None:
 
     assert batch.strategy_used == ANOMALY_STRATEGY
     assert {record.id for record in batch.records} == {"small", "large"}
-def test_automatic_selection_uses_bounded_exploration_without_feedback() -> None:
-    candidates = [_FakeRecord(id="a", title="Alpha", content="alpha")]
-
-    batch = RouletteProvider(task_name="sweeper", task_id="task-explore", candidates=candidates).get_batch(
-        strategy=None,
-        allowed_strategies=(SEMANTIC_STRATEGY, BOUNDED_NOISE_STRATEGY),
-        limit=1,
-    )
-
-    assert batch.strategy_used == BOUNDED_NOISE_STRATEGY
-    assert batch.strategy_selection_mode == "bounded_exploration"
-    assert batch.strategy_selection_scores == {SEMANTIC_STRATEGY: 0.02, BOUNDED_NOISE_STRATEGY: 0.02}
-    assert batch.strategy_selection_reason == (
-        "selected=bounded-noise; fallback=no_priority_feedback; exploration=bounded"
-    )
 
 
-def test_priority_scores_select_the_best_sampler_and_explore_missing_feedback() -> None:
-    candidates = [_FakeRecord(id="a", title="Alpha", content="alpha")]
-
-    scored = RouletteProvider(
-        task_name="sweeper",
-        task_id="task-priority",
-        candidates=candidates,
-        strategy_prior_scores={SEMANTIC_STRATEGY: 0.25, ANOMALY_STRATEGY: 0.8},
-    ).get_batch(
-        strategy=None,
-        allowed_strategies=(SEMANTIC_STRATEGY, ANOMALY_STRATEGY),
-        limit=1,
-    )
-    exploring = RouletteProvider(
-        task_name="sweeper",
-        task_id="task-untested",
-        candidates=candidates,
-        strategy_prior_scores={SEMANTIC_STRATEGY: 0.0},
-    ).get_batch(
-        strategy=None,
-        allowed_strategies=(SEMANTIC_STRATEGY, ANOMALY_STRATEGY),
-        limit=1,
-    )
-
-    assert scored.strategy_used == ANOMALY_STRATEGY
-    assert scored.strategy_selection_mode == "priority_scores"
-    assert scored.strategy_selection_scores == {SEMANTIC_STRATEGY: 0.25, ANOMALY_STRATEGY: 0.8}
-    assert "priority_score=0.8000" in (scored.strategy_selection_reason or "")
-    assert exploring.strategy_used == ANOMALY_STRATEGY
-    assert exploring.strategy_selection_mode == "priority_scores_with_exploration"
-    assert exploring.strategy_selection_scores == {SEMANTIC_STRATEGY: 0.0, ANOMALY_STRATEGY: 0.02}
-
-
-def _curator_choice(task_id: str, prior: dict[str, float] | None = None) -> str:
+def _curator_choice(task_id: str) -> str:
     candidates = [_FakeRecord(id="a", title="Alpha", content="alpha", type="observation")]
     batch = RouletteProvider(
         task_name="memory-curator",
         task_id=task_id,
         candidates=candidates,
-        strategy_prior_scores=prior,
     ).get_batch(
         strategy=None,
         allowed_strategies=(SEMANTIC_STRATEGY, QUALITY_SIGNAL_STRATEGY, ANOMALY_STRATEGY),
@@ -112,15 +63,6 @@ def _curator_choice(task_id: str, prior: dict[str, float] | None = None) -> str:
     )
     assert batch.strategy_selection_mode == "task_seeded_uniform"
     return batch.strategy_used
-
-
-def test_curator_choice_ignores_prior_scores() -> None:
-    """Prior scores cannot pin the curator to one strategy when none is requested."""
-    without_priors = _curator_choice("task-pinned")
-
-    assert _curator_choice("task-pinned", {SEMANTIC_STRATEGY: 1.0, QUALITY_SIGNAL_STRATEGY: 0.0}) == without_priors
-
-
 def test_curator_choice_is_reproducible_for_one_task() -> None:
     assert _curator_choice("task-repeat") == _curator_choice("task-repeat")
 
@@ -260,19 +202,6 @@ def test_curator_explicit_requested_strategy_still_wins_when_valid() -> None:
     assert batch.strategy_selection_mode == "requested_strategy"
 
 
-def test_invalid_requested_strategy_falls_back_to_bounded_exploration() -> None:
-    candidates = [_FakeRecord(id="a", title="Alpha", content="alpha")]
-
-    batch = RouletteProvider(task_name="sweeper", task_id="task-invalid", candidates=candidates).get_batch(
-        strategy="totally-not-real",
-        allowed_strategies=(SEMANTIC_STRATEGY, BOUNDED_NOISE_STRATEGY),
-        limit=1,
-    )
-
-    assert batch.requested_strategy == "totally-not-real"
-    assert batch.strategy_used == BOUNDED_NOISE_STRATEGY
-    assert batch.strategy_fallback_reason == "unknown_requested_strategy"
-    assert batch.strategy_selection_mode == "bounded_exploration"
 def test_roulette_cooldown_escape_deprioritizes_recently_updated_records() -> None:
     now_timestamp = 1_000_000.0
     candidates = [

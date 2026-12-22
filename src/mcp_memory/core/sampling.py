@@ -11,9 +11,7 @@ from typing import Any, Generic, Protocol, TypeVar
 
 TOKEN_PATTERN = re.compile(r"[a-zA-Z0-9_:-]+")
 
-CURATOR_TASK_NAME = "memory-curator"
 CURATOR_LOW_SUPPORT_THRESHOLD = 1
-SELECTION_EXPLORATION_BONUS = 0.02
 
 SEMANTIC_STRATEGY = "semantic"
 COLD_STORAGE_STRATEGY = "cold-storage"
@@ -94,14 +92,12 @@ class RouletteProvider(Generic[T]):
         task_id: str,
         candidates: Sequence[T],
         support_counts: dict[str, int] | None = None,
-        strategy_prior_scores: dict[str, float] | None = None,
         cooldown_window_seconds: float = 21600.0,
         now_timestamp: float | None = None,
     ) -> None:
         self._task_name = task_name
         self._candidates = list(candidates)
         self._support_counts = support_counts or {}
-        self._strategy_prior_scores = dict(strategy_prior_scores or {})
         self._rng = Random(f"{task_name}:{task_id}")
         self._cooldown_window_seconds = max(cooldown_window_seconds, 0.0)
         self._now_timestamp = time.time() if now_timestamp is None else now_timestamp
@@ -168,49 +164,12 @@ class RouletteProvider(Generic[T]):
         self,
         allowed_strategies: tuple[str, ...],
     ) -> tuple[str, str | None, str | None, dict[str, float] | None, dict[str, float] | None]:
-        if self._task_name == CURATOR_TASK_NAME:
-            strategy_used = allowed_strategies[self._rng.randrange(len(allowed_strategies))]
-            return (
-                strategy_used,
-                "task_seeded_uniform",
-                f"selected={strategy_used}; uniform_over={len(allowed_strategies)}",
-                dict.fromkeys(allowed_strategies, round(1 / len(allowed_strategies), 4)),
-                None,
-            )
-        priority_scores = {
-            strategy: round(min(max(self._strategy_prior_scores[strategy], 0.0), 1.0), 4)
-            for strategy in allowed_strategies
-            if strategy in self._strategy_prior_scores
-        }
-        if priority_scores:
-            selection_scores = {
-                strategy: priority_scores.get(strategy, SELECTION_EXPLORATION_BONUS)
-                for strategy in allowed_strategies
-            }
-            strategy_used = min(
-                allowed_strategies,
-                key=lambda strategy: (-selection_scores[strategy], allowed_strategies.index(strategy)),
-            )
-            is_exploration = strategy_used not in priority_scores
-            selection_mode = "priority_scores_with_exploration" if is_exploration else "priority_scores"
-            selection_reason = (
-                f"selected={strategy_used}; priority_score={selection_scores[strategy_used]:.4f}; "
-                f"exploration={'bounded' if is_exploration else 'none'}"
-            )
-            return (
-                strategy_used,
-                selection_mode,
-                selection_reason,
-                {strategy: round(selection_scores[strategy], 4) for strategy in allowed_strategies},
-                None,
-            )
-
-        strategy_used = BOUNDED_NOISE_STRATEGY if BOUNDED_NOISE_STRATEGY in allowed_strategies else allowed_strategies[0]
+        strategy_used = allowed_strategies[self._rng.randrange(len(allowed_strategies))]
         return (
             strategy_used,
-            "bounded_exploration",
-            f"selected={strategy_used}; fallback=no_priority_feedback; exploration=bounded",
-            dict.fromkeys(allowed_strategies, SELECTION_EXPLORATION_BONUS),
+            "task_seeded_uniform",
+            f"selected={strategy_used}; uniform_over={len(allowed_strategies)}",
+            dict.fromkeys(allowed_strategies, round(1 / len(allowed_strategies), 4)),
             None,
         )
 

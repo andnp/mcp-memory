@@ -36,7 +36,7 @@ class BatchProvider(Protocol[B_co]):
     ) -> B_co: ...
 
 
-BatchProviderFactory = Callable[[dict[str, float]], "BatchProvider[B]"]
+BatchProviderFactory = Callable[[], "BatchProvider[B]"]
 PriorityFeedbackSource = Callable[[], dict[str, tuple[float, str]]]
 EmptyBatchFactory = Callable[[str | None], B]
 
@@ -72,9 +72,7 @@ class MaintenanceBatchSelector(Generic[T, B]):
             return self._empty_batch_factory(self._requested_strategy)
 
         priority_feedback = self._priority_feedback_source()
-        batch_provider = self._batch_provider_factory(
-            {strategy: score for strategy, (score, _) in priority_feedback.items()},
-        )
+        batch_provider = self._batch_provider_factory()
         batch = batch_provider.get_batch(
             strategy=self._requested_strategy,
             allowed_strategies=allowed_strategies,

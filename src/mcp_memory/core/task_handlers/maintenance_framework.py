@@ -48,12 +48,11 @@ def sample_maintenance_candidates(
     selector = MaintenanceBatchSelector(
         requested_strategy=requested_strategy,
         candidates=candidates,
-        batch_provider_factory=lambda strategy_prior_scores: RouletteProvider(
+        batch_provider_factory=lambda: RouletteProvider(
             task_name=task_name,
             task_id=task_id,
             candidates=candidates,
             support_counts=support_counts or support_counts_for_candidates(ctx, candidates),
-            strategy_prior_scores=strategy_prior_scores,
         ),
         priority_feedback_source=lambda: _selection_strategy_priority_feedback(
             ctx,
