@@ -74,7 +74,7 @@ def test_roulette_strategy_choice_is_seeded_and_reproducible() -> None:
 def test_automatic_selection_uses_bounded_exploration_without_feedback() -> None:
     candidates = [_FakeRecord(id="a", title="Alpha", content="alpha")]
 
-    batch = RouletteProvider(task_name="memory-curator", task_id="task-explore", candidates=candidates).get_batch(
+    batch = RouletteProvider(task_name="sweeper", task_id="task-explore", candidates=candidates).get_batch(
         strategy=None,
         allowed_strategies=(SEMANTIC_STRATEGY, BOUNDED_NOISE_STRATEGY),
         limit=1,
@@ -92,7 +92,7 @@ def test_priority_scores_select_the_best_sampler_and_explore_missing_feedback() 
     candidates = [_FakeRecord(id="a", title="Alpha", content="alpha")]
 
     scored = RouletteProvider(
-        task_name="memory-curator",
+        task_name="sweeper",
         task_id="task-priority",
         candidates=candidates,
         strategy_prior_scores={SEMANTIC_STRATEGY: 0.25, ANOMALY_STRATEGY: 0.8},
@@ -102,7 +102,7 @@ def test_priority_scores_select_the_best_sampler_and_explore_missing_feedback() 
         limit=1,
     )
     exploring = RouletteProvider(
-        task_name="memory-curator",
+        task_name="sweeper",
         task_id="task-untested",
         candidates=candidates,
         strategy_prior_scores={SEMANTIC_STRATEGY: 0.0},
@@ -121,42 +121,37 @@ def test_priority_scores_select_the_best_sampler_and_explore_missing_feedback() 
     assert exploring.strategy_selection_scores == {SEMANTIC_STRATEGY: 0.0, ANOMALY_STRATEGY: 0.02}
 
 
-def test_curator_low_prior_explores_unmeasured_strategy() -> None:
-    candidates = [_FakeRecord(id="a", title="Alpha", content="alpha")]
-
-    batch = RouletteProvider(
-        task_name="memory-curator",
-        task_id="task-low-prior",
-        candidates=candidates,
-        strategy_prior_scores={SEMANTIC_STRATEGY: 0.4},
-    ).get_batch(
-        strategy=None,
-        allowed_strategies=(SEMANTIC_STRATEGY, ANOMALY_STRATEGY, COLD_STORAGE_STRATEGY),
-        limit=1,
-    )
-
-    assert batch.strategy_used != SEMANTIC_STRATEGY
-    assert batch.strategy_selection_mode == "priority_scores_with_exploration"
-    assert batch.strategy_selection_reason is not None
-    assert "exploration=bounded_untested" in batch.strategy_selection_reason
-
-
-def test_curator_quality_signal_exploration_uses_live_friction() -> None:
+def _curator_choice(task_id: str, prior: dict[str, float] | None = None) -> str:
     candidates = [_FakeRecord(id="a", title="Alpha", content="alpha", type="observation")]
-
     batch = RouletteProvider(
         task_name="memory-curator",
-        task_id="task-quality-explore",
+        task_id=task_id,
         candidates=candidates,
-        strategy_prior_scores={SEMANTIC_STRATEGY: 0.4},
+        strategy_prior_scores=prior,
     ).get_batch(
         strategy=None,
         allowed_strategies=(SEMANTIC_STRATEGY, QUALITY_SIGNAL_STRATEGY, ANOMALY_STRATEGY),
         limit=1,
     )
+    assert batch.strategy_selection_mode == "task_seeded_uniform"
+    return batch.strategy_used
 
-    assert batch.strategy_used == QUALITY_SIGNAL_STRATEGY
-    assert "exploration=bounded_quality_signal" in (batch.strategy_selection_reason or "")
+
+def test_curator_choice_ignores_prior_scores() -> None:
+    """Prior scores cannot pin the curator to one strategy when none is requested."""
+    without_priors = _curator_choice("task-pinned")
+
+    assert _curator_choice("task-pinned", {SEMANTIC_STRATEGY: 1.0, QUALITY_SIGNAL_STRATEGY: 0.0}) == without_priors
+
+
+def test_curator_choice_is_reproducible_for_one_task() -> None:
+    assert _curator_choice("task-repeat") == _curator_choice("task-repeat")
+
+
+def test_curator_choice_varies_between_tasks() -> None:
+    chosen = {_curator_choice(f"task-{index}") for index in range(30)}
+
+    assert chosen == {SEMANTIC_STRATEGY, QUALITY_SIGNAL_STRATEGY, ANOMALY_STRATEGY}
 
 
 def test_roulette_selector_snapshot_captures_candidate_and_selected_feature_stats() -> None:
@@ -291,7 +286,7 @@ def test_curator_explicit_requested_strategy_still_wins_when_valid() -> None:
 def test_invalid_requested_strategy_falls_back_to_bounded_exploration() -> None:
     candidates = [_FakeRecord(id="a", title="Alpha", content="alpha")]
 
-    batch = RouletteProvider(task_name="memory-curator", task_id="task-invalid", candidates=candidates).get_batch(
+    batch = RouletteProvider(task_name="sweeper", task_id="task-invalid", candidates=candidates).get_batch(
         strategy="totally-not-real",
         allowed_strategies=(SEMANTIC_STRATEGY, BOUNDED_NOISE_STRATEGY),
         limit=1,

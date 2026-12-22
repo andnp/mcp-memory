@@ -23,7 +23,6 @@ DEDUPLICATOR_SEMANTIC_CLUSTER_THRESHOLD = 0.2
 SELECTION_UTILITY_PRIOR_BLEND_WEIGHT = 0.35
 SELECTION_UTILITY_PRIOR_MAX_SCORE_SHIFT = 0.12
 SELECTION_EXPLORATION_BONUS = 0.02
-SELECTION_EXPLORATION_NEUTRAL_SCORE = 0.5
 
 SEMANTIC_STRATEGY = "semantic"
 COLD_STORAGE_STRATEGY = "cold-storage"
@@ -180,6 +179,15 @@ class RouletteProvider(Generic[T]):
     ) -> tuple[str, str | None, str | None, dict[str, float] | None, dict[str, float] | None]:
         if self._task_name == DEDUPLICATOR_TASK_NAME:
             return self._choose_deduplicator_strategy(allowed_strategies)
+        if self._task_name == CURATOR_TASK_NAME:
+            strategy_used = allowed_strategies[self._rng.randrange(len(allowed_strategies))]
+            return (
+                strategy_used,
+                "task_seeded_uniform",
+                f"selected={strategy_used}; uniform_over={len(allowed_strategies)}",
+                dict.fromkeys(allowed_strategies, round(1 / len(allowed_strategies), 4)),
+                None,
+            )
         priority_scores = {
             strategy: round(min(max(self._strategy_prior_scores[strategy], 0.0), 1.0), 4)
             for strategy in allowed_strategies
@@ -190,29 +198,6 @@ class RouletteProvider(Generic[T]):
                 strategy: priority_scores.get(strategy, SELECTION_EXPLORATION_BONUS)
                 for strategy in allowed_strategies
             }
-            untested_strategies = tuple(strategy for strategy in allowed_strategies if strategy not in priority_scores)
-            if (
-                self._task_name == CURATOR_TASK_NAME
-                and untested_strategies
-                and max(priority_scores.values()) < SELECTION_EXPLORATION_NEUTRAL_SCORE
-            ):
-                quality_signal_available = (
-                    QUALITY_SIGNAL_STRATEGY in untested_strategies
-                    and any(self._quality_signal_count(item) > 0 for item in self._candidates)
-                )
-                strategy_used = (
-                    QUALITY_SIGNAL_STRATEGY
-                    if quality_signal_available
-                    else untested_strategies[self._rng.randrange(len(untested_strategies))]
-                )
-                exploration_reason = "bounded_quality_signal" if quality_signal_available else "bounded_untested"
-                return (
-                    strategy_used,
-                    "priority_scores_with_exploration",
-                    f"selected={strategy_used}; priority_score={selection_scores[strategy_used]:.4f}; exploration={exploration_reason}",
-                    {strategy: round(selection_scores[strategy], 4) for strategy in allowed_strategies},
-                    None,
-                )
             strategy_used = min(
                 allowed_strategies,
                 key=lambda strategy: (-selection_scores[strategy], allowed_strategies.index(strategy)),
@@ -231,34 +216,6 @@ class RouletteProvider(Generic[T]):
                 None,
             )
 
-        if self._task_name == CURATOR_TASK_NAME and QUALITY_SIGNAL_STRATEGY in allowed_strategies:
-            quality_signal_share = self._share(
-                1
-                for item in self._candidates
-                if self._quality_signal_count(item) > 0
-            )
-            scores = {
-                strategy: (
-                    quality_signal_share
-                    if strategy == QUALITY_SIGNAL_STRATEGY
-                    else 0.1
-                    if strategy == SEMANTIC_STRATEGY
-                    else 0.0
-                )
-                for strategy in allowed_strategies
-            }
-            strategy_used = min(
-                allowed_strategies,
-                key=lambda strategy: (-scores[strategy], allowed_strategies.index(strategy)),
-            )
-            return (
-                strategy_used,
-                "deterministic_scores",
-                f"selected={strategy_used}; quality_signal_share={quality_signal_share:.3f}",
-                {strategy: round(scores[strategy], 3) for strategy in allowed_strategies},
-                {"quality_signal_share": round(quality_signal_share, 3)},
-            )
-
         strategy_used = BOUNDED_NOISE_STRATEGY if BOUNDED_NOISE_STRATEGY in allowed_strategies else allowed_strategies[0]
         return (
             strategy_used,
@@ -267,11 +224,6 @@ class RouletteProvider(Generic[T]):
             dict.fromkeys(allowed_strategies, SELECTION_EXPLORATION_BONUS),
             None,
         )
-
-    def _quality_signal_count(self, item: T) -> int:
-        from mcp_memory.core.task_handlers.curator_support import retrieval_friction_flags
-
-        return len(retrieval_friction_flags(item))
 
     def _choose_deduplicator_strategy(
         self,

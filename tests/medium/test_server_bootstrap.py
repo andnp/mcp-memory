@@ -1194,7 +1194,7 @@ async def test_call_internal_memory_tool_can_fetch_dedup_curator_and_ingest_batc
         assert curator_payload["requested_strategy"] is None
         assert curator_payload["strategy"] == curator_payload["strategy_used"]
         assert curator_payload["strategy_fallback_reason"] is None
-        assert curator_payload["strategy_selection_mode"] == "deterministic_scores"
+        assert curator_payload["strategy_selection_mode"] == "task_seeded_uniform"
         assert isinstance(curator_payload["strategy_selection_reason"], str)
         assert isinstance(curator_payload["strategy_selection_scores"], dict)
         assert curator_payload["strategy"] in curator_payload["strategy_selection_scores"]
