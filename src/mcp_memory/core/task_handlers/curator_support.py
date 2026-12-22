@@ -543,7 +543,7 @@ def select_curator_seed_batch(
     )
 
 
-def _is_cold_retirable(record: Any, cutoff: str) -> bool:
+def is_cold_retirable(record: Any, cutoff: str) -> bool:
     return record.created_at < cutoff and all(
         timestamp is None or timestamp < cutoff for timestamp in (record.last_accessed_at, record.last_surfaced_at)
     )
@@ -562,7 +562,7 @@ def _select_curator_seed_batch(
     limit = _normalize_curator_seed_limit(seed_limit)
     excluded_ids = exclude_memory_ids or set()
     excluded_ids = exclude_memory_ids or set()
-    backend_candidates = _query_curator_backend_candidates(
+    backend_candidates = query_curator_backend_candidates(
         ctx,
         task,
         frontier_limit=limit + len(excluded_ids),
@@ -612,7 +612,7 @@ def _select_curator_seed_batch(
     sampled_candidates = sampled_batch.records
     if sampled_batch.strategy_used == COLD_STORAGE_STRATEGY:
         cold_cutoff = (datetime.now(UTC) - timedelta(seconds=CURATOR_COLD_RETIREMENT_SECONDS)).isoformat()
-        sampled_candidates = [record for record in sampled_candidates if _is_cold_retirable(record, cold_cutoff)]
+        sampled_candidates = [record for record in sampled_candidates if is_cold_retirable(record, cold_cutoff)]
 
     prioritized_candidates = sorted(
         sampled_candidates,
@@ -745,7 +745,7 @@ def select_curator_support_records(
     adjacent_ids = _seed_adjacent_memory_ids(ctx, seed_records)
     candidate_by_id = {
         record.id: record
-        for record in _query_curator_backend_candidates(
+        for record in query_curator_backend_candidates(
             ctx,
             task,
             frontier_limit=max(support_limit, CURATOR_MAX_SUPPORT_RECORDS),
@@ -991,7 +991,7 @@ def filter_curator_candidates(
             and state.cooldown_until > current_time
         ):
             continue
-        if suppress_destructive_actions and _has_recent_stabilizing_edit(ctx, memory_id, current_time):
+        if suppress_destructive_actions and has_recent_stabilizing_edit(ctx, memory_id, current_time):
             continue
         eligible.append(record)
     return eligible
@@ -1046,11 +1046,11 @@ def record_curator_no_op_dispositions(
 
 def curator_candidate_revision_token(ctx: ApplicationContext, record: Any) -> str:
     """Return the stable semantic-plus-adjacency identity used by candidate state."""
-    edges = _candidate_edges(ctx, record.id)
+    edges = candidate_edges(ctx, record.id)
     return candidate_revision_token(record_token(record), graph_token(record.id, edges))
 
 
-def _candidate_edges(ctx: ApplicationContext, memory_id: str) -> list[dict[str, Any]]:
+def candidate_edges(ctx: ApplicationContext, memory_id: str) -> list[dict[str, Any]]:
     repository = getattr(ctx, "repository", None)
     get_links = getattr(repository, "get_links", None)
     if not callable(get_links):
@@ -1077,7 +1077,7 @@ def _candidate_uuid(memory_id: Any) -> UUID | None:
         return None
 
 
-def _has_recent_stabilizing_edit(ctx: ApplicationContext, memory_id: UUID, now: datetime) -> bool:
+def has_recent_stabilizing_edit(ctx: ApplicationContext, memory_id: UUID, now: datetime) -> bool:
     history = getattr(ctx, "mutation_history", None)
     list_events = getattr(history, "list_events", None)
     if not callable(list_events):
@@ -1102,7 +1102,7 @@ def _has_recent_stabilizing_edit(ctx: ApplicationContext, memory_id: UUID, now: 
     return False
 
 
-def _query_curator_backend_candidates(
+def query_curator_backend_candidates(
     ctx: ApplicationContext,
     task: Any,
     *,
@@ -1111,6 +1111,25 @@ def _query_curator_backend_candidates(
     expand_for_exclusions: bool = False,
 ) -> list[Any]:
     """Build a bounded global candidate pool from the accepted backend seams."""
+    candidates = collect_curator_backend_candidates(
+        ctx,
+        task,
+        frontier_limit=frontier_limit,
+        configured_limit=configured_limit,
+        expand_for_exclusions=expand_for_exclusions,
+    )
+    return filter_curator_candidates(ctx, candidates)
+
+
+def collect_curator_backend_candidates(
+    ctx: ApplicationContext,
+    task: Any,
+    *,
+    frontier_limit: int,
+    configured_limit: int | None = None,
+    expand_for_exclusions: bool = False,
+) -> list[Any]:
+    """Build a bounded global candidate pool, without the cooldown and stabilization filter."""
     if ctx.repository is None:
         return []
 
@@ -1161,7 +1180,7 @@ def _query_curator_backend_candidates(
                 "converted_search_count": engagement["converted_search_count"],
             }
 
-    return filter_curator_candidates(ctx, list(candidates_by_id.values()))
+    return list(candidates_by_id.values())
 
 
 def _is_explicit_campaign_hypothesis(hypothesis: CampaignHypothesis | None) -> bool:
