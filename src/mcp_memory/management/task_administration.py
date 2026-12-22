@@ -23,6 +23,11 @@ class TaskAdministrationService:
         dependencies = self._dependencies
         if task_name not in TRIGGERABLE_BACKGROUND_TASK_NAMES:
             raise ValueError(f"unknown_background_task:{task_name}")
+        if any(record.task_name == task_name for record in dependencies.task_queue.list_paused_agents()):
+            raise ValueError(
+                f"agent_paused:{task_name} is paused by an operator; "
+                f"resume it with 'mcp-memory admin agent resume {task_name}'"
+            )
 
         payload = {"workspace_id": None}
         if force:

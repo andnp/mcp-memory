@@ -6,7 +6,7 @@ from typing import Any
 
 from mcp_memory.context import MemoryReadCapabilities
 from mcp_memory.core.ports.journal import System1JournalPort
-from mcp_memory.core.ports.tasks import TaskQueue, TaskRecord, TaskRunRecord, TaskRunSummary
+from mcp_memory.core.ports.tasks import PausedAgentRecord, TaskQueue, TaskRecord, TaskRunRecord, TaskRunSummary
 
 
 @dataclass(frozen=True)
@@ -166,3 +166,18 @@ class TaskQueueFacade:
         if self.task_queue is None:
             raise ValueError("task_queue_not_initialized")
         return self.task_queue.get_task(task_id)
+
+    def pause_agent(self, task_name: str) -> bool:
+        if self.task_queue is None:
+            raise ValueError("task_queue_not_initialized")
+        return self.task_queue.pause_agent(task_name)
+
+    def resume_agent(self, task_name: str) -> bool:
+        if self.task_queue is None:
+            raise ValueError("task_queue_not_initialized")
+        return self.task_queue.resume_agent(task_name)
+
+    def list_paused_agents(self) -> list[PausedAgentRecord]:
+        if self.task_queue is None:
+            return []
+        return self.task_queue.list_paused_agents()
