@@ -124,11 +124,3 @@ def build_curator_guardrails() -> str:
         ]
     )
 
-
-def build_reflection_synthesis_guardrails() -> str:
-    return "\n".join(
-        [
-            build_agentic_memory_guardrails(include_temporal_guidance=True),
-            "- Only synthesize one reflection when the inputs share the same project and durable theme.",
-        ]
-    )
