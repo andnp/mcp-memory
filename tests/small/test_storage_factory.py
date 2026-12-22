@@ -18,12 +18,6 @@ from mcp_memory.relational.search import RelationalMemorySearchService
 from mcp_memory.storage.bootstrap import StorageBootstrapState
 from mcp_memory.storage.factory import build_storage_runtime_components
 from mcp_memory.storage.postgres import ensure_postgres_schema, inspect_postgres_bootstrap_state
-from mcp_memory.storage.postgres_ingress_evidence_store import (
-    PostgresIngressActionReceiptRepository,
-    PostgresIngressBatchEvidenceRepository,
-    PostgresSourceCoverageRepository,
-)
-from mcp_memory.storage.postgres_ingress_quality_store import PostgresIngressQualityEvidenceStore
 from mcp_memory.storage.postgres_migrations import POSTGRES_SCHEMA_VERSION
 from mcp_memory.storage.postgres_task_execution_store import PostgresTaskExecutionAttemptRepository
 from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
@@ -69,10 +63,6 @@ def test_storage_factory_builds_postgres_repository_resources_with_explicit_unsu
     assert isinstance(storage.task_execution_attempts, PostgresTaskExecutionAttemptRepository)
     assert storage.relational_search.get_health().available is False
     assert storage.read_cache is None
-    assert isinstance(storage.ingress_batch_evidence, PostgresIngressBatchEvidenceRepository)
-    assert isinstance(storage.ingress_action_receipts, PostgresIngressActionReceiptRepository)
-    assert isinstance(storage.source_coverage, PostgresSourceCoverageRepository)
-    assert isinstance(storage.ingress_quality_evidence, PostgresIngressQualityEvidenceStore)
 
 
 def test_storage_factory_builds_postgres_shared_read_cache_only_for_enabled_readonly_mode(

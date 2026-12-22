@@ -460,11 +460,6 @@ class ApplicationContext:
     curation_action_store: Any = None
     curation_quality: Any = None
     direct_mutation_evidence: Any = None
-    ingress_batch_evidence: Any = None
-    ingress_action_receipts: Any = None
-    source_coverage: Any = None
-    ingress_quality_evidence: Any = None
-    ingress_mutation_transaction: Any = None
     internal_tool_call_tracker: Any = None
     tool_dispatch: ToolDispatchPort[ApplicationContext] | None = None
     housekeeping: MaintenanceHousekeepingPort | None = None

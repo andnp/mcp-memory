@@ -93,11 +93,6 @@ def test_create_runtime_composition_exposes_grouped_resources(monkeypatch, tmp_p
     embedder = object()
     provider_registry = {"test": {"json": object()}}
     search_port = _MemorySearchPort()
-    ingress_batch_evidence = object()
-    ingress_action_receipts = object()
-    source_coverage = object()
-    ingress_quality_evidence = object()
-    ingress_mutation_transaction = object()
     storage = StorageBackendResources(
         db_manager=object(),
         journal=object(),
@@ -113,11 +108,6 @@ def test_create_runtime_composition_exposes_grouped_resources(monkeypatch, tmp_p
         work_items=object(),
         embedding_repair_queue=object(),
         vector_store=object(),
-        ingress_batch_evidence=ingress_batch_evidence,
-        ingress_action_receipts=ingress_action_receipts,
-        source_coverage=source_coverage,
-        ingress_quality_evidence=ingress_quality_evidence,
-        ingress_mutation_transaction=ingress_mutation_transaction,
     )
 
     monkeypatch.setattr("mcp_memory.mcp.runtime.build_embedder", lambda config: embedder)
@@ -144,11 +134,6 @@ def test_create_runtime_composition_exposes_grouped_resources(monkeypatch, tmp_p
     assert resources is not None
     assert resources.storage is storage
     assert composition.context.relational_search is search_port
-    assert composition.context.ingress_batch_evidence is ingress_batch_evidence
-    assert composition.context.ingress_action_receipts is ingress_action_receipts
-    assert composition.context.source_coverage is source_coverage
-    assert composition.context.ingress_quality_evidence is ingress_quality_evidence
-    assert composition.context.ingress_mutation_transaction is ingress_mutation_transaction
     assert isinstance(composition.context.curation_quality, PostgresCurationQualityStore)
     assert resources.embedder is embedder
     assert resources.provider_registry is provider_registry
@@ -237,10 +222,6 @@ def test_runtime_composition_closes_lazy_telemetry_and_wraps_legacy_context() ->
         retrieval_telemetry=_Closeable("telemetry", calls),
         embedding_integrity_events=_Closeable("integrity", calls),
         repository=_Closeable("repository", calls),
-        ingress_batch_evidence=object(),
-        ingress_action_receipts=object(),
-        source_coverage=object(),
-        ingress_mutation_transaction=object(),
     )
     composition = RuntimeComposition(context=context, capabilities=_empty_capabilities())
 
@@ -251,10 +232,6 @@ def test_runtime_composition_closes_lazy_telemetry_and_wraps_legacy_context() ->
     assert composition.daemon.task is composition.capabilities.task
     assert composition.daemon.resources is resources
     assert composition.daemon.writeback is None
-    assert resources.storage.ingress_batch_evidence is context.ingress_batch_evidence
-    assert resources.storage.ingress_action_receipts is context.ingress_action_receipts
-    assert resources.storage.source_coverage is context.source_coverage
-    assert resources.storage.ingress_mutation_transaction is context.ingress_mutation_transaction
 
     context.close = lambda: pytest.fail("composition must not delegate to ApplicationContext.close")
     composition.close()

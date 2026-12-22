@@ -40,11 +40,6 @@ class StorageBackendResources:
     curation: Any = None
     curation_action_store: Any = None
     direct_mutation_evidence: Any = None
-    ingress_batch_evidence: Any = None
-    ingress_action_receipts: Any = None
-    source_coverage: Any = None
-    ingress_quality_evidence: Any = None
-    ingress_mutation_transaction: Any = None
     embedding_maintenance: EmbeddingMaintenancePort | None = None
     search_health: SearchHealthPort | None = None
     startup_health: StartupHealthPort | None = None

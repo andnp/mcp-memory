@@ -20,13 +20,6 @@ from mcp_memory.storage.postgres_curation_store import PostgresCurationStore
 from mcp_memory.storage.postgres_direct_mutation_evidence_store import PostgresDirectMutationEvidenceStore
 from mcp_memory.storage.postgres_embedding_integrity_event_store import PostgresEmbeddingIntegrityEventRepository
 from mcp_memory.storage.postgres_embedding_repair_store import PostgresEmbeddingRepairQueue
-from mcp_memory.storage.postgres_ingress_evidence_store import (
-    PostgresIngressActionReceiptRepository,
-    PostgresIngressBatchEvidenceRepository,
-    PostgresSourceCoverageRepository,
-)
-from mcp_memory.storage.postgres_ingress_mutation_transaction import PostgresIngressMutationStore
-from mcp_memory.storage.postgres_ingress_quality_store import PostgresIngressQualityEvidenceStore
 from mcp_memory.storage.postgres_journal import PostgresSystem1Journal
 from mcp_memory.storage.postgres_maintenance_housekeeping import PostgresMaintenanceHousekeeping
 from mcp_memory.storage.postgres_migrations import apply_postgres_migrations
@@ -252,11 +245,6 @@ def build_postgres_runtime_components(
         curation=curation,
         curation_action_store=curation_action_store,
         direct_mutation_evidence=PostgresDirectMutationEvidenceStore(connection_manager),
-        ingress_batch_evidence=PostgresIngressBatchEvidenceRepository(connection_manager),
-        ingress_action_receipts=PostgresIngressActionReceiptRepository(connection_manager),
-        source_coverage=PostgresSourceCoverageRepository(connection_manager),
-        ingress_quality_evidence=PostgresIngressQualityEvidenceStore(connection_manager),
-        ingress_mutation_transaction=PostgresIngressMutationStore(connection_manager),
         search_health=relational_search,
         startup_health=relational_search,
         read_cache_validation=relational_search,
