@@ -4,6 +4,8 @@ import json
 
 from mcp_memory.core.ingest_decision import IngestBatch
 
+MAX_PROMPT_CHARS = 60_000
+
 _INSTRUCTIONS = """\
 You file short-term notes ("thoughts") into a long-term memory store.
 You have no tools. Everything you need is below. Reply with one JSON object only.
@@ -77,3 +79,21 @@ def build_decision_prompt(batch: IngestBatch):
         f"{_INSTRUCTIONS}\nTHOUGHTS:\n{json.dumps(thoughts, ensure_ascii=False)}"
         f"\nCANDIDATES:\n{json.dumps(candidates, ensure_ascii=False)}\n"
     )
+
+
+def fit_batch_to_budget(batch: IngestBatch, max_chars: int = MAX_PROMPT_CHARS):
+    # The oldest thought is admitted even when oversized, so it cannot starve the queue.
+    admitted = _leading_thoughts(batch, 1)
+    for count in range(2, len(batch.thoughts) + 1):
+        grown = _leading_thoughts(batch, count)
+        if len(build_decision_prompt(grown)) > max_chars:
+            break
+        admitted = grown
+    return admitted
+
+
+def _leading_thoughts(batch: IngestBatch, count: int):
+    thoughts = batch.thoughts[:count]
+    hits = {thought.entry_id: batch.hits.get(thought.entry_id, ()) for thought in thoughts}
+    refs = {ref for thought_hits in hits.values() for ref in thought_hits}
+    return IngestBatch(thoughts, tuple(item for item in batch.candidates if item.ref in refs), hits)
