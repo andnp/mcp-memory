@@ -179,6 +179,7 @@ class RuntimeTaskWorker:
         )
         self._next_abandoned_recovery_at = 0.0
         self._reconciliation_lock = asyncio.Lock()
+        self._completing_attempt = False
         # Deliberately process-local so restart recovery still sees stale attempts.
         self._owned_task_attempts: set[tuple[str, int]] = set()
         self._owned_task_attempts_lock = threading.Lock()
@@ -321,6 +322,9 @@ class RuntimeTaskWorker:
                             execution_epoch=task.execution_epoch,
                         )
                     except ValueError:
+                        continue
+                    # Waiting on a completion here would stop the poll from seeing it.
+                    if self._completing_attempt:
                         continue
                     await self._recover_abandoned_tasks(
                         task_queue,
@@ -773,14 +777,20 @@ class RuntimeTaskWorker:
             await self._schedule_follow_up(task, cancelled_task, normalized_result)
             await asyncio.to_thread(self._reconcile_terminal_task_state, cancelled_task)
             return
-        completed_task = await asyncio.to_thread(
-            task_queue.complete,
-            task.id,
-            None,
-            normalized_result,
-            task.execution_epoch,
-        )
-        await self._schedule_follow_up(task, completed_task, normalized_result)
+        # A pass between the two would see no open task and schedule in the follow-up's place.
+        async with self._reconciliation_lock:
+            self._completing_attempt = True
+            try:
+                completed_task = await asyncio.to_thread(
+                    task_queue.complete,
+                    task.id,
+                    None,
+                    normalized_result,
+                    task.execution_epoch,
+                )
+                await self._schedule_follow_up(task, completed_task, normalized_result)
+            finally:
+                self._completing_attempt = False
         await asyncio.to_thread(self._reconcile_terminal_task_state, completed_task)
 
     def _recover_running_tasks(

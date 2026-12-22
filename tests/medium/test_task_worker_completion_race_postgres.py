@@ -7,6 +7,7 @@ import time
 import pytest
 
 from mcp_memory.context import ApplicationContext
+from mcp_memory.core.journal_entries import ALL_WORKSPACES
 from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.core.system1_scheduling import schedule_system1_ingest_continuation
 from mcp_memory.core.task_handlers.constants import SYSTEM1_INGEST_TASK_NAME
@@ -155,4 +156,48 @@ async def test_a_pass_overlapping_completion_does_not_postpone_the_continuation(
     [successor] = queue.list_open_tasks_any_workspace(SYSTEM1_INGEST_TASK_NAME)
     assert successor.data["trigger"] == "system1_backlog_continuation"
     assert successor.available_at == pytest.approx(finished_at)
+
+
+class _HeldFollowUpJournal(PostgresSystem1Journal):
+    """Pause the first journal count, which is the follow-up's, after the run is recorded as completed."""
+
+    def __init__(self, manager: PostgresConnectionManager) -> None:
+        super().__init__(manager)
+        self.reached = threading.Event()
+        self.release = threading.Event()
+
+    def count_by_status(self, workspace_id: str | None | object = ALL_WORKSPACES) -> dict[str, int]:
+        if not self.reached.is_set():
+            self.reached.set()
+            self.release.wait(timeout=10)
+        return super().count_by_status(workspace_id=workspace_id)
+
+
+@pytest.mark.asyncio
+async def test_a_pass_waits_until_the_follow_up_of_a_completion_exists(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """
+    A pass cannot schedule ingest in the gap between a completion and its follow-up.
+    """
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = _HeldFollowUpJournal(postgres_manager)
+    journal.record("backlog thought", workspace_id="workspace-a")
+    queue.enqueue(SYSTEM1_INGEST_TASK_NAME, data={}, available_at=0.0, task_id="ingest-attempt")
+    claimed = queue.claim_next(now=1.0)
+    assert claimed is not None
+    ctx = ApplicationContext(db_manager=postgres_manager, task_queue=queue, journal=journal)
+    handler_result = {"pending_remaining": 1, "recoverable_entry_ids": [1]}
+    worker = RuntimeTaskWorker(ctx, handlers={SYSTEM1_INGEST_TASK_NAME: lambda _ctx, _task: handler_result})
+
+    attempt = asyncio.create_task(worker._process_task(claimed))
+    assert await asyncio.to_thread(journal.reached.wait, 10)
+    reconciliation = asyncio.create_task(worker._run_reconciliation_pass(reason="periodic"))
+    finished, _ = await asyncio.wait({reconciliation}, timeout=1.0)
+    journal.release.set()
+    await asyncio.wait_for(asyncio.gather(attempt, reconciliation), 10)
+
+    assert not finished
+    [successor] = queue.list_open_tasks_any_workspace(SYSTEM1_INGEST_TASK_NAME)
+    assert successor.data["trigger"] == "system1_backlog_continuation"
 
