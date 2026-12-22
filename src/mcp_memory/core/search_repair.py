@@ -10,11 +10,6 @@ from typing import Any, Protocol
 from mcp_memory.config import Config
 from mcp_memory.core.ports.memory import MemoryRecord
 from mcp_memory.core.ports.tasks import TaskQueue
-from mcp_memory.core.ports.work_items import (
-    EXECUTION_LANE_DETERMINISTIC,
-    WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
-    WorkItemRepository,
-)
 
 EMBEDDING_REPAIR_TASK_NAME = "embedding-repair"
 DEFAULT_BACKGROUND_REPAIR_BATCH_SIZE = 32
@@ -48,13 +43,11 @@ class EmbeddingRepairScheduler:
         *,
         config: Config,
         task_queue: TaskQueue,
-        work_items: WorkItemRepository | None,
-        embedding_repair_queue: EmbeddingRepairQueue | None,
+        embedding_repair_queue: EmbeddingRepairQueue,
         wait_seconds: float,
     ) -> None:
         self._config = config
         self._task_queue = task_queue
-        self._work_items = work_items
         self._embedding_repair_queue = embedding_repair_queue
         self._wait_seconds = max(wait_seconds, 0.0)
 
@@ -63,28 +56,13 @@ class EmbeddingRepairScheduler:
 
         queued_count = 0
         for candidate in candidates:
-            if self._embedding_repair_queue is not None:
-                _, created = self._embedding_repair_queue.enqueue_unique(
-                    memory_id=candidate.id,
-                    workspace_id=None,
-                    model_name=model_name,
-                    memory_updated_at=candidate.updated_at or "",
-                    available_at=time.time(),
-                )
-            else:
-                assert self._work_items is not None
-                _, created = self._work_items.enqueue_unique(
-                    family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
-                    execution_lane=EXECUTION_LANE_DETERMINISTIC,
-                    workspace_id=None,
-                    priority=task_priority(EMBEDDING_REPAIR_TASK_NAME),
-                    idempotency_key=f"{WORK_FAMILY_MEMORY_EMBEDDING_REPAIR}:{model_name}:{candidate.id}:{candidate.updated_at or ''}",
-                    payload={
-                        "memory_id": candidate.id,
-                        "model_name": model_name,
-                        "memory_updated_at": candidate.updated_at or "",
-                    },
-                )
+            _, created = self._embedding_repair_queue.enqueue_unique(
+                memory_id=candidate.id,
+                workspace_id=None,
+                model_name=model_name,
+                memory_updated_at=candidate.updated_at or "",
+                available_at=time.time(),
+            )
             if created:
                 queued_count += 1
 
@@ -118,23 +96,9 @@ class EmbeddingRepairScheduler:
         return RepairWaitResult(time.monotonic() - started_at, len(pending))
 
     def backlog_snapshot(self) -> RepairBacklogSnapshot:
-        if self._embedding_repair_queue is not None:
-            snapshot = self._embedding_repair_queue.backlog_snapshot()
-            return RepairBacklogSnapshot(
-                queued_count=int(snapshot.queued_count),
-                running_count=int(snapshot.running_count),
-                oldest_queued_age_seconds=snapshot.oldest_queued_age_seconds,
-            )
-        if self._work_items is None:
-            return RepairBacklogSnapshot()
-        pending = self._work_items.list_items(status="pending", limit=10_000)
-        deferred = self._work_items.list_items(status="deferred", limit=10_000)
-        running = self._work_items.list_items(status="running", limit=10_000)
-        queued = [item for item in (*pending, *deferred) if item.family_key == WORK_FAMILY_MEMORY_EMBEDDING_REPAIR]
-        running = [item for item in running if item.family_key == WORK_FAMILY_MEMORY_EMBEDDING_REPAIR]
-        oldest = min((item.created_at for item in queued), default=None)
+        snapshot = self._embedding_repair_queue.backlog_snapshot()
         return RepairBacklogSnapshot(
-            queued_count=len(queued),
-            running_count=len(running),
-            oldest_queued_age_seconds=None if oldest is None else max(time.time() - float(oldest), 0.0),
+            queued_count=int(snapshot.queued_count),
+            running_count=int(snapshot.running_count),
+            oldest_queued_age_seconds=snapshot.oldest_queued_age_seconds,
         )

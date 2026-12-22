@@ -166,7 +166,6 @@ class RelationalMemorySearchService(
         vector_store: Any | None = None,
         database_health: EmbeddingDatabaseHealthPort | None = None,
         task_queue=None,
-        work_items=None,
         embedding_repair_queue=None,
         background_repair_wait_seconds: float = 0.0,
         embedding_maintenance: MemoryEmbeddingMaintenance | None = None,
@@ -183,7 +182,6 @@ class RelationalMemorySearchService(
                 vector_store=vector_store,
                 database_health=database_health,
                 task_queue=task_queue,
-                work_items=work_items,
                 embedding_repair_queue=embedding_repair_queue,
                 background_repair_wait_seconds=background_repair_wait_seconds,
             )

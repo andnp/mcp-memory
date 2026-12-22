@@ -17,10 +17,6 @@ from mcp_memory.core.ports.embedding_maintenance import (
     EmbeddingDatabaseHealthPort,
 )
 from mcp_memory.core.ports.memory import MemoryRecord
-from mcp_memory.core.ports.work_items import (
-    EXECUTION_LANE_DETERMINISTIC,
-    WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
-)
 from mcp_memory.core.search_repair import EmbeddingRepairScheduler
 from mcp_memory.embedding_records import is_fallback_embedding_model
 from mcp_memory.embeddings import with_local_embedding_cache
@@ -72,7 +68,6 @@ class MemoryEmbeddingMaintenance:
         vector_store: Any | None = None,
         database_health: EmbeddingDatabaseHealthPort | None = None,
         task_queue: Any | None = None,
-        work_items: Any | None = None,
         embedding_repair_queue: Any | None = None,
         background_repair_wait_seconds: float = 0.0,
         embedding_cache_path: str | Path | None = None,
@@ -83,18 +78,16 @@ class MemoryEmbeddingMaintenance:
         self._vector_store = vector_store
         self._record_ingestor: MemoryRecordIngestor | None = None
         self._database_health = database_health
-        self._work_items = work_items
         self._repair_queue = embedding_repair_queue
         wait_seconds = max(background_repair_wait_seconds, 0.0)
         self._scheduler = (
             EmbeddingRepairScheduler(
                 config=config,
                 task_queue=task_queue,
-                work_items=work_items,
                 embedding_repair_queue=embedding_repair_queue,
                 wait_seconds=wait_seconds,
             )
-            if task_queue is not None and (embedding_repair_queue is not None or work_items is not None)
+            if task_queue is not None and embedding_repair_queue is not None
             else None
         )
         semantic_enabled = embedder is not None and vector_store is not None
@@ -114,7 +107,6 @@ class MemoryEmbeddingMaintenance:
             vector_store=getattr(ctx, "vector_store", None),
             database_health=getattr(ctx, "embedding_database_health", None),
             task_queue=getattr(ctx, "task_queue", None),
-            work_items=getattr(ctx, "work_items", None),
             embedding_repair_queue=getattr(ctx, "embedding_repair_queue", None),
         )
 
@@ -335,7 +327,7 @@ class MemoryEmbeddingMaintenance:
         integrity_scan = self._run_integrity_scan(
             scan_limit=max(int(task.data.get("integrity_scan_limit", DEFAULT_EMBEDDING_REPAIR_INTEGRITY_SCAN_LIMIT)), 1),
         )
-        if self._repair_queue is None and self._work_items is None:
+        if self._repair_queue is None:
             return {
                 "repaired": 0,
                 "claimed_work_item_count": 0,
@@ -350,7 +342,11 @@ class MemoryEmbeddingMaintenance:
         batches_processed = 0
         while batches_processed < max_batches_per_run:
             claim_workspace_id = task.workspace_id if task.workspace_id is not None else "*"
-            claimed_items = self._claim_batch(task.id, batch_size, claim_workspace_id)
+            claimed_items = self._repair_queue.claim_batch(
+                lease_owner=task.id,
+                limit=batch_size,
+                workspace_id=claim_workspace_id,
+            )
             if not claimed_items:
                 break
             batches_processed += 1
@@ -387,9 +383,7 @@ class MemoryEmbeddingMaintenance:
             for _, work_item in repair_pairs:
                 self._complete_item(work_item.id)
             repaired += receipt.committed
-        pruned_completed = 0
-        if self._repair_queue is not None:
-            pruned_completed = self._repair_queue.prune_completed(limit=DEFAULT_EMBEDDING_REPAIR_PRUNE_LIMIT)
+        pruned_completed = self._repair_queue.prune_completed(limit=DEFAULT_EMBEDDING_REPAIR_PRUNE_LIMIT)
         return {
             "repaired": repaired,
             "claimed_work_item_count": claimed_work_item_count,
@@ -398,30 +392,12 @@ class MemoryEmbeddingMaintenance:
             "integrity_scan": integrity_scan,
         }
 
-    def _claim_batch(self, task_id: str, limit: int, workspace_id: str):
-        if self._repair_queue is not None:
-            return self._repair_queue.claim_batch(lease_owner=task_id, limit=limit, workspace_id=workspace_id)
-        assert self._work_items is not None
-        return self._work_items.claim_batch(
-            family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
-            execution_lane=EXECUTION_LANE_DETERMINISTIC,
-            lease_owner=task_id,
-            limit=limit,
-            workspace_id=workspace_id,
-        )
-
     def _queued_item_values(self, work_item: Any) -> tuple[Any, Any, Any]:
-        if self._repair_queue is not None:
-            return work_item.memory_id, work_item.model_name, work_item.memory_updated_at
-        payload = work_item.payload
-        return payload.get("memory_id"), payload.get("model_name"), payload.get("memory_updated_at")
+        return work_item.memory_id, work_item.model_name, work_item.memory_updated_at
 
     def _complete_item(self, item_id: str) -> None:
-        if self._repair_queue is not None:
-            self._repair_queue.complete_item(item_id)
-        else:
-            assert self._work_items is not None
-            self._work_items.complete_item(item_id)
+        assert self._repair_queue is not None
+        self._repair_queue.complete_item(item_id)
 
     def _refresh_background_repair_health_snapshot(self) -> None:
         if not self._health.semantic_enabled or self._scheduler is None:
@@ -525,10 +501,9 @@ class MemoryEmbeddingMaintenance:
                 ):
                     counts["stale"] += 1
                     should_enqueue = True
-            if not should_enqueue:
+            if not should_enqueue or self._repair_queue is None:
                 continue
             created = _enqueue_memory_embedding_repair(
-                work_items=self._work_items,
                 embedding_repair_queue=self._repair_queue,
                 memory_id=record.id,
                 workspace_id=workspace_id,
@@ -598,32 +573,17 @@ def _active_embedder_dimension(embedder: Any) -> int | None:
 
 def _enqueue_memory_embedding_repair(
     *,
-    work_items: Any,
     embedding_repair_queue: Any,
     memory_id: str,
     workspace_id: str | None,
     model_name: str,
     memory_updated_at: str,
 ) -> bool:
-    if embedding_repair_queue is not None:
-        _, created = embedding_repair_queue.enqueue_unique(
-            memory_id=memory_id,
-            workspace_id=workspace_id,
-            model_name=model_name,
-            memory_updated_at=memory_updated_at,
-        )
-        return bool(created)
-    assert work_items is not None
-    _, created = work_items.enqueue_unique(
-        family_key=WORK_FAMILY_MEMORY_EMBEDDING_REPAIR,
-        execution_lane=EXECUTION_LANE_DETERMINISTIC,
+    _, created = embedding_repair_queue.enqueue_unique(
+        memory_id=memory_id,
         workspace_id=workspace_id,
-        idempotency_key=f"{WORK_FAMILY_MEMORY_EMBEDDING_REPAIR}:{model_name}:{memory_id}:{memory_updated_at}",
-        payload={
-            "memory_id": memory_id,
-            "model_name": model_name,
-            "memory_updated_at": memory_updated_at,
-        },
+        model_name=model_name,
+        memory_updated_at=memory_updated_at,
     )
     return bool(created)
 

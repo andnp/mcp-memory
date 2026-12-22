@@ -170,7 +170,6 @@ async def test_search_can_wait_for_queue_backed_embedding_repairs(postgres_manag
         embedder=_QueueAwareFakeEmbedder(),
         vector_store=vector_store,
         task_queue=task_queue,
-        work_items=work_items,
         embedding_repair_queue=embedding_repair_queue,
         background_repair_wait_seconds=0.5,
     )
@@ -239,7 +238,6 @@ def test_search_without_worker_keeps_best_effort_results_and_queues_repairs(
 ) -> None:
     repository = PostgresRelationalMemoryRepository(postgres_manager)
     task_queue = PostgresTaskQueue(postgres_manager)
-    work_items = PostgresWorkItemRepository(postgres_manager)
     embedding_repair_queue = PostgresEmbeddingRepairQueue(postgres_manager)
     vector_store = PostgresVectorStore(postgres_manager)
     service = RelationalMemorySearchService(
@@ -248,7 +246,6 @@ def test_search_without_worker_keeps_best_effort_results_and_queues_repairs(
         embedder=_QueueAwareFakeEmbedder(),
         vector_store=vector_store,
         task_queue=task_queue,
-        work_items=work_items,
         embedding_repair_queue=embedding_repair_queue,
         background_repair_wait_seconds=0.01,
     )

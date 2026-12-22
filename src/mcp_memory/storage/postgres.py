@@ -201,7 +201,6 @@ def build_postgres_runtime_components(
         vector_store=vector_store,
         database_health=database_health,
         task_queue=task_queue if enable_background_repair_queue else None,
-        work_items=work_items,
         embedding_repair_queue=embedding_repair_queue,
         embedding_cache_path=spec.memory_path / "cache" / "embedding-cache.sqlite3",
     )
@@ -211,7 +210,6 @@ def build_postgres_runtime_components(
         embedder=embedder,
         vector_store=vector_store,
         task_queue=task_queue if enable_background_repair_queue else None,
-        work_items=work_items,
         embedding_repair_queue=embedding_repair_queue,
         embedding_maintenance=embedding_maintenance,
         query_embedding_cache=query_embedding_cache,

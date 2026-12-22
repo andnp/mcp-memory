@@ -1421,7 +1421,6 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
         embedder=None,
         vector_store=runtime.vector_store,
         task_queue=runtime.task_queue,
-        work_items=runtime.work_items,
         embedding_repair_queue=runtime.embedding_repair_queue,
         background_repair_wait_seconds=5.0,
     )
