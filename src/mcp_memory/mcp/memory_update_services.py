@@ -1,19 +1,16 @@
+"""Write services behind the public `update_memory_record` tool."""
+
 from __future__ import annotations
 
 from typing import Any
 
 from mcp_memory.context import ApplicationContext
+from mcp_memory.core.curation_policy import is_generic_summary
 from mcp_memory.core.write_quality import memory_write_quality_error
-from mcp_memory.mcp.internal_service_support import (
-    _memory_write_quality_warnings,
-)
 from mcp_memory.serialization import internal_mutation_record_payload
-from mcp_memory.toolkit.arg_validation import (
-    optional_object,
-    optional_string,
-    require_string,
-    string_list,
-)
+from mcp_memory.toolkit.arg_validation import optional_object, optional_string, require_string, string_list
+
+_OVERSIZED_MEMORY_WARNING_CHARS = 4_000
 
 
 def internal_archive_memory_record_service(ctx: ApplicationContext, arguments: dict) -> dict:
@@ -24,7 +21,6 @@ def internal_archive_memory_record_service(ctx: ApplicationContext, arguments: d
     if updated is None:
         return {"status": "error", "error": "memory_not_found"}
     return {"status": "ok", "record": internal_mutation_record_payload(updated)}
-
 
 
 def internal_update_memory_record_service(ctx: ApplicationContext, arguments: dict) -> dict:
@@ -85,3 +81,22 @@ def internal_update_memory_record_service(ctx: ApplicationContext, arguments: di
     if warnings:
         payload["warnings"] = warnings
     return payload
+
+
+def _memory_write_quality_warnings(
+    *,
+    summary: str | None,
+    memory_type: str,
+    tags: list[str],
+    content: str | None = None,
+) -> list[str]:
+    warnings: list[str] = []
+    normalized_memory_type = memory_type.strip().lower()
+
+    if summary is not None and is_generic_summary(summary):
+        warnings.append("generic_summary")
+    if normalized_memory_type == "observation" and not tags:
+        warnings.append("observation_missing_tags")
+    if content is not None and len(content.strip()) >= _OVERSIZED_MEMORY_WARNING_CHARS:
+        warnings.append("memory_needs_split")
+    return warnings

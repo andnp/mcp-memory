@@ -157,7 +157,7 @@ def tool_services() -> dict[str, ToolService]:
 
 
 def internal_tool_services() -> dict[str, ToolService]:
-    from mcp_memory.mcp.internal_mutation_services import (
+    from mcp_memory.mcp.memory_update_services import (
         internal_archive_memory_record_service,
         internal_update_memory_record_service,
     )
