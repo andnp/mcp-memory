@@ -602,7 +602,7 @@ class PostgresRelationalMemoryRepository:
                 if tags is not None:
                     self._replace_tag_mappings(
                         cursor,
-                        memory_id,
+                        resolved_memory_id,
                         normalize_values(tags),
                     )
                 effective_tags = existing.tags if tags is None else normalize_values(tags)

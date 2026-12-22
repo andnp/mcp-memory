@@ -88,3 +88,20 @@ def test_search_epochs_are_persistent_and_lane_specific(postgres_manager):
     )
     after_embedding = repository.get_search_epochs()
     assert after_embedding["vector"] > after_link["vector"]
+
+
+def test_update_memory_accepts_a_stable_reference_when_replacing_tags(postgres_manager) -> None:
+    """Agents name memories by reference, so a tagged update by reference must reach the same record."""
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    [created] = repository.create_memories(
+        [
+            MemoryCreateRequest(
+                title="Reference update", content="Original content", workspace_ids=["workspace-a"], tags=["old"]
+            )
+        ]
+    )
+
+    updated = repository.update_memory(f"mem-{created.memory_ref}", content="Appended content", tags=["new"])
+
+    assert updated is not None
+    assert (updated.id, updated.content, updated.tags) == (created.id, "Appended content", ["new"])
