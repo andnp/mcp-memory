@@ -90,7 +90,7 @@ class _RestoreAnalysis:
 
 
 def _restore_risk(operation: str) -> str:
-    if operation == "normalize_memory":
+    if operation in {"normalize_memory", "rewrite_memory"}:
         return "low"
     if operation == "create_link":
         return "moderate"

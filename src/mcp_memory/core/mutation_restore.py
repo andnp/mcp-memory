@@ -75,7 +75,6 @@ class InverseDescription(BaseModel):
 
 
 _UNSUPPORTED = {
-    "rewrite_memory",
     "remove_link",
     "archive_memory",
     "merge_memories",
@@ -83,7 +82,7 @@ _UNSUPPORTED = {
     "delete_memory",
     "delete",
 }
-_RECORD_OPERATIONS = {"normalize_memory"}
+_RECORD_OPERATIONS = {"normalize_memory", "rewrite_memory"}
 
 
 class RestoreActionStore(Protocol):

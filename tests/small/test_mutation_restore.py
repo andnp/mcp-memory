@@ -83,6 +83,5 @@ def test_malformed_and_unsupported_history_fail_closed() -> None:
     assert isinstance(unsupported, RestoreConflict) and unsupported.code is RestoreConflictCode.UNSUPPORTED_OPERATION
 
 
-def test_rewrite_and_remove_link_restore_remain_unsupported() -> None:
-    assert isinstance(build_inverse(_event("rewrite_memory")), RestoreConflict)
+def test_remove_link_restore_remains_unsupported() -> None:
     assert isinstance(build_inverse(_event("remove_link")), RestoreConflict)
