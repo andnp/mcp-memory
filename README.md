@@ -47,7 +47,7 @@ That product goal shapes the maintenance architecture:
 - **Stable Agent References**: Agent-facing search and read payloads use persisted `mem-<number>` references, while canonical UUIDs remain available for debugging and internal lineage.
 - **Local Semantic Search**: Fully local embeddings via `sentence-transformers` enrich search and ingest without any external AI provider.
 - **Shared Global Storage**: All memories live in one shared Postgres database, with workspace identity attached to thoughts, tasks, and memories.
-- **Shared-Mode Local Cache**: In Postgres shared mode, an optional local SQLite sidecar can serve fresh exact search hits, validated read hits, and degraded cached search/read fallbacks without becoming a second source of truth.
+- **Shared-Mode Local Cache**: In Postgres shared mode, an optional local SQLite sidecar can serve validated read hits and degraded cached search/read fallbacks without becoming a second source of truth.
 - **Global Daemon**: One global daemon per user environment owns runtime state, background workers, and transport coordination.
 - **Explicit Composition Roots**: `mcp/runtime.py` assembles storage, providers, and typed capability bundles; `daemon_runtime.py` owns daemon startup, transport, workers, and graceful shutdown while `daemon_app.py` remains the FastAPI adapter.
 - **Stable IPC Transport**: The thin MCP proxy talks to the daemon over a stable ZeroMQ ROUTER/DEALER transport on a Unix socket.

@@ -17,12 +17,11 @@ Postgres remains authoritative at all times.
 ### Current implementation
 
 1. `storage.cache.mode = "readonly"` provides readthrough and degraded cached behavior for `search_memory_records` and `read_memory_records`.
-2. Exact hot search-response cache hits are active with conservative short-lived freshness.
-3. Cached memory-record payloads and cached search projections use authoritative validation tokens.
-4. Cached search projections can power degraded local search over recently seen records when authoritative search fails.
-5. `storage.cache.mode = "writeback"` includes all readonly behavior and adds a durable local outbox for `record_thought` only.
-6. Successful authoritative `record_thought` writes opportunistically flush older queued outbox entries.
-7. The daemon owns a periodic background flusher for queued `record_thought` outbox entries.
+2. Cached memory-record payloads and cached search projections use authoritative validation tokens.
+3. Cached search projections can power degraded local search over recently seen records when authoritative search fails.
+4. `storage.cache.mode = "writeback"` includes all readonly behavior and adds a durable local outbox for `record_thought` only.
+5. Successful authoritative `record_thought` writes opportunistically flush older queued outbox entries.
+6. The daemon owns a periodic background flusher for queued `record_thought` outbox entries.
 
 ### Still deferred
 
@@ -54,7 +53,6 @@ This ADR documents the shipped shape and keeps the boundary crisp between active
 
 - shared Postgres mode only
 - local SQLite sidecar cache
-- exact-key search-response cache
 - cached read payloads for memory records
 - cached search projections for recently seen memories
 - degraded cached reads when authoritative access fails
@@ -89,25 +87,19 @@ The current default sidecar path is under the runtime memory root:
 
 - `.../memories/cache/shared_read_cache.sqlite3`
 
-### 5.1 Cached search results
-
-Current implementation uses `cached_search_results`, keyed by an exact normalized request.
-
-The stored payload is a full cached search response plus normalized request parameters and cache timestamp.
-
-### 5.2 Cached memory records
+### 5.1 Cached memory records
 
 Current implementation uses `cached_memory_records`, keyed by `memory_id`.
 
 Each row stores the cached read payload, an authoritative validation token, and cache timestamp.
 
-### 5.3 Cached search projections
+### 5.2 Cached search projections
 
 Current implementation uses `cached_memory_projections`, keyed by `memory_id`.
 
 These rows store compact record projections plus validation tokens for degraded local search over recently seen records.
 
-### 5.4 Record-thought writeback outbox
+### 5.3 Record-thought writeback outbox
 
 When `storage.cache.mode = "writeback"`, the same sidecar also stores `record_thought_outbox` rows.
 
@@ -123,27 +115,10 @@ It is not a general mutation queue.
 
 ## 6. Freshness and validation policy
 
-The current cache uses two different strategies.
-
-### 6.1 Object validation for records and projections
-
 Cached memory records and cached projections rely on authoritative validation tokens.
 
 If the authoritative token still matches, the cached object can be used directly.
 If validation fails or the token no longer matches, the runtime falls back to the authoritative path or discards stale projection rows.
-
-### 6.2 Conservative freshness for exact search-result caches
-
-Exact search-result caches remain intentionally conservative.
-
-A cached query result can become wrong even when the cached objects are unchanged, because:
-
-- a new matching memory may appear
-- a previously lower-ranked memory may overtake the cached set
-- supersession or link changes may affect visibility
-- ranking inputs may change outside simple content timestamps
-
-Therefore, exact search-response caches use short-lived freshness and do not rely only on per-object validation.
 
 ## 7. Online and degraded behavior
 
@@ -151,7 +126,6 @@ Therefore, exact search-response caches use short-lived freshness and do not rel
 
 - authoritative search/read remains the default path
 - successful authoritative responses warm the local cache
-- external non-debug requests may hit the fresh exact search cache directly
 - validated cached reads may short-circuit a fresh authoritative fetch when the validation token still matches
 - in `writeback` mode, successful authoritative `record_thought` writes can opportunistically flush older queued outbox entries
 
@@ -159,7 +133,6 @@ Therefore, exact search-response caches use short-lived freshness and do not rel
 
 If the authoritative request fails or times out:
 
-- cached stale search responses may be served
 - degraded projection-backed search may be served
 - cached stale read responses may be served
 - responses are marked as degraded/cached
@@ -182,7 +155,7 @@ Current integration points:
 - `src/mcp_memory/storage/postgres.py`
   - creates the sidecar only for `storage.backend = "postgres"`
 - `src/mcp_memory/mcp/services.py`
-  - handles fresh search hits, validated read hits, cache warming, and degraded cached fallbacks
+  - handles validated read hits, cache warming, and degraded cached fallbacks
 - `src/mcp_memory/core/journal_operations.py`
   - owns narrow `record_thought` outbox queueing and opportunistic foreground flush
 - `src/mcp_memory/daemon_app.py`
@@ -198,7 +171,6 @@ This keeps the current implementation scoped to user-facing read/search flows pl
 
 - local sidecar cache in shared Postgres mode
 - warm-on-read/search cache population
-- short-lived fresh exact search hits for external non-debug requests
 - validated cached read hits
 - degraded cached read/search fallbacks
 - operator-visible cache mode/state/path and metrics
@@ -208,7 +180,6 @@ This keeps the current implementation scoped to user-facing read/search flows pl
 
 - broader writeback for other mutation families
 - maintenance-tool reads from cache by default
-- richer query-level search validation beyond short-lived exact cache hits
 - full offline parity or conflict-resolution workflows
 
 ## 10. Risks to avoid
@@ -231,12 +202,11 @@ The main benefits are:
 - bounded `record_thought` durability during transient authoritative failures
 
 The main trade-off is that offline capability remains intentionally partial.
-Exact query-result caches stay conservative, and broader writeback remains deliberately deferred.
+Broader writeback remains deliberately deferred.
 
 ## 12. Follow-up work
 
 1. keep the operator/runbook docs aligned with the active cache/writeback slice
 2. improve operator visibility for outbox depth/age and replay health
-3. decide whether exact search caching needs a stronger query-level validator later
-4. decide deliberately whether any mutation family beyond `record_thought` is safe enough for future writeback support
-5. preserve the invariant that cache/writeback remains derivative even if the feature surface widens later
+3. decide deliberately whether any mutation family beyond `record_thought` is safe enough for future writeback support
+4. preserve the invariant that cache/writeback remains derivative even if the feature surface widens later
