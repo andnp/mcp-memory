@@ -252,3 +252,26 @@ def test_composites_above_one_keep_their_order() -> None:
     Strong results must stay distinguishable instead of tying at a ceiling.
     """
     assert _components(0.95).compose() > _components(0.9).compose() > 1.0
+
+
+def test_calibrated_score_is_zero_without_a_fused_score() -> None:
+    """A result that no lane produced carries no confidence."""
+    assert RankingEngine(Config()).calibrate_score(0.0) == 0.0
+
+
+def test_calibrated_score_rises_with_the_fused_score() -> None:
+    """A better fused score must never calibrate lower than a worse one."""
+    engine = RankingEngine(Config())
+    scores = [engine.calibrate_score(rrf) for rrf in (0.001, 0.01, 0.02, 0.05)]
+
+    assert scores == sorted(scores)
+    assert len(set(scores)) == len(scores)
+
+
+def test_single_lane_rank_one_calibrates_to_even_odds() -> None:
+    """The curve is anchored where rrf_k says rank one of one lane should sit."""
+    config = Config()
+    engine = RankingEngine(config)
+    rrf_k = config.search_ranking.rrf_k
+
+    assert engine.calibrate_score(1.0 / (rrf_k + 1.0)) == pytest.approx(0.5)
