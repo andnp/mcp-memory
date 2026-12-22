@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 
 import pytest
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ports.tasks import TaskRecord
+from mcp_memory.core.system1_scheduling import schedule_system1_ingest_continuation
+from mcp_memory.core.task_handlers.constants import SYSTEM1_INGEST_TASK_NAME
 from mcp_memory.core.task_results import TaskRunResultSource
 from mcp_memory.core.task_worker import RuntimeTaskWorker
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
+from mcp_memory.storage.postgres_journal import PostgresSystem1Journal
 from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 
 pytestmark = pytest.mark.medium
@@ -104,3 +108,51 @@ async def test_successor_is_scheduled_even_when_terminal_reconciliation_fails(
     successors = queue.list_open_tasks_any_workspace(_RECURRING_NAME)
     assert len(successors) == 1
     assert successors[0].id != "recurring-attempt"
+
+
+class _HeldBeforeRateLimitQueue(PostgresTaskQueue):
+    """Pause ingest scheduling after it found no open task, before it writes one."""
+
+    def __init__(self, manager: PostgresConnectionManager) -> None:
+        super().__init__(manager)
+        self.reached = threading.Event()
+        self.release = threading.Event()
+
+    def get_latest_successful_task_completion(self, task_name: str) -> float | None:
+        self.reached.set()
+        self.release.wait(timeout=10)
+        return super().get_latest_successful_task_completion(task_name)
+
+
+def _finish_an_ingest_run(queue: PostgresTaskQueue, journal: PostgresSystem1Journal) -> float:
+    queue.enqueue(SYSTEM1_INGEST_TASK_NAME, data={}, available_at=0.0, task_id="finished-ingest")
+    assert queue.claim_next(now=1.0) is not None
+    journal.record("backlog thought", workspace_id="workspace-a")
+    finished_at = time.time()
+    queue.complete("finished-ingest", completed_at=finished_at)
+    return finished_at
+
+
+@pytest.mark.asyncio
+async def test_a_pass_overlapping_completion_does_not_postpone_the_continuation(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """
+    The backlog stays due although the pass saw no open task before the continuation existed.
+    """
+    queue = _HeldBeforeRateLimitQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+    finished_at = _finish_an_ingest_run(queue, journal)
+    ctx = ApplicationContext(db_manager=postgres_manager, task_queue=queue, journal=journal)
+    worker = RuntimeTaskWorker(ctx, handlers={})
+
+    reconciliation = asyncio.create_task(worker._run_reconciliation_pass(reason="periodic"))
+    assert await asyncio.to_thread(queue.reached.wait, 10)
+    schedule_system1_ingest_continuation(PostgresTaskQueue(postgres_manager), journal, None, now=finished_at)
+    queue.release.set()
+    await asyncio.wait_for(reconciliation, 10)
+
+    [successor] = queue.list_open_tasks_any_workspace(SYSTEM1_INGEST_TASK_NAME)
+    assert successor.data["trigger"] == "system1_backlog_continuation"
+    assert successor.available_at == pytest.approx(finished_at)
+

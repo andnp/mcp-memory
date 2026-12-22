@@ -36,18 +36,6 @@ def schedule_system1_ingest(
     )
 
     scheduled_at = time.time() if now is None else now
-    existing = task_queue.find_open_task_any_workspace(SYSTEM1_INGEST_TASK_NAME)
-    if existing is not None and _is_pending_continuation(existing):
-        # A new thought must not put a backlog that is already due behind the debounce or rate limit.
-        return _schedule_backlog_continuation(
-            task_queue,
-            journal,
-            workspace_id,
-            scheduled_at=scheduled_at,
-            available_at=existing.available_at,
-            suppression_config=suppression_config,
-        )
-
     scheduling_context = _build_ingest_scheduling_context(
         journal,
         scheduled_at=scheduled_at,
@@ -101,25 +89,6 @@ def schedule_system1_ingest_continuation(
     suppression_config=None,
 ):
     scheduled_at = time.time() if now is None else now
-    return _schedule_backlog_continuation(
-        task_queue,
-        journal,
-        workspace_id,
-        scheduled_at=scheduled_at,
-        available_at=scheduled_at,
-        suppression_config=suppression_config,
-    )
-
-
-def _schedule_backlog_continuation(
-    task_queue: TaskQueue,
-    journal: System1JournalPort,
-    workspace_id: str | None,
-    *,
-    scheduled_at: float,
-    available_at: float,
-    suppression_config,
-):
     scheduling_context = _build_ingest_scheduling_context(
         journal,
         scheduled_at=scheduled_at,
@@ -129,6 +98,7 @@ def _schedule_backlog_continuation(
         return None
 
     trigger = _BACKLOG_CONTINUATION_TRIGGER
+    available_at = scheduled_at
     suppressed_until = _resolve_ingest_suppression_until(scheduled_at, suppression_config)
     if suppressed_until is not None and available_at < suppressed_until:
         available_at = suppressed_until
@@ -194,46 +164,52 @@ def _enqueue_system1_ingest_task(
         SYSTEM1_INGEST_TASK_NAME,
     )
 
-    task_data = {
-        "workspace_id": workspace_id,
-        "journal_workspace_id": _serialize_pending_workspace_id(journal_workspace_id),
-        "trigger": trigger,
-        "pending_count": pending_count,
-        "oldest_pending_timestamp": oldest_pending_timestamp,
-    }
-    if rate_limited_until is not None:
-        task_data["rate_limited_until"] = rate_limited_until
-    if suppressed_until is not None:
-        task_data["suppressed_until"] = suppressed_until
+    def build_task_data():
+        task_data = {
+            "workspace_id": workspace_id,
+            "journal_workspace_id": _serialize_pending_workspace_id(journal_workspace_id),
+            "trigger": trigger,
+            "pending_count": pending_count,
+            "oldest_pending_timestamp": oldest_pending_timestamp,
+        }
+        if rate_limited_until is not None:
+            task_data["rate_limited_until"] = rate_limited_until
+        if suppressed_until is not None:
+            task_data["suppressed_until"] = suppressed_until
+        return task_data
+
     existing = task_queue.find_open_task_any_workspace(SYSTEM1_INGEST_TASK_NAME)
     if existing is None:
         task, created = task_queue.enqueue_unique(
             task_name=SYSTEM1_INGEST_TASK_NAME,
             workspace_id=None,
-            data=task_data,
+            data=build_task_data(),
             priority=SYSTEM1_INGEST_PRIORITY,
             available_at=available_at,
         )
     else:
         task, created = existing, False
 
-    if (
-        not created
-        and task.status == "pending"
-        and _is_auto_scheduled_ingest_task(task)
-        and (
+    if not created and task.status == "pending" and _is_auto_scheduled_ingest_task(task):
+        # A backlog that is already due must not fall behind the debounce or the rate limit.
+        if _is_pending_continuation(task) and not trigger.startswith(_BACKLOG_CONTINUATION_TRIGGER):
+            trigger, available_at, rate_limited_until = _BACKLOG_CONTINUATION_TRIGGER, task.available_at, None
+            if suppressed_until is not None:
+                trigger = f"{trigger}_suppressed"
+                available_at = max(available_at, suppressed_until)
+        task_data = build_task_data()
+        if (
             task.workspace_id is not None
             or abs(available_at - task.available_at) > 1e-6
             or task.priority != SYSTEM1_INGEST_PRIORITY
             or task.data != task_data
-        )
-    ):
-        task = task_queue.update_pending_task(
-            task.id,
-            available_at=available_at,
-            data=task_data,
-            priority=SYSTEM1_INGEST_PRIORITY,
-        )
+        ):
+            task = task_queue.update_pending_task(
+                task.id,
+                available_at=available_at,
+                data=task_data,
+                priority=SYSTEM1_INGEST_PRIORITY,
+            )
 
     return System1IngestScheduleResult(
         task=task,
