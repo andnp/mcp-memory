@@ -9,27 +9,7 @@ from typing import Any, cast
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ingest_apply import IngestWriteContext, apply_decisions
 from mcp_memory.core.ingest_candidates import CandidateSearch, gather_candidates
-from mcp_memory.core.ingest_claim_lifecycle import (
-    _finalize_claimed_ingest_entries as _finalize_claimed_ingest_entries,
-)
-from mcp_memory.core.ingest_claim_lifecycle import (
-    _recorded_ingest_entry_dispositions as _recorded_ingest_entry_dispositions,
-)
-from mcp_memory.core.ingest_claim_lifecycle import (
-    _recorded_ingest_handled_entry_ids as _recorded_ingest_handled_entry_ids,
-)
-from mcp_memory.core.ingest_claim_lifecycle import (
-    _recorded_ingest_run_metadata as _recorded_ingest_run_metadata,
-)
-from mcp_memory.core.ingest_claim_lifecycle import (
-    _recorded_ingest_tool_usage as _recorded_ingest_tool_usage,
-)
-from mcp_memory.core.ingest_claim_lifecycle import (
-    _recorded_ingest_touched_memory_ids as _recorded_ingest_touched_memory_ids,
-)
-from mcp_memory.core.ingest_claim_lifecycle import (
-    _reset_recorded_ingest_handled_entry_ids as _reset_recorded_ingest_handled_entry_ids,
-)
+from mcp_memory.core.ingest_claim_lifecycle import _finalize_claimed_ingest_entries
 from mcp_memory.core.ingest_decision import IngestDecisionSet, IngestThought
 from mcp_memory.core.ingest_prompt import decide_ingest_batch, fit_batch_to_budget
 from mcp_memory.core.ports.journal import JournalEntry

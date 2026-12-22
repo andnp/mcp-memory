@@ -115,7 +115,6 @@ FORBIDDEN_CORE_IMPORT_ROOTS = (
 # them file-and-module specific: they are debt to remove, not package-wide
 # exemptions for future core imports.
 ALLOWED_TRANSITIONAL_CORE_IMPORTS = {
-    ("ingest_claim_lifecycle.py", "mcp_memory.mcp.internal_ingest_keys"),
     (
         "task_handlers/embedding_repair.py",
         "mcp_memory.application.memory_embedding_maintenance",
