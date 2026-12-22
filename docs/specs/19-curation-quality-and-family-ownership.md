@@ -179,7 +179,7 @@ The shared harness may execute actions for several families, but discovery and p
 | Operational telemetry retention | sweeper | no memory-content role |
 | Memory archive/delete | curator plus operator policy | archive only under high-risk policy; delete disabled initially |
 
-`needs_different_specialist` is a routing result, not a no-op. It creates an idempotent work item for the primary family when that family has an execution contract.
+`needs_different_specialist` is a routing result, not a no-op.
 
 ## 9. Convergence and Anti-Oscillation
 
@@ -392,7 +392,6 @@ High-risk review queues should support approve, reject, edit, protect, restore, 
 
 - global candidate queries cover cold and never-surfaced records outside the recent window
 - planner reads do not mutate access/surfacing telemetry
-- specialist routing creates one idempotent work item
 - recent mutation suppresses another family until evidence changes
 - content mutation queues version-aware search repair
 - shared Postgres maintenance fails/defer safely rather than reading derivative cache data

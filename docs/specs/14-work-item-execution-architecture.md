@@ -78,9 +78,10 @@ Batching should happen by **family + execution contract**.
 Examples of likely first-class families:
 
 - `journal_ingest`
-- `memory_curation_review`
 - `memory_embedding_repair`
 - `operator_review`
+
+`memory-curator` takes no queued work: each run samples its own anchor and gathers its group.
 
 The internal batch tools should evolve toward shapes like:
 

@@ -246,7 +246,7 @@ When postcommit verification fails, the reconciler may automatically apply a com
 - protection policy permits system recovery
 - the operation class is enabled for automatic compensation
 
-Otherwise, preserve the applied event, mark the curation run `verification_failed`, block further actions, and create operator-review work.
+Otherwise, preserve the applied event, mark the curation run `verification_failed`, and block further actions.
 
 ### 8.5 Restore history
 
@@ -303,7 +303,6 @@ At daemon recovery and before new curation work:
 - reconstruct missing run summaries from receipts/history when possible
 - retry transient SQLite lock failures with a bounded policy
 - treat late post-terminal observer writes as benign no-ops
-- release or defer associated work items through the existing worker lifecycle
 
 ### 11.3 History integrity checks
 
