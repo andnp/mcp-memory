@@ -487,3 +487,34 @@ class TestStaleRunningTaskRecovery:
         failed = queue.get_task(task.id)
         assert failed.status == "failed"
         assert failed.last_error == "Provider subprocess 9999 exited unexpectedly"
+
+
+def test_postgres_task_queue_terminal_time_ignores_retry_attempts(postgres_manager: PostgresConnectionManager) -> None:
+    """A retry attempt leaves the task open, so the last terminal run time stays at the last run that ended it."""
+    queue = PostgresTaskQueue(postgres_manager)
+    first = queue.enqueue("memory-curator", available_at=0.0, task_id="curator-first")
+    assert queue.claim_next(now=1.0) is not None
+    queue.complete(first.id, completed_at=2.0)
+    second = queue.enqueue("memory-curator", available_at=0.0, task_id="curator-second")
+    assert queue.claim_next(now=3.0) is not None
+    queue.fail(second.id, "boom")
+
+    summary = queue.summarize_task_runs(["memory-curator"])[0]
+
+    assert summary.last_terminal_completed_at == 2.0
+    assert summary.last_completed_at is not None
+    assert summary.last_completed_at > 2.0
+
+
+def test_postgres_task_queue_terminal_time_counts_permanent_failures(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """A permanently failed run is a terminal outcome for the last terminal run time."""
+    queue = PostgresTaskQueue(postgres_manager)
+    task = queue.enqueue("memory-curator", available_at=0.0, task_id="curator-failed")
+    assert queue.claim_next(now=1.0) is not None
+    queue.fail_permanently(task.id, "boom", failed_at=5.0)
+
+    summary = queue.summarize_task_runs(["memory-curator"])[0]
+
+    assert summary.last_terminal_completed_at == 5.0
