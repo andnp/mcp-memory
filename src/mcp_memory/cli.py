@@ -1381,6 +1381,11 @@ def _render_operator_health_snapshot(payload) -> None:
     console.print(f"[bold]Operator Health Snapshot:[/] status={payload.status}")
     console.print(f"[bold]Generated:[/] {_format_timestamp(payload.generated_at)}")
     console.print(f"[bold]Alerts:[/] {', '.join(payload.alerts) if payload.alerts else 'none'}")
+    if payload.paused_agents:
+        paused = ", ".join(
+            f"{agent.task_name} since {_format_timestamp(agent.paused_at)}" for agent in payload.paused_agents
+        )
+        console.print(f"[bold]Paused by an operator:[/] {paused}")
 
     runtime_table = Table(title="Runtime")
     runtime_table.add_column("Metric")
