@@ -342,8 +342,8 @@ def test_curator_packet_exposes_bounded_record_evidence() -> None:
     assert "secret full record body" not in str(evidence)
 
 
-def test_curator_packet_bounds_adjacency_and_feedback() -> None:
-    """Bound relationship descriptors and historical feedback in packet entries."""
+def test_curator_packet_bounds_adjacency() -> None:
+    """Bound relationship descriptors in packet entries."""
     record_id = str(uuid4())
     record = _packet_record(record_id)
     edges: list[object] = [
@@ -378,8 +378,6 @@ def test_curator_packet_bounds_adjacency_and_feedback() -> None:
     evidence = packet["records"][0]["evidence"]
     assert [item["memory_id"] for item in evidence["adjacency"]] == ["a", "b", "c"]
     assert all(set(item) == {"memory_id", "direction", "type"} for item in evidence["adjacency"])
-    assert evidence["prior_feedback"]["reason"] == "retrieval_regression"
-    assert len(evidence["prior_feedback"]["neutral_reason"]) == 120
     assert evidence["scheduling_hints"] == {
         "cooldown_until": "2026-01-01T00:05:00+00:00",
         "consecutive_no_op_count": 3,

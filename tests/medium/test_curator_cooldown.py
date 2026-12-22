@@ -11,7 +11,6 @@ from mcp_memory.config import PostgresStorageConfig
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.task_handlers.curator_support import (
     curator_candidate_revision_token,
-    curator_quality_feedback,
     filter_curator_candidates,
     record_curator_no_op_dispositions,
 )
@@ -220,52 +219,6 @@ def test_escalated_row_in_cooldown_is_excluded_until_expiry(curation_store) -> N
 
     assert filter_curator_candidates(ctx, [record], now=now) == []
     assert filter_curator_candidates(ctx, [record], now=now + timedelta(hours=6)) == [record]
-
-
-def test_acceptance_failure_is_quality_feedback_for_retry(curation_store) -> None:
-    record = _record(uuid4())
-    ctx = _context(curation_store, _Repository())
-    ctx.curation.put_candidate_state(
-        CurationCandidateState(
-            memory_id=UUID(record.id),
-            disposition=CandidateDisposition.ESCALATED,
-            last_disposition_reason="acceptance_not_met",
-            escalation_count=1,
-            coverage_evidence_json={
-                "quality_regression": {
-                    "acceptance_met": False,
-                    "neutral_reason": None,
-                }
-            },
-        )
-    )
-
-    feedback = curator_quality_feedback(ctx, record)
-    assert feedback is not None
-    assert feedback["reason"] == "acceptance_not_met"
-    assert feedback["acceptance_met"] is False
-    assert feedback["neutral_reason"] is None
-
-
-@pytest.mark.parametrize("neutral_reason", ["no_query", "irrelevant_query", "inconclusive"])
-def test_neutral_quality_evidence_is_not_feedback(curation_store, neutral_reason: str) -> None:
-    record = _record(uuid4())
-    ctx = _context(curation_store, _Repository())
-    ctx.curation.put_candidate_state(
-        CurationCandidateState(
-            memory_id=UUID(record.id),
-            disposition=CandidateDisposition.ESCALATED,
-            last_disposition_reason="acceptance_not_met",
-            coverage_evidence_json={
-                "quality_regression": {
-                    "acceptance_met": None,
-                    "neutral_reason": neutral_reason,
-                }
-            },
-        )
-    )
-
-    assert curator_quality_feedback(ctx, record) is None
 
 
 def test_recent_human_and_cross_family_edits_stabilize_candidates(curation_store) -> None:

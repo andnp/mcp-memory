@@ -85,7 +85,6 @@ CURATOR_PACKET_MAX_RECORDS = CURATOR_MAX_BATCH_RECORDS + CURATOR_MAX_SUPPORT_REC
 CURATOR_PACKET_MAX_CHARS = CURATOR_PACKET_MAX_RECORDS * (CURATOR_MAX_TITLE_CHARS + CURATOR_MAX_SUMMARY_CHARS)
 CURATOR_MAX_TAGS = 6
 CURATOR_MAX_PACKET_ADJACENCY = 3
-CURATOR_MAX_PACKET_FEEDBACK_CHARS = 120
 CURATOR_LOW_READ_REVIEW_THRESHOLD = 3
 CURATOR_LOW_CONVERSION_EXPOSURE_THRESHOLD = 3
 CURATOR_LOW_CONVERSION_MAX_RATE = 0.25
@@ -201,9 +200,6 @@ _CURATOR_NON_MUTATING_SUMMARY_FRAGMENTS = (
     "without mutations",
     "declined",
 )
-_CURATOR_QUALITY_FEEDBACK_REASONS = frozenset(
-    {"retrieval_regression", "zero_result_regression", "acceptance_not_met"}
-)
 
 
 @dataclass(frozen=True)
@@ -289,7 +285,6 @@ def build_curator_context_packet(
                     (seed_batch.selector_feature_snapshot or {}).get("strategy_signals", {})
                 ),
                 adjacency=edges,
-                prior_feedback=curator_quality_feedback(ctx, record),
                 scheduling_hints=scheduling_hints[memory_id],
             )
         )
@@ -430,7 +425,6 @@ def _packet_record_entry(
     strategy_scores: dict[str, float],
     strategy_signals: dict[str, Any],
     adjacency: list[dict[str, Any]] | None,
-    prior_feedback: dict[str, Any] | None,
     scheduling_hints: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
@@ -455,7 +449,6 @@ def _packet_record_entry(
                 "tags": list(getattr(record, "tags", ())[:CURATOR_MAX_TAGS]),
             },
             "adjacency": _packet_adjacency(memory_id, adjacency),
-            "prior_feedback": _packet_feedback(prior_feedback),
             "scheduling_hints": dict(scheduling_hints or {}),
         },
         "disclosure": {
@@ -489,30 +482,6 @@ def _packet_adjacency(memory_id: str, edges: list[dict[str, Any]] | None) -> lis
         if len(adjacency) >= CURATOR_MAX_PACKET_ADJACENCY:
             break
     return adjacency
-
-
-def _packet_feedback(feedback: dict[str, Any] | None) -> dict[str, Any]:
-    if not feedback:
-        return {}
-    allowed_fields = (
-        "reason",
-        "escalation_count",
-        "last_run_id",
-        "last_strategy",
-        "retrieval_regression_count",
-        "zero_result_change",
-        "acceptance_met",
-        "neutral_reason",
-    )
-    bounded: dict[str, Any] = {}
-    for field in allowed_fields:
-        value = feedback.get(field)
-        if isinstance(value, str):
-            bounded[field] = truncate_text(value, CURATOR_MAX_PACKET_FEEDBACK_CHARS)
-        elif value is not None:
-            bounded[field] = value
-    return bounded
-
 
 
 def curator_summary_claims_mutating_actions(summary: str | None) -> bool:
@@ -1282,45 +1251,6 @@ def _query_campaign_goal_candidates(
         if record.id not in ordered_ids:
             ordered.append(record)
     return ordered[:limit]
-
-
-def curator_quality_feedback(ctx: ApplicationContext, record: Any) -> dict[str, Any] | None:
-    get_state = getattr(getattr(ctx, "curation", None), "get_candidate_state", None)
-    if not callable(get_state):
-        return None
-    memory_id = _candidate_uuid(record.id)
-    if memory_id is None:
-        return None
-    state = cast(CurationCandidateState | None, get_state(memory_id))
-    if (
-        state is None
-        or state.disposition is not CandidateDisposition.ESCALATED
-        or state.last_disposition_reason not in _CURATOR_QUALITY_FEEDBACK_REASONS
-    ):
-        return None
-    quality_evidence = state.coverage_evidence_json.get("quality_regression")
-    if (
-        state.last_disposition_reason == "acceptance_not_met"
-        and isinstance(quality_evidence, dict)
-        and quality_evidence.get("neutral_reason") is not None
-    ):
-        return None
-    feedback = {
-        "reason": state.last_disposition_reason,
-        "escalation_count": state.escalation_count,
-        "last_run_id": str(state.last_run_id) if state.last_run_id is not None else None,
-        "last_strategy": state.last_escalated_strategy,
-    }
-    if isinstance(quality_evidence, dict):
-        for field in (
-            "retrieval_regression_count",
-            "zero_result_change",
-            "acceptance_met",
-            "neutral_reason",
-        ):
-            if field in quality_evidence:
-                feedback[field] = quality_evidence[field]
-    return feedback
 
 
 def _curator_backend_query_limit(
