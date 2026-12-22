@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from uuid import UUID, uuid5
 
 from mcp_memory.core.curation_models import CurationVerificationDescriptor, VerificationOperation
-from mcp_memory.core.curator_decision import CuratorDecision, RewriteDecision
+from mcp_memory.core.curator_decision import ArchiveDecision, CuratorDecision, RewriteDecision
 from mcp_memory.core.curator_group import CuratorGroup
 from mcp_memory.curation_action_uow import (
     CurationActionStaleError,
@@ -36,6 +36,8 @@ def apply_decisions(context: CuratorWriteContext, decisions: Sequence[CuratorDec
     for decision in decisions:
         if isinstance(decision, RewriteDecision):
             outcomes.append(_apply_rewrite(context, decision))
+        elif isinstance(decision, ArchiveDecision):
+            outcomes.append(_apply_archive(context, decision))
     return outcomes
 
 
@@ -55,6 +57,17 @@ def _apply_rewrite(context: CuratorWriteContext, decision: RewriteDecision):
         return MutationResult(operation, [decision.memory_id], _descriptor(operation, decision.memory_id))
 
     return _execute(context, operation, (decision.memory_id,), decision.reason, apply)
+
+
+def _apply_archive(context: CuratorWriteContext, decision: ArchiveDecision):
+    def apply(transaction: CurationTransaction):
+        transaction.update_memory(decision.memory_id, status="archived")
+        descriptor = CurationVerificationDescriptor(
+            operation="archive_memory", target_ids=[UUID(decision.memory_id)], target_status="archived"
+        )
+        return MutationResult("archive_memory", [decision.memory_id], descriptor)
+
+    return _execute(context, "archive_memory", (decision.memory_id,), decision.reason, apply, guard_links=True)
 
 
 def _descriptor(operation: VerificationOperation, memory_id: str):
