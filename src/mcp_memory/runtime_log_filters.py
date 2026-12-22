@@ -46,8 +46,3 @@ def build_log_filters(
         params.append(before)
     return ("" if not clauses else " WHERE " + " AND ".join(clauses)), params
 
-
-def workspace_scope_clause(workspace_id: str | None):
-    if workspace_id is None:
-        return "", []
-    return " WHERE workspace_id = ?", [workspace_id]

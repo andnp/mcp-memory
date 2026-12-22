@@ -17,11 +17,3 @@ def compute_recurring_jitter_seconds(interval_seconds: float) -> float:
         return 0.0
     return round(random.random() * max_jitter_seconds, 6)
 
-
-def read_recurring_jitter_seconds(data: dict[str, object] | None) -> float | None:
-    if not isinstance(data, dict):
-        return None
-    raw_value = data.get("jitter_seconds")
-    if isinstance(raw_value, (int, float)) and not isinstance(raw_value, bool):
-        return max(float(raw_value), 0.0)
-    return None
