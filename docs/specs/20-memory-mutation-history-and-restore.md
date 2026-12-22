@@ -161,7 +161,7 @@ Large content remains paginated or truncated in list views; full authorized deta
 
 ### 7.1 Protection evaluation
 
-Protection is checked before provider disclosure, planning authorization, and execution.
+Protection is enforced by archived-memory garbage collection (§7.4) and by restore requests through the management API. Curator writes do not check it: for them the modes below are advisory.
 
 | Protection mode | Effect |
 | --- | --- |
@@ -440,7 +440,7 @@ Run the same behavior against SQLite and Postgres:
 
 - Every enabled autonomous semantic mutation commits reversible history atomically with the mutation.
 - Receipts remain compact and link to history rather than duplicating full snapshots.
-- User protection state is enforced before disclosure, planning, and execution.
+- Archived-memory GC and management restore honour active protections; curator writes treat them as advisory.
 - Restore never silently overwrites later changes.
 - Restoring creates a new auditable mutation event.
 - SQLite and Postgres pass one shared history/protection/restore contract.
