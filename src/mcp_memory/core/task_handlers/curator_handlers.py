@@ -19,23 +19,12 @@ from mcp_memory.core.ports.work_items import (
     COMPATIBILITY_GROUP_STRUCTURAL_REVIEW,
     EXECUTION_LANE_AGENTIC,
     WORK_FAMILY_MEMORY_CURATION_REVIEW,
-    compatibility_group_families,
 )
 from mcp_memory.core.sampling import SamplingBatch
 from mcp_memory.core.task_handlers import curator_support
 from mcp_memory.core.task_handlers.campaigns import campaign_metadata
 from mcp_memory.core.task_handlers.curator_gather import gather_curator_group, select_curator_anchor
-from mcp_memory.core.task_handlers.curator_seed_resolution import (
-    CuratorSeedResolutionState,
-    resolve_curator_seed_packet,
-)
 from mcp_memory.core.task_handlers.maintenance_framework import sampling_payload
-from mcp_memory.core.task_handlers.maintenance_work_items import (
-    complete_work_item,
-    defer_work_item,
-    release_work_item,
-    work_item_result_metadata,
-)
 from mcp_memory.curation_records import CurationRun, CurationRunState
 
 
@@ -44,7 +33,6 @@ class _CuratorSelection:
     batch: SamplingBatch
     anchors: list[MemoryRecord]
     group: CuratorGroup | None
-    work_item: Any
     metadata: dict[str, Any]
 
 
@@ -77,8 +65,6 @@ async def handle_memory_curator_task(
         return {"summary": None, "tool_calls_executed": 0, "mutations": 0, "reason": "curation_run_unavailable"}
 
     selection = await asyncio.to_thread(_select, ctx, task)
-    if isinstance(selection, dict):
-        return selection
     run = _new_run(task, selection)
     try:
         await asyncio.to_thread(ctx.curation.create_run, run)
@@ -87,7 +73,7 @@ async def handle_memory_curator_task(
             return _result(selection, run, CurationRunOutcome.NO_CANDIDATES, provider_calls=0)
         decisions = await decide_curator_group(provider, selection.group)
     except BaseException as error:
-        await asyncio.to_thread(_abandon, ctx, run, selection, _failure_outcome(error))
+        await asyncio.to_thread(_close_run, ctx, run, _failure_outcome(error))
         raise
     # One thread applies and closes the run, so a cancellation cannot leave it between the two.
     return await asyncio.to_thread(_apply, ctx, run, selection, decisions)
@@ -102,86 +88,23 @@ def _failure_outcome(error: BaseException):
 
 
 def _select(ctx: ApplicationContext, task: TaskRecord):
-    """Claim queued review work or sample an anchor, then gather its group.
-
-    Returns a finished task result instead when queued work cannot be read yet.
-    """
-    work_item = _claim_review_work(ctx, task)
-    try:
-        batch = None
-        resolution_metadata: dict[str, Any] = {}
-        if work_item is not None:
-            resolution = resolve_curator_seed_packet(ctx, work_item.payload)
-            resolution_metadata = {} if resolution is None else resolution.metadata()
-            state = None if resolution is None else resolution.state
-            if resolution is not None and state == CuratorSeedResolutionState.TEMPORARILY_UNAVAILABLE:
-                defer_work_item(
-                    ctx,
-                    work_item.id,
-                    error=resolution.reason or "seed_resolution_temporarily_unavailable",
-                    retry_delay_seconds=60.0,
-                )
-                return {
-                    **resolution_metadata,
-                    "summary": None,
-                    "tool_calls_executed": 0,
-                    "mutations": 0,
-                    "claimed_work_item_count": 0,
-                    "reason": "seed_resolution_temporarily_unavailable",
-                }
-            records: list[MemoryRecord] = []
-            if state != CuratorSeedResolutionState.MALFORMED:
-                records = list(
-                    resolution.records
-                    if resolution is not None
-                    else curator_support.review_seed_records(ctx, work_item.payload)
-                )
-            records = [record for record in records if record.status == "active" and record.type != "journal"]
-            if records:
-                batch = curator_support.review_sampling_batch(work_item.payload, records)
-            else:
-                release_work_item(ctx, work_item.id)
-                work_item = None
-        if batch is None:
-            batch = select_curator_anchor(ctx, task)
-        anchors = list(batch.records)
-        group = gather_curator_group(ctx, task, anchors)
-        if group is not None:
-            group = fit_group_to_budget(group)
-        family_key = WORK_FAMILY_MEMORY_CURATION_REVIEW if work_item is None else work_item.family_key
-        metadata = work_item_result_metadata(
-            family_key=family_key,
+    """Sample an anchor and gather its group."""
+    batch = select_curator_anchor(ctx, task)
+    anchors = list(batch.records)
+    group = gather_curator_group(ctx, task, anchors)
+    if group is not None:
+        group = fit_group_to_budget(group)
+    metadata = {
+        "work_item_family": WORK_FAMILY_MEMORY_CURATION_REVIEW,
+        "seed_source": "direct_sampling",
+        "seed_record_count": 0 if group is None else len(group.memories),
+        **campaign_metadata(
+            compatibility_group=COMPATIBILITY_GROUP_STRUCTURAL_REVIEW,
+            origin_family=WORK_FAMILY_MEMORY_CURATION_REVIEW,
             execution_lane=EXECUTION_LANE_AGENTIC,
-            seed_source="direct_sampling" if work_item is None else "claimed_review_work_item",
-            seed_records=[] if group is None else list(group.memories),
-            claimed_work_item=work_item,
-        )
-        metadata.update(resolution_metadata)
-        metadata.update(
-            campaign_metadata(
-                compatibility_group=COMPATIBILITY_GROUP_STRUCTURAL_REVIEW,
-                origin_family=family_key,
-                execution_lane=EXECUTION_LANE_AGENTIC,
-            )
-        )
-        return _CuratorSelection(batch, anchors, group, work_item, metadata)
-    except BaseException:
-        if work_item is not None:
-            release_work_item(ctx, work_item.id)
-        raise
-
-
-def _claim_review_work(ctx: ApplicationContext, task: TaskRecord):
-    if ctx.work_items is None:
-        return None
-    claimed = ctx.work_items.claim_compatible_batch(
-        family_keys=compatibility_group_families(COMPATIBILITY_GROUP_STRUCTURAL_REVIEW),
-        execution_lane=EXECUTION_LANE_AGENTIC,
-        lease_owner=task.id,
-        limit=1,
-        workspace_id=task.workspace_id,
-    )
-    return claimed[0] if claimed else None
+        ),
+    }
+    return _CuratorSelection(batch, anchors, group, metadata)
 
 
 def _new_run(task: TaskRecord, selection: _CuratorSelection):
@@ -211,10 +134,8 @@ def _apply(ctx: ApplicationContext, run: CurationRun, selection: _CuratorSelecti
     except BaseException:
         applied = bool(ctx.curation.list_receipts(run.run_id))
         partial = CurationRunOutcome.PARTIALLY_APPLIED if applied else CurationRunOutcome.DEFERRED
-        _abandon(ctx, run, selection, partial)
+        _close_run(ctx, run, partial)
         raise
-    if selection.work_item is not None:
-        complete_work_item(ctx, selection.work_item.id)
     return _result(selection, run, outcome, provider_calls=1, decisions=decisions, outcomes=outcomes)
 
 
@@ -236,12 +157,6 @@ def _close_run(ctx: ApplicationContext, run: CurationRun, outcome: CurationRunOu
         ctx.curation.terminalize_run(run.run_id, run.state, outcome)
     stored = ctx.curation.get_run(run.run_id)
     return outcome if stored is None or stored.outcome is None else stored.outcome
-
-
-def _abandon(ctx: ApplicationContext, run: CurationRun, selection: _CuratorSelection, outcome: CurationRunOutcome):
-    _close_run(ctx, run, outcome)
-    if selection.work_item is not None:
-        release_work_item(ctx, selection.work_item.id)
 
 
 def _cool_unchanged(ctx: ApplicationContext, group: CuratorGroup, outcomes: list[CuratorOutcome]):
@@ -277,7 +192,7 @@ def _result(
         seed_memory_ids=[] if group is None else [memory.memory_id for memory in group.memories],
         summary=None,
         execution_mode="curation_json",
-        claimed_work_item_count=0 if selection.work_item is None else 1,
+        claimed_work_item_count=0,
         tool_calls_executed=0,
         mutations=len(applied),
         provider_calls_used=provider_calls,

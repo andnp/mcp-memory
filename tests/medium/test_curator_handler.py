@@ -11,11 +11,9 @@ import pytest
 from mcp_memory.core.agent_runtime import build_runtime_task_worker
 from mcp_memory.core.curation_identity import record_token
 from mcp_memory.core.mutation_restore import RestoreExecutor
-from mcp_memory.core.ports.work_items import EXECUTION_LANE_AGENTIC, WORK_FAMILY_MEMORY_CURATION_REVIEW
 from mcp_memory.curation_records import CurationRunOutcome, CurationRunState
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.mutation_history import RestoreRequest, RestoreResultStatus
-from mcp_memory.storage.postgres_work_item_store import PostgresWorkItemRepository
 from tests.support.curator_corpus import CONTENT, curator_stores, new_text, seed_memories
 from tests.support.curator_handler import (
     FakeProvider,
@@ -298,39 +296,6 @@ class TestTerminalRuns:
             await running
 
         assert _closed_outcome(stores) is CurationRunOutcome.CANCELLED
-
-
-class TestQueuedReview:
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize(("fails", "status"), [(False, "completed"), (True, "pending")])
-    async def test_the_work_item_follows_the_provider_call(self, stores, fails: bool, status: str) -> None:
-        """
-        Queued review work is consumed by a decision and returned by a failure.
-        """
-        records = seed_memories(stores, 2)
-        work_items = PostgresWorkItemRepository(stores.manager)
-        item, _ = work_items.enqueue_unique(
-            family_key=WORK_FAMILY_MEMORY_CURATION_REVIEW,
-            execution_lane=EXECUTION_LANE_AGENTIC,
-            workspace_id=None,
-            payload={"seed_memory_ids": [records[1].id]},
-            idempotency_key="review-beta",
-        )
-        context = curator_context(stores, work_items=work_items)
-
-        async def answer() -> None:
-            if fails:
-                raise RuntimeError("provider exploded")
-
-        try:
-            result = await run_curator(context, FakeProvider(keep_all, during_call=answer))
-        except RuntimeError:
-            assert fails
-        else:
-            assert result["sampled_memory_ids"] == [records[1].id]
-
-        assert str(work_items.get_item(item.id).status) == status
-
 
 
 class TestRuntimeWorker:
