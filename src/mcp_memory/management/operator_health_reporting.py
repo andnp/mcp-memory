@@ -18,6 +18,7 @@ from mcp_memory.management.models import (
     OperatorTaskDigestPayload,
     OperatorWarningDigestPayload,
 )
+from mcp_memory.management.pipeline_alerts import PipelineAlert
 from mcp_memory.management.reporting_rows import (
     list_memory_tool_event_rows_since,
     list_provider_policy_event_rows_since,
@@ -132,16 +133,20 @@ def build_operator_health_snapshot_payload(
     recent_memories,
     tool_latency,
     provider_policy,
+    pipeline_alerts: list[PipelineAlert],
 ) -> OperatorHealthSnapshotPayload:
-    alerts = build_operator_health_alerts(
-        health=health,
-        log_summary=log_summary,
-        recent_runs=recent_runs,
-        recent_failures=recent_failures,
-        recent_retries=recent_retries,
-        conversation_counts=conversation_counts,
-        provider_policy=provider_policy,
-    )
+    alerts = [
+        *build_operator_health_alerts(
+            health=health,
+            log_summary=log_summary,
+            recent_runs=recent_runs,
+            recent_failures=recent_failures,
+            recent_retries=recent_retries,
+            conversation_counts=conversation_counts,
+            provider_policy=provider_policy,
+        ),
+        *(alert.key for alert in pipeline_alerts),
+    ]
     return OperatorHealthSnapshotPayload(
         generated_at=generated_at,
         status="warn" if alerts else "ok",

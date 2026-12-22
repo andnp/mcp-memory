@@ -11,6 +11,8 @@ from typing import Any, Protocol
 
 from mcp_memory.application.ports import MemorySearchPort
 from mcp_memory.core.ports import EmbeddingMaintenancePort, SearchHealthPort
+from mcp_memory.core.ports.journal import System1JournalPort
+from mcp_memory.core.ports.tasks import TaskQueue
 from mcp_memory.management.agent_run_reporting import build_recent_agent_runs
 from mcp_memory.management.health_reporting import (
     build_embedding_status,
@@ -32,6 +34,7 @@ from mcp_memory.management.operator_health_reporting import (
     summarize_memory_tool_latency,
     summarize_provider_policy,
 )
+from mcp_memory.management.pipeline_alerts import collect_pipeline_alerts
 from mcp_memory.management.reporting_rows import count_recent_conversation_statuses, count_recent_memory_updates
 from mcp_memory.management.runtime_log_service import RuntimeLogService
 from mcp_memory.mcp.telemetry import search_diagnostics_snapshot
@@ -63,6 +66,8 @@ class RuntimeHealthServiceDependencies:
     runtime_log_service: RuntimeLogService
     list_ai_conversations: Callable[..., Any]
     list_memories: Callable[..., Any]
+    journal: System1JournalPort | None
+    task_queue: TaskQueue | None
     search_health: SearchHealthPort | None = None
 
 
@@ -260,7 +265,13 @@ class RuntimeHealthService:
             workspace_id=None,
         )
 
+        pipeline_alerts = collect_pipeline_alerts(
+            journal=dependencies.journal,
+            task_queue=dependencies.task_queue,
+            now=generated_at,
+        )
         return build_operator_health_snapshot_payload(
+            pipeline_alerts=pipeline_alerts,
             generated_at=generated_at,
             log_window_minutes=log_window_minutes,
             conversation_window_hours=conversation_window_hours,

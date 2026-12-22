@@ -244,6 +244,8 @@ class ManagementService:
         )
         self._runtime_health_service = RuntimeHealthService(
             RuntimeHealthServiceDependencies(
+                journal=self._journal.journal,
+                task_queue=self._task_queue.task_queue,
                 runtime_info=self._runtime_info,
                 controller=cast(_RuntimeController, self._controller),
                 db_manager=self._db_manager,
