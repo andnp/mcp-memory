@@ -28,7 +28,6 @@ from mcp_memory.utils.read_through_cache import (
 SEARCH_READ_GUIDANCE = (
     "Read promising memory_ref values with read_memory_records."
 )
-_FRESH_SEARCH_CACHE_HIT_TTL_SECONDS = 5.0
 _CACHE_VALIDATION_TOKENS_FIELD = "_cache_validation_tokens"
 _CACHE_SEARCH_EPOCHS_FIELD = "_cache_search_epochs"
 _SEARCH_EPOCH_LANES = ("keyword", "vector", "graph")
@@ -300,38 +299,6 @@ def _load_projection_search_fallback(
     )
 
 
-def _load_fresh_cached_search_hit(
-    ctx: MemoryReadPort,
-    request: SharedReadCacheSearchRequest,
-    *,
-    caller_kind: str,
-    debug_enabled: bool,
-) -> dict | None:
-    if not _shared_read_cache_enabled(
-        ctx, caller_kind=caller_kind, debug_enabled=debug_enabled
-    ):
-        return None
-    cache = getattr(ctx, "read_cache", None)
-    if cache is None:
-        return None
-    try:
-        payload = cache.load_fresh_search_response(
-            request, ttl_seconds=_FRESH_SEARCH_CACHE_HIT_TTL_SECONDS
-        )
-    except Exception:
-        logger.warning("Shared read cache fresh lookup failed", exc_info=True)
-        return None
-    if payload is None:
-        return None
-    cached_epochs = payload.get(_CACHE_SEARCH_EPOCHS_FIELD)
-    current_epochs = _resolve_search_epochs(ctx)
-    if not isinstance(cached_epochs, dict) or current_epochs != cached_epochs:
-        return None
-    if not _cached_search_payload_has_current_records(ctx, payload):
-        return None
-    return _compact_cached_search_payload(payload)
-
-
 def _load_cached_read_fallback(
     ctx: MemoryReadPort, memory_id: str, *, error: Exception
 ) -> dict | None:
@@ -478,51 +445,6 @@ def _resolve_search_epochs(ctx: MemoryReadPort) -> dict[str, int] | None:
             return None
         return {lane: int(epochs[lane]) for lane in _SEARCH_EPOCH_LANES}
     return None
-
-
-def _cached_search_payload_has_current_records(
-    ctx: MemoryReadPort, payload: dict[str, object]
-) -> bool:
-    resolver = _read_cache_validation_resolver(ctx)
-    if not callable(resolver):
-        return True
-    results = payload.get("results")
-    if not isinstance(results, list):
-        return True
-    memory_ids: list[str] = []
-    for result in results:
-        if not isinstance(result, dict):
-            continue
-        memory_id = _cached_result_memory_id(ctx, result)
-        if memory_id is None:
-            return False
-        memory_ids.append(memory_id)
-    if not memory_ids:
-        return True
-    cached_tokens = payload.get(_CACHE_VALIDATION_TOKENS_FIELD)
-    if not isinstance(cached_tokens, dict):
-        return False
-    try:
-        validation_tokens = _resolve_read_cache_validation_tokens(ctx, memory_ids)
-    except Exception:
-        logger.warning(
-            "Fresh search cache validation failed; falling back to authoritative search",
-            exc_info=True,
-        )
-        return False
-    mismatched_ids = {
-        memory_id
-        for memory_id in memory_ids
-        if not isinstance(cached_tokens.get(memory_id), str)
-        or validation_tokens.get(memory_id) != cached_tokens.get(memory_id)
-    }
-    if mismatched_ids:
-        logger.info(
-            "Discarding fresh search cache response with stale validation tokens",
-            extra={"memory_ids": sorted(mismatched_ids)},
-        )
-        return False
-    return True
 
 
 def _build_search_result_payloads(

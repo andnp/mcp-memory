@@ -17,7 +17,6 @@ from mcp_memory.application.cache_policy import (
     _increment_shared_read_cache_metric,
     _load_cached_read_fallback,
     _load_cached_search_fallback,
-    _load_fresh_cached_search_hit,
     _load_projection_search_fallback,
     _load_validated_cached_read_hit,
     _resolve_read_cache_validation_token,
@@ -73,7 +72,6 @@ def _elapsed_timing_ms(started_at: float) -> float:
 
 def _new_search_phase_timings() -> dict[str, float]:
     return {
-        "fresh_cache_lookup": 0.0,
         "coalesced_wait": 0.0,
         "authoritative_search": 0.0,
         "validation_projection_warming": 0.0,
@@ -234,22 +232,6 @@ def _search_memory_records(
         caller_kind=caller_kind,
         debug_enabled=debug_enabled,
     )
-    cache_lookup_started = perf_counter()
-    cached_payload = _load_fresh_cached_search_hit(
-        ctx,
-        cache_request,
-        caller_kind=caller_kind,
-        debug_enabled=debug_enabled,
-    )
-    phase_timings_ms["fresh_cache_lookup"] = _elapsed_timing_ms(cache_lookup_started)
-    if cached_payload is not None:
-        _increment_shared_read_cache_metric(
-            ctx,
-            "fresh_exact_search_hits",
-            caller_kind=caller_kind,
-            debug_enabled=debug_enabled,
-        )
-        return cached_payload
     inflight_search = _begin_inflight_search_coalescing(
         ctx,
         cache_request,

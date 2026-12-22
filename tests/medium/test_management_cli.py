@@ -1081,20 +1081,16 @@ def test_health_command_human_output_renders_cache_section(monkeypatch) -> None:
                 path="/tmp/shared_read_cache.sqlite3",
                 metrics=CacheMetricsPayload(
                     search_requests=8,
-                    fresh_exact_search_hits=3,
                     read_requests=4,
                     validated_read_hits=2,
                     warmed_projection_rows=5,
-                    fresh_exact_search_hit_rate=0.375,
                     validated_read_hit_rate=0.5,
                     recent=CacheRecentMetricsPayload(
                         window_minutes=15,
                         search_requests=4,
-                        fresh_exact_search_hits=2,
                         read_requests=2,
                         validated_read_hits=1,
                         warmed_projection_rows=3,
-                        fresh_exact_search_hit_rate=0.5,
                         validated_read_hit_rate=0.5,
                     ),
                 ),
@@ -1119,7 +1115,6 @@ def test_health_command_human_output_renders_cache_section(monkeypatch) -> None:
     assert "active" in result.output
     assert "/tmp/shared_read_cache.sqlite3" in result.output
     assert "Search requests" in result.output
-    assert "Fresh exact hits" in result.output
     assert "Warmed projection rows" in result.output
     assert "Recent window" in result.output
     assert "Recent search requests" in result.output

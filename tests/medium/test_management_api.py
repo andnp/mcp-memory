@@ -555,7 +555,6 @@ async def test_management_api_health_and_overview_include_cache_metrics(monkeypa
         config.storage.cache.mode = "readonly"
         cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
         cache.increment_metric("search_requests", amount=6)
-        cache.increment_metric("fresh_exact_search_hits", amount=3)
         cache.increment_metric("projection_fallbacks", amount=1)
         cache.increment_metric("read_requests", amount=4)
         cache.increment_metric("validated_read_hits", amount=2)
@@ -568,14 +567,11 @@ async def test_management_api_health_and_overview_include_cache_metrics(monkeypa
 
     assert health["cache"]["state"] == "active"
     assert health["cache"]["metrics"]["search_requests"] == 6
-    assert health["cache"]["metrics"]["fresh_exact_search_hits"] == 3
     assert health["cache"]["metrics"]["projection_fallbacks"] == 1
-    assert health["cache"]["metrics"]["fresh_exact_search_hit_rate"] == 0.5
     assert health["cache"]["metrics"]["warmed_projection_rows"] == 9
     assert health["cache"]["metrics"]["recent"]["window_minutes"] == 15
     assert health["cache"]["metrics"]["recent"]["search_requests"] == 6
     assert health["cache"]["metrics"]["recent"]["projection_fallbacks"] == 1
-    assert health["cache"]["metrics"]["recent"]["fresh_exact_search_hit_rate"] == 0.5
     assert health["cache"]["metrics"]["recent"]["warmed_projection_rows"] == 9
     assert overview["cache"]["state"] == "active"
     assert overview["cache"]["metrics"]["read_requests"] == 4

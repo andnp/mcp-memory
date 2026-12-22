@@ -53,7 +53,7 @@ def _raw_search_result(
 
 def test_debug_search_reports_bounded_application_phase_timings(monkeypatch) -> None:
     """Debug search exposes deterministic bounded phase timings."""
-    clock_values = iter((0.0, 0.001, 0.004, 0.006, 100.006, 100.007, 100.008, 100.009))
+    clock_values = iter((0.0, 0.006, 100.006, 100.007, 100.008, 100.009))
     monkeypatch.setattr(memory_use_cases, "perf_counter", lambda: next(clock_values))
     health = SimpleNamespace(repair_wait_count=0, last_repair_wait_seconds=0.007)
     diagnostics = SearchExecutionDiagnostics(timing_ms={"total": 2.0, "search": 1.5})
@@ -107,13 +107,11 @@ def test_debug_search_reports_bounded_application_phase_timings(monkeypatch) -> 
     )
 
     timing_ms = payload["timing_ms"]
-    assert timing_ms["fresh_cache_lookup"] == 3.0
     assert timing_ms["authoritative_search"] == 60_000.0
     assert timing_ms["validation_projection_warming"] == 1.0
     assert timing_ms["embedding_repair_wait"] == 7.0
     assert timing_ms["coalesced_wait"] == 0.0
     phase_keys = {
-        "fresh_cache_lookup",
         "coalesced_wait",
         "authoritative_search",
         "validation_projection_warming",

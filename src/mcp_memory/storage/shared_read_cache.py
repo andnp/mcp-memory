@@ -34,7 +34,6 @@ _RECENT_CACHE_METRICS_WINDOW_MINUTES = 15
 _INFLIGHT_SEARCH_FOLLOWER_WAIT_TIMEOUT_SECONDS = 1.0
 _METRIC_COLUMNS = (
     "search_requests",
-    "fresh_exact_search_hits",
     "stale_exact_search_fallbacks",
     "projection_fallbacks",
     "read_requests",
@@ -49,7 +48,6 @@ _METRIC_COLUMNS = (
 class SharedReadCacheRecentMetricsSnapshot:
     window_minutes: int = _RECENT_CACHE_METRICS_WINDOW_MINUTES
     search_requests: int = 0
-    fresh_exact_search_hits: int = 0
     stale_exact_search_fallbacks: int = 0
     projection_fallbacks: int = 0
     read_requests: int = 0
@@ -57,7 +55,6 @@ class SharedReadCacheRecentMetricsSnapshot:
     read_validation_mismatches: int = 0
     read_validation_failures: int = 0
     warmed_projection_rows: int = 0
-    fresh_exact_search_hit_rate: float = 0.0
     stale_exact_search_fallback_rate: float = 0.0
     projection_fallback_rate: float = 0.0
     validated_read_hit_rate: float = 0.0
@@ -98,7 +95,6 @@ class SharedReadCacheSearchPurgeResult:
 @dataclass(frozen=True)
 class SharedReadCacheMetricsSnapshot:
     search_requests: int = 0
-    fresh_exact_search_hits: int = 0
     stale_exact_search_fallbacks: int = 0
     projection_fallbacks: int = 0
     read_requests: int = 0
@@ -109,7 +105,6 @@ class SharedReadCacheMetricsSnapshot:
     cached_search_result_count: int = 0
     cached_read_record_count: int = 0
     cached_projection_count: int = 0
-    fresh_exact_search_hit_rate: float = 0.0
     stale_exact_search_fallback_rate: float = 0.0
     projection_fallback_rate: float = 0.0
     validated_read_hit_rate: float = 0.0
@@ -252,28 +247,6 @@ class SharedReadCache:
             if row is not None:
                 return row
         return None
-
-    def load_fresh_search_response(
-        self,
-        request: SharedReadCacheSearchRequest,
-        *,
-        ttl_seconds: float,
-    ) -> dict[str, Any] | None:
-        row = self._fetch_search_row(
-            request, "payload_json, cached_at, search_epochs_json"
-        )
-        if row is None:
-            return None
-        payload_json, cached_at, search_epochs_json = row
-        if not isinstance(cached_at, int | float):
-            return None
-        if time() - float(cached_at) > ttl_seconds:
-            return None
-        payload = self._decode_payload(payload_json)
-        search_epochs = self._decode_search_epochs(search_epochs_json)
-        if payload is not None and search_epochs is not None:
-            payload[_CACHE_SEARCH_EPOCHS_FIELD] = search_epochs
-        return payload
 
     def store_search_response(
         self,
@@ -624,7 +597,7 @@ class SharedReadCache:
         row = self._fetchone(
             (
                 "SELECT "
-                "search_requests, fresh_exact_search_hits, stale_exact_search_fallbacks, projection_fallbacks, "
+                "search_requests, stale_exact_search_fallbacks, projection_fallbacks, "
                 "read_requests, validated_read_hits, read_validation_mismatches, read_validation_failures, "
                 "warmed_projection_rows, "
                 "(SELECT COUNT(*) FROM cached_search_results) AS cached_search_result_count, "
@@ -640,22 +613,20 @@ class SharedReadCache:
         recent_snapshot = self.get_recent_metrics_snapshot(now=now)
         snapshot = SharedReadCacheMetricsSnapshot(
             search_requests=_coerce_int(row[0]),
-            fresh_exact_search_hits=_coerce_int(row[1]),
-            stale_exact_search_fallbacks=_coerce_int(row[2]),
-            projection_fallbacks=_coerce_int(row[3]),
-            read_requests=_coerce_int(row[4]),
-            validated_read_hits=_coerce_int(row[5]),
-            read_validation_mismatches=_coerce_int(row[6]),
-            read_validation_failures=_coerce_int(row[7]),
-            warmed_projection_rows=_coerce_int(row[8]),
-            cached_search_result_count=_coerce_int(row[9]),
-            cached_read_record_count=_coerce_int(row[10]),
-            cached_projection_count=_coerce_int(row[11]),
+            stale_exact_search_fallbacks=_coerce_int(row[1]),
+            projection_fallbacks=_coerce_int(row[2]),
+            read_requests=_coerce_int(row[3]),
+            validated_read_hits=_coerce_int(row[4]),
+            read_validation_mismatches=_coerce_int(row[5]),
+            read_validation_failures=_coerce_int(row[6]),
+            warmed_projection_rows=_coerce_int(row[7]),
+            cached_search_result_count=_coerce_int(row[8]),
+            cached_read_record_count=_coerce_int(row[9]),
+            cached_projection_count=_coerce_int(row[10]),
             recent=recent_snapshot,
         )
         return replace(
             snapshot,
-            fresh_exact_search_hit_rate=_safe_rate(snapshot.fresh_exact_search_hits, snapshot.search_requests),
             stale_exact_search_fallback_rate=_safe_rate(snapshot.stale_exact_search_fallbacks, snapshot.search_requests),
             projection_fallback_rate=_safe_rate(snapshot.projection_fallbacks, snapshot.search_requests),
             validated_read_hit_rate=_safe_rate(snapshot.validated_read_hits, snapshot.read_requests),
@@ -676,7 +647,6 @@ class SharedReadCache:
             (
                 "SELECT "
                 "COALESCE(SUM(search_requests), 0), "
-                "COALESCE(SUM(fresh_exact_search_hits), 0), "
                 "COALESCE(SUM(stale_exact_search_fallbacks), 0), "
                 "COALESCE(SUM(projection_fallbacks), 0), "
                 "COALESCE(SUM(read_requests), 0), "
@@ -695,18 +665,16 @@ class SharedReadCache:
         snapshot = SharedReadCacheRecentMetricsSnapshot(
             window_minutes=effective_window_minutes,
             search_requests=_coerce_int(row[0]),
-            fresh_exact_search_hits=_coerce_int(row[1]),
-            stale_exact_search_fallbacks=_coerce_int(row[2]),
-            projection_fallbacks=_coerce_int(row[3]),
-            read_requests=_coerce_int(row[4]),
-            validated_read_hits=_coerce_int(row[5]),
-            read_validation_mismatches=_coerce_int(row[6]),
-            read_validation_failures=_coerce_int(row[7]),
-            warmed_projection_rows=_coerce_int(row[8]),
+            stale_exact_search_fallbacks=_coerce_int(row[1]),
+            projection_fallbacks=_coerce_int(row[2]),
+            read_requests=_coerce_int(row[3]),
+            validated_read_hits=_coerce_int(row[4]),
+            read_validation_mismatches=_coerce_int(row[5]),
+            read_validation_failures=_coerce_int(row[6]),
+            warmed_projection_rows=_coerce_int(row[7]),
         )
         return replace(
             snapshot,
-            fresh_exact_search_hit_rate=_safe_rate(snapshot.fresh_exact_search_hits, snapshot.search_requests),
             stale_exact_search_fallback_rate=_safe_rate(snapshot.stale_exact_search_fallbacks, snapshot.search_requests),
             projection_fallback_rate=_safe_rate(snapshot.projection_fallbacks, snapshot.search_requests),
             validated_read_hit_rate=_safe_rate(snapshot.validated_read_hits, snapshot.read_requests),
@@ -750,7 +718,6 @@ class SharedReadCache:
             CREATE TABLE IF NOT EXISTS cache_metrics (
                 singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
                 search_requests INTEGER NOT NULL DEFAULT 0,
-                fresh_exact_search_hits INTEGER NOT NULL DEFAULT 0,
                 stale_exact_search_fallbacks INTEGER NOT NULL DEFAULT 0,
                 projection_fallbacks INTEGER NOT NULL DEFAULT 0,
                 read_requests INTEGER NOT NULL DEFAULT 0,
@@ -763,7 +730,6 @@ class SharedReadCache:
             CREATE TABLE IF NOT EXISTS cache_metric_minute_buckets (
                 bucket_start_minute INTEGER PRIMARY KEY,
                 search_requests INTEGER NOT NULL DEFAULT 0,
-                fresh_exact_search_hits INTEGER NOT NULL DEFAULT 0,
                 stale_exact_search_fallbacks INTEGER NOT NULL DEFAULT 0,
                 projection_fallbacks INTEGER NOT NULL DEFAULT 0,
                 read_requests INTEGER NOT NULL DEFAULT 0,
@@ -916,23 +882,6 @@ class SharedReadCache:
         except (TypeError, ValueError):
             return None
         return payload if isinstance(payload, dict) else None
-
-    def _decode_search_epochs(self, epochs_json: Any) -> dict[str, int] | None:
-        if not isinstance(epochs_json, str):
-            return None
-        try:
-            epochs = json.loads(epochs_json)
-        except (TypeError, ValueError):
-            return None
-        if not isinstance(epochs, dict):
-            return None
-        if any(
-            not isinstance(epochs.get(lane), int)
-            or isinstance(epochs.get(lane), bool)
-            for lane in ("keyword", "vector", "graph")
-        ):
-            return None
-        return {lane: int(epochs[lane]) for lane in ("keyword", "vector", "graph")}
 
     def _projection_entry_from_row(
         self,

@@ -87,7 +87,6 @@ class ExecutionAttemptHealthPayload(BaseModel):
 class CacheRecentMetricsPayload(BaseModel):
     window_minutes: int = 15
     search_requests: int = 0
-    fresh_exact_search_hits: int = 0
     stale_exact_search_fallbacks: int = 0
     projection_fallbacks: int = 0
     read_requests: int = 0
@@ -95,7 +94,6 @@ class CacheRecentMetricsPayload(BaseModel):
     read_validation_mismatches: int = 0
     read_validation_failures: int = 0
     warmed_projection_rows: int = 0
-    fresh_exact_search_hit_rate: float = 0.0
     stale_exact_search_fallback_rate: float = 0.0
     projection_fallback_rate: float = 0.0
     validated_read_hit_rate: float = 0.0
@@ -105,7 +103,6 @@ class CacheRecentMetricsPayload(BaseModel):
 
 class CacheMetricsPayload(BaseModel):
     search_requests: int = 0
-    fresh_exact_search_hits: int = 0
     stale_exact_search_fallbacks: int = 0
     projection_fallbacks: int = 0
     read_requests: int = 0
@@ -116,7 +113,6 @@ class CacheMetricsPayload(BaseModel):
     cached_search_result_count: int = 0
     cached_read_record_count: int = 0
     cached_projection_count: int = 0
-    fresh_exact_search_hit_rate: float = 0.0
     stale_exact_search_fallback_rate: float = 0.0
     projection_fallback_rate: float = 0.0
     validated_read_hit_rate: float = 0.0
