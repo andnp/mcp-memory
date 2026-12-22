@@ -8,6 +8,11 @@ from mcp_memory.management.agent_run_reporting import build_agent_run_history_pa
 from mcp_memory.management.models import TaskDetailPayload, TaskListPayload
 
 
+def _require_triggerable_agent(task_name: str) -> None:
+    if task_name not in TRIGGERABLE_BACKGROUND_TASK_NAMES:
+        raise ValueError(f"unknown_background_task:{task_name}")
+
+
 @dataclass(frozen=True)
 class TaskAdministrationServiceDependencies:
     task_queue: Any
@@ -19,10 +24,28 @@ class TaskAdministrationService:
     def __init__(self, dependencies: TaskAdministrationServiceDependencies) -> None:
         self._dependencies = dependencies
 
+    def pause_agent(self, task_name: str) -> dict:
+        _require_triggerable_agent(task_name)
+        created = self._dependencies.task_queue.pause_agent(task_name)
+        return {"status": "paused" if created else "already_paused", "task_name": task_name}
+
+    def resume_agent(self, task_name: str) -> dict:
+        _require_triggerable_agent(task_name)
+        resumed = self._dependencies.task_queue.resume_agent(task_name)
+        return {"status": "resumed" if resumed else "not_paused", "task_name": task_name}
+
+    def list_agent_pauses(self) -> list[dict]:
+        paused_at_by_name = {
+            record.task_name: record.paused_at for record in self._dependencies.task_queue.list_paused_agents()
+        }
+        return [
+            {"task_name": task_name, "paused_at": paused_at_by_name.get(task_name)}
+            for task_name in TRIGGERABLE_BACKGROUND_TASK_NAMES
+        ]
+
     def enqueue_background_task(self, task_name: str, *, force: bool = False) -> dict:
         dependencies = self._dependencies
-        if task_name not in TRIGGERABLE_BACKGROUND_TASK_NAMES:
-            raise ValueError(f"unknown_background_task:{task_name}")
+        _require_triggerable_agent(task_name)
         if any(record.task_name == task_name for record in dependencies.task_queue.list_paused_agents()):
             raise ValueError(
                 f"agent_paused:{task_name} is paused by an operator; "

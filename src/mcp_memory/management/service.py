@@ -346,6 +346,15 @@ class ManagementService:
             read_cache=self._read_cache,
         )
 
+    def pause_agent(self, task_name: str) -> dict:
+        return self._task_administration_service.pause_agent(task_name)
+
+    def resume_agent(self, task_name: str) -> dict:
+        return self._task_administration_service.resume_agent(task_name)
+
+    def list_agent_pauses(self) -> list[dict]:
+        return self._task_administration_service.list_agent_pauses()
+
     def enqueue_background_task(
         self,
         task_name: str,
