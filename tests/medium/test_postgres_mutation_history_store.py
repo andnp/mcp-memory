@@ -38,7 +38,7 @@ def test_postgres_protection_on_missing_memory_round_trips_and_removes(
 
 def test_postgres_mutation_history_migration_remains_additive() -> None:
     migration = next(migration for migration in POSTGRES_MIGRATIONS if migration.version == 11)
-    assert POSTGRES_SCHEMA_VERSION == 37
+    assert POSTGRES_SCHEMA_VERSION == 38
     assert migration.version == 11
     assert migration.name == "add_mutation_history_and_protections"
     statements = " ".join(migration.statements)

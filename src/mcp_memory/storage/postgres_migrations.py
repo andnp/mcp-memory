@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from mcp_memory.utils.migration_runner import Migration, apply_migrations
 
-POSTGRES_SCHEMA_VERSION = 37
+POSTGRES_SCHEMA_VERSION = 38
 
 PostgresMigration = Migration
 
@@ -1074,6 +1074,13 @@ POSTGRES_MIGRATIONS = (
               AND NOT EXISTS (SELECT 1 FROM memory_tags mt WHERE mt.tag_id = t.id)
             """,
             "DROP TABLE IF EXISTS skill_review_commits",
+        ),
+    ),
+    PostgresMigration(
+        version=38,
+        name="add_system1_journal_claim_count",
+        statements=(
+            "ALTER TABLE system1_journal ADD COLUMN IF NOT EXISTS claim_count INTEGER NOT NULL DEFAULT 0",
         ),
     ),
 )
