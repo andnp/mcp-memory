@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from types import SimpleNamespace
 from typing import cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curator_apply import CuratorWriteContext, apply_decisions
@@ -61,6 +61,7 @@ def decide_and_apply(
     decisions: Sequence[Mapping[str, object]],
     *,
     edit_after_gather=None,
+    task_id: str | None = None,
 ):
     """Run gather, parse and apply against the real store, naming memories by their position in `records`."""
     context = cast(
@@ -88,6 +89,7 @@ def decide_and_apply(
         edit_after_gather()
     run = CurationRun(
         run_id=uuid4(),
+        task_id=None if task_id is None else UUID(task_id),
         frontier_key="curator-apply",
         context_fingerprint=group.packet_id,
         state=CurationRunState.EXECUTING,
