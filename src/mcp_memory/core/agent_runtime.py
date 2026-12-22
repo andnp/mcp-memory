@@ -14,7 +14,7 @@ from mcp_memory.context import (
     TaskRuntimeContext,
 )
 from mcp_memory.core.curation_reconciliation import CurationReconciler
-from mcp_memory.core.maintenance_idle import drain_legacy_cleanup_tasks, ensure_recurring_task_scheduled
+from mcp_memory.core.maintenance_idle import ensure_recurring_task_scheduled
 from mcp_memory.core.ports.curation import CurationRepository
 from mcp_memory.core.ports.maintenance import MaintenanceReadRepositoryLike
 from mcp_memory.core.ports.tasks import TaskRecord
@@ -184,8 +184,6 @@ def bootstrap_background_tasks(
         return
 
     journal = cast(Any, capabilities.journal)
-
-    drain_legacy_cleanup_tasks(task_queue)
 
     if journal is not None:
         schedule_system1_ingest(
