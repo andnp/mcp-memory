@@ -234,6 +234,8 @@ If current state diverged, return a conflict with an operator-readable diff. Do 
 
 Merge and split restore are high risk and initially require operator confirmation even when preconditions pass.
 
+Restore puts back the snapshot fields only. Metadata outside lineage and mutation metadata, such as `merged_source_ids` on a canonical memory or the split fields on an original and its parts, stays behind. Split restore archives the parts rather than deleting them. A merge or split that rewrote an existing link is not restorable, because history keeps no prior link context.
+
 ### 8.4 Compensating restore
 
 When postcommit verification fails, the reconciler may automatically apply a compensating restore only if:
