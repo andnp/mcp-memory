@@ -23,6 +23,7 @@ In shared mode, Postgres stores the authoritative task queue and task-run record
 - `record_thought` writes to `system1_journal`
 - in shared Postgres `writeback` mode, `record_thought` may temporarily queue into a durable local outbox when the authoritative write fails with a timeout-ish/connectivity failure
 - threshold logic enqueues ingest work
+- the periodic reconciliation pass re-queues ingest when thoughts are pending and no ingest task is open, so an interrupted ingest run does not wait for the next recorded thought
 - runtime bootstrap and the periodic reconciliation pass ensure recurring maintenance tasks exist, so a cancelled or lost one returns at its next due time unless maintenance is paused for idleness
 - when local embeddings are enabled, ingest still runs as a durable task but may cluster pending thoughts into smaller semantic mini-batches before consolidation
 
