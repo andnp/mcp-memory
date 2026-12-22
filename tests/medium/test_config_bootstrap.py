@@ -92,7 +92,7 @@ def test_load_config_reads_provider_routing_overrides(tmp_path: Path) -> None:
         'sweeper = ["copilot-mini"]\n'
         "\n"
         "[provider_routing.task_classes]\n"
-        'ingest-system1 = "cheap_agentic"\n'
+        'ingest-system1 = "cheap_json"\n'
         'sweeper = "deterministic"\n'
         "\n"
         "[provider_routing.profile_daily_call_limits]\n"
@@ -120,7 +120,7 @@ def test_load_config_reads_provider_routing_overrides(tmp_path: Path) -> None:
     assert config.provider_routing.model_burst_call_limit == 1
     assert config.provider_routing.model_burst_window_seconds == 600.0
     assert config.provider_routing.task_routes["ingest-system1"] == ["copilot-mini", "gemini-cheap"]
-    assert config.provider_routing.task_classes["ingest-system1"] == "cheap_agentic"
+    assert config.provider_routing.task_classes["ingest-system1"] == "cheap_json"
     assert config.provider_routing.task_classes["sweeper"] == "deterministic"
     assert config.provider_routing.profile_daily_call_limits["copilot-mini"] == 50
     assert config.provider_routing.profiles["copilot-mini"].provider == "copilot-sdk"

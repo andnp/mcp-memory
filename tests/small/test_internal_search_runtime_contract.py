@@ -5,33 +5,11 @@ import json
 import pytest
 
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core.ports.tasks import TaskRecord
 from mcp_memory.core.providers.copilot_sdk import CopilotSDKAgenticProvider
-from mcp_memory.core.task_handlers import ingest
 from mcp_memory.internal_tool_call_tracking import internal_tool_is_mutating
 from mcp_memory.mcp import transport
 from mcp_memory.mcp.internal_search_contract import INTERNAL_SEARCH_TOOL_NAME
 from mcp_memory.mcp.internal_tools import get_internal_maintenance_tools
-
-
-def _task() -> TaskRecord:
-    return TaskRecord(
-        id="task-1",
-        task_name="ingest",
-        data={},
-        workspace_id="workspace-1",
-        status="running",
-        priority=0,
-        retries_count=0,
-        max_retries=1,
-        created_at=0.0,
-        updated_at=0.0,
-        available_at=0.0,
-        claimed_at=None,
-        started_at=None,
-        completed_at=None,
-        last_error=None,
-    )
 
 
 def test_internal_search_name_is_registered_and_dispatchable() -> None:
@@ -75,16 +53,3 @@ async def test_internal_dispatch_routes_the_registered_search_name(monkeypatch: 
 
     assert json.loads(response[0].text)["results"] == [{"memory_ref": "mem-1"}]
     assert calls == [{"query": "runtime contract"}]
-
-
-def test_ingest_prompt_mentions_the_shared_search_name() -> None:
-    """The ingest instructions name the same search tool exposed at runtime."""
-    prompt = ingest.build_ingest_agent_prompt(
-        _task(),
-        workspace_id="workspace-1",
-        batch_size=5,
-        grouping_strategy="balanced",
-        max_batches_per_run=2,
-    )
-
-    assert f"Use {INTERNAL_SEARCH_TOOL_NAME}, internal_read_memory_record" in prompt

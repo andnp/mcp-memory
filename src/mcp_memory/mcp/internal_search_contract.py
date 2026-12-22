@@ -41,15 +41,9 @@ INTERNAL_SEARCH_CONSUMERS = (
     InternalSearchConsumer(
         name="task_handlers",
         category="prompt_and_tools",
-        files=(
-            "src/mcp_memory/core/task_handlers/ingest.py",
-            "src/mcp_memory/core/task_handlers/curator_support.py",
-        ),
-        symbols=(
-            "INGEST_ALLOWED_TOOLS",
-            "CURATOR_ALLOWED_TOOLS",
-        ),
-        contract="prompt or allow the tool for ingest and curation work",
+        files=("src/mcp_memory/core/task_handlers/curator_support.py",),
+        symbols=("CURATOR_ALLOWED_TOOLS",),
+        contract="prompt or allow the tool for curation work",
     ),
     InternalSearchConsumer(
         name="analytics_and_cli",

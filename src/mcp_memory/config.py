@@ -594,7 +594,7 @@ def _default_provider_routing_data() -> dict[str, Any]:
             "memory-curator": ["copilot-strong", "copilot-mini"],
         },
         "task_classes": {
-            "ingest-system1": "cheap_agentic",
+            "ingest-system1": "cheap_json",
             "memory-curator": "premium_agentic",
             "sweeper": "deterministic",
         },
