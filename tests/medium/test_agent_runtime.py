@@ -1481,6 +1481,92 @@ async def test_ingest_handler_agentic_finalizes_ignored_verdicts_and_releases_un
     finally:
         runtime.close()
 
+
+@pytest.mark.asyncio
+async def test_ingest_handler_agentic_releases_unbacked_write_and_ignores_unclaimed_verdicts(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """A write verdict without a recorded tool call is not trusted, and verdicts for unclaimed entries have no effect."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
+    assert runtime.journal is not None
+    assert runtime.task_queue is not None
+
+    try:
+        claimed_entry = runtime.journal.record("Claimed thought the model says it created.", workspace_id=runtime.workspace_id)
+        unclaimed_entry = runtime.journal.record("Later thought outside the batch.", workspace_id=runtime.workspace_id)
+        task = runtime.task_queue.enqueue(
+            SYSTEM1_INGEST_TASK_NAME,
+            workspace_id=runtime.workspace_id,
+            data={"workspace_id": runtime.workspace_id},
+            available_at=0.0,
+            task_id="ingest-agentic-unbacked-task",
+        )
+
+        class _UnbackedAgenticProvider:
+            async def run_agent(self, prompt: str) -> AgenticRunResult:
+                await call_internal_memory_tool(
+                    runtime,
+                    "internal_get_next_ingest_batch",
+                    {"task_id": task.id, "batch_size": 1, "grouping_strategy": "fifo"},
+                )
+                return AgenticRunResult(
+                    status="success",
+                    summary="Claimed a thought and claimed to create a memory.",
+                    parsed={
+                        "response": json.dumps(
+                            {
+                                "summary": "Claimed a thought and claimed to create a memory.",
+                                "created_memory_ids": [],
+                                "meaningful_actions": 0,
+                                "entry_outcomes": [
+                                    {
+                                        "entry_id": claimed_entry.id,
+                                        "disposition": "created",
+                                        "memory_id": "memory-never-written",
+                                        "reason": "Claimed without a write.",
+                                    },
+                                    {
+                                        "entry_id": unclaimed_entry.id,
+                                        "disposition": "ignored",
+                                        "reason": "Not part of this batch.",
+                                    },
+                                ],
+                            }
+                        ),
+                        "stats": {
+                            "tools": {
+                                "totalCalls": 1,
+                                "byName": {
+                                    "mcp_mcp-memory-internal_internal_get_next_ingest_batch": {"count": 1},
+                                },
+                            }
+                        },
+                    },
+                )
+
+        result = await handle_ingest_system1_task(runtime, task, _UnbackedAgenticProvider())
+
+        pending_ids = {entry.id for entry in runtime.journal.get_pending(workspace_id=runtime.workspace_id)}
+        assert result["claimed_entry_ids"] == [claimed_entry.id]
+        assert result["recoverable_entry_ids"] == []
+        assert result["released_entry_ids"] == [claimed_entry.id]
+        assert pending_ids == {claimed_entry.id, unclaimed_entry.id}
+        assert result["entry_dispositions"] == [
+            {
+                "entry_id": claimed_entry.id,
+                "disposition": "released_unhandled",
+                "finalization_status": "released",
+            }
+        ]
+    finally:
+        runtime.close()
+
+
 @pytest.mark.asyncio
 async def test_ingest_handler_skips_agentic_provider_for_low_novelty_routed_batches(
     monkeypatch,
