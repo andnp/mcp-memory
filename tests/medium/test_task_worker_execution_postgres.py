@@ -275,7 +275,11 @@ async def test_runtime_task_worker_uses_backlog_continuation_for_completed_inges
     )
     claimed = queue.claim_next(now=10.0)
     assert claimed is not None
-    completed = queue.complete(task.id, completed_at=20.0, run_result={"meaningful_actions": 1, "pending_remaining": 1})
+    completed = queue.complete(
+        task.id,
+        completed_at=20.0,
+        run_result={"recoverable_entry_ids": [claimed_entry.id], "pending_remaining": 1},
+    )
 
     backlog_calls: list[tuple[str | None, float]] = []
 
@@ -300,11 +304,12 @@ async def test_runtime_task_worker_uses_backlog_continuation_for_completed_inges
     await worker._schedule_follow_up(
         claimed,
         completed,
-        {"meaningful_actions": 1, "pending_remaining": 1},
+        {"recoverable_entry_ids": [claimed_entry.id], "pending_remaining": 1},
     )
 
     assert claimed_entry.id > 0
     assert backlog_calls == [("workspace-a", 20.0)]
+
 
 
 @pytest.mark.asyncio

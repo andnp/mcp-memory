@@ -1163,12 +1163,11 @@ def _should_schedule_ingest_continuation(run_result: TaskRunResultSource) -> boo
     if not isinstance(run_result, Mapping):
         return False
     pending_remaining = run_result.get("pending_remaining")
-    meaningful_actions = run_result.get("meaningful_actions")
+    recoverable_entry_ids = run_result.get("recoverable_entry_ids")
     return (
         isinstance(pending_remaining, int)
         and not isinstance(pending_remaining, bool)
         and pending_remaining > 0
-        and isinstance(meaningful_actions, int)
-        and not isinstance(meaningful_actions, bool)
-        and meaningful_actions > 0
+        and isinstance(recoverable_entry_ids, list)
+        and len(recoverable_entry_ids) > 0
     )

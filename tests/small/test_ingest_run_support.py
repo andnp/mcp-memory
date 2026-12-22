@@ -38,7 +38,7 @@ def test_ingest_run_accumulator_absorbs_batch_results_and_builds_handler_payload
     assert payload["pending_remaining"] == 4
 
 
-def test_should_continue_ingest_run_requires_meaningful_work_and_pending_entries() -> None:
-    assert should_continue_ingest_run(batch_meaningful_actions=1, pending_remaining=2) is True
-    assert should_continue_ingest_run(batch_meaningful_actions=0, pending_remaining=2) is False
-    assert should_continue_ingest_run(batch_meaningful_actions=1, pending_remaining=0) is False
+def test_should_continue_ingest_run_requires_consumed_entries_and_pending_backlog() -> None:
+    assert should_continue_ingest_run(consumed_entries=1, pending_remaining=2) is True
+    assert should_continue_ingest_run(consumed_entries=0, pending_remaining=2) is False
+    assert should_continue_ingest_run(consumed_entries=1, pending_remaining=0) is False

@@ -1104,8 +1104,8 @@ class IngestRunAccumulator:
         }
 
 
-def should_continue_ingest_run(*, batch_meaningful_actions: int, pending_remaining: int) -> bool:
-    if batch_meaningful_actions <= 0:
+def should_continue_ingest_run(*, consumed_entries: int, pending_remaining: int) -> bool:
+    if consumed_entries <= 0:
         return False
     return pending_remaining > 0
 
@@ -1474,7 +1474,7 @@ async def handle_ingest_system1_task(
             run_state.absorb_batch_result(batch_result)
             pending_remaining = journal.count_by_status(workspace_id=preflight.journal_workspace_id).get("pending", 0)
             if not should_continue_ingest_run(
-                batch_meaningful_actions=int(batch_result["meaningful_actions"]),
+                consumed_entries=len(batch_result["recoverable_ids"]),
                 pending_remaining=pending_remaining,
             ):
                 break
