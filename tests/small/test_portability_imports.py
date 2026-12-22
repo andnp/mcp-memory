@@ -120,7 +120,6 @@ ALLOWED_TRANSITIONAL_CORE_IMPORTS = {
         "mcp_memory.application.memory_embedding_maintenance",
     ),
     ("task_handlers/maintenance_work_items.py", "mcp_memory.management.models"),
-    ("task_handlers/curator_support.py", "mcp_memory.integrations.memory_retrieval"),
 }
 
 

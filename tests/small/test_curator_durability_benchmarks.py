@@ -4,7 +4,6 @@ import pytest
 
 from mcp_memory.core.ports.memory import MemoryRecord
 from mcp_memory.core.task_handlers.curator_support import (
-    curator_seed_payload_item,
     retrieval_friction_flags,
 )
 
@@ -60,11 +59,8 @@ def test_transient_work_and_status_residue_are_advisory_risks(
     record = _record(title.lower().replace(" ", "-"), title=title, content=content, memory_type="journal")
 
     flags = set(retrieval_friction_flags(record))
-    payload = curator_seed_payload_item(record)
 
     assert expected_flag in flags
-    assert expected_flag in payload["retrieval_friction_flags"]
-    assert payload["retrieval_friction_flags"] == retrieval_friction_flags(record)
 
 
 def test_pure_transient_content_is_prioritized_for_cleanup() -> None:
@@ -123,10 +119,8 @@ def test_already_durable_record_has_no_durability_risk_flags() -> None:
     )
 
     flags = set(retrieval_friction_flags(record))
-    payload = curator_seed_payload_item(record)
 
     assert not {"dated_work_log", "task_completion_residue", "transient_execution_detail", "mixed_durability_content"}.intersection(flags)
-    assert payload["retrieval_friction_flags"] == retrieval_friction_flags(record)
 
 
 def test_boundary_date_without_work_log_language_is_not_transient() -> None:
