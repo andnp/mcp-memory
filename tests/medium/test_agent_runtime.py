@@ -2142,9 +2142,8 @@ def test_bootstrap_background_tasks_drains_legacy_cleanup_task_into_curator_camp
 ) -> None:
     queue = PostgresTaskQueue(db_manager)
 
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.time.time", lambda: 200.0)
     monkeypatch.setattr("mcp_memory.core.maintenance_idle.time.time", lambda: 200.0)
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.compute_recurring_jitter_seconds", lambda interval_seconds: 0.0)
+    monkeypatch.setattr("mcp_memory.core.maintenance_idle.compute_recurring_jitter_seconds", lambda interval_seconds: 0.0)
 
     legacy = queue.enqueue(
         PROJECT_MANAGER_TASK_NAME,
@@ -2401,8 +2400,8 @@ def test_bootstrap_background_tasks_respects_persistent_task_cadence(monkeypatch
     queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.time.time", lambda: 200.0)
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.compute_recurring_jitter_seconds", lambda interval_seconds: 0.0)
+    monkeypatch.setattr("mcp_memory.core.maintenance_idle.time.time", lambda: 200.0)
+    monkeypatch.setattr("mcp_memory.core.maintenance_idle.compute_recurring_jitter_seconds", lambda interval_seconds: 0.0)
 
     task = queue.enqueue(
         SWEEPER_TASK_NAME,
@@ -2426,8 +2425,8 @@ def test_bootstrap_background_tasks_uses_thirty_minute_curator_cadence(monkeypat
     queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.time.time", lambda: 20000.0)
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.compute_recurring_jitter_seconds", lambda interval_seconds: 0.0)
+    monkeypatch.setattr("mcp_memory.core.maintenance_idle.time.time", lambda: 20000.0)
+    monkeypatch.setattr("mcp_memory.core.maintenance_idle.compute_recurring_jitter_seconds", lambda interval_seconds: 0.0)
 
     task = queue.enqueue(
         CURATOR_TASK_NAME,
@@ -2452,8 +2451,8 @@ def test_bootstrap_background_tasks_refreshes_stale_recurring_cadence(monkeypatc
     queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.time.time", lambda: 1500.0)
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.compute_recurring_jitter_seconds", lambda interval_seconds: 0.0)
+    monkeypatch.setattr("mcp_memory.core.maintenance_idle.time.time", lambda: 1500.0)
+    monkeypatch.setattr("mcp_memory.core.maintenance_idle.compute_recurring_jitter_seconds", lambda interval_seconds: 0.0)
 
     completed = queue.enqueue(
         CURATOR_TASK_NAME,
@@ -2490,8 +2489,8 @@ def test_bootstrap_background_tasks_applies_jitter_to_new_recurring_tasks(monkey
     queue = PostgresTaskQueue(db_manager)
     from mcp_memory.context import ApplicationContext
 
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.time.time", lambda: 200.0)
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.compute_recurring_jitter_seconds", lambda interval_seconds: 30.0)
+    monkeypatch.setattr("mcp_memory.core.maintenance_idle.time.time", lambda: 200.0)
+    monkeypatch.setattr("mcp_memory.core.maintenance_idle.compute_recurring_jitter_seconds", lambda interval_seconds: 30.0)
 
     ctx = ApplicationContext(workspace_id="workspace-a", db_manager=db_manager, task_queue=queue)
     bootstrap_background_tasks(ctx)
@@ -2533,9 +2532,8 @@ def test_bootstrap_background_tasks_preserves_idle_paused_recurring_maintenance(
         },
     )
 
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.time.time", lambda: 5000.0)
     monkeypatch.setattr("mcp_memory.core.maintenance_idle.time.time", lambda: 5000.0)
-    monkeypatch.setattr("mcp_memory.core.agent_runtime.compute_recurring_jitter_seconds", lambda interval_seconds: 0.0)
+    monkeypatch.setattr("mcp_memory.core.maintenance_idle.compute_recurring_jitter_seconds", lambda interval_seconds: 0.0)
 
     ctx = ApplicationContext(workspace_id="workspace-a", db_manager=db_manager, task_queue=queue, journal=journal)
 

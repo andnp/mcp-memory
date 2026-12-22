@@ -21,7 +21,7 @@ from mcp_memory.core.ports.tasks import (
     TaskRunSummary,
     TaskSubmissionPort,
 )
-from mcp_memory.core.recurring_jitter import compute_recurring_jitter_seconds
+from mcp_memory.core.recurring_jitter import compute_recurring_jitter_seconds, read_recurring_jitter_seconds
 from mcp_memory.core.task_handlers import task_priority
 from mcp_memory.core.task_results import TaskRunResult
 
@@ -322,3 +322,78 @@ def _interval_seconds_from_result(task_name: str, last_result: TaskRunResult) ->
     if interval_seconds is not None:
         return interval_seconds
     return RECURRING_TASK_INTERVAL_SECONDS[task_name]
+
+
+def ensure_recurring_task_scheduled(
+    task_queue,
+    *,
+    journal,
+    task_name: str,
+    workspace_id: str | None,
+    interval_seconds: float,
+) -> None:
+    current_time = time.time()
+    summary = task_queue.summarize_task_runs([task_name], workspace_id=workspace_id)[0]
+    base_available_at = current_time
+    if summary.last_completed_at is not None:
+        base_available_at = max(summary.last_completed_at + interval_seconds, current_time)
+
+    existing = task_queue.find_open_task(task_name, workspace_id)
+    if existing is not None:
+        priority = task_priority(task_name)
+        if existing.status == "pending":
+            next_data = dict(existing.data)
+            next_available_at = None
+            needs_update = False
+            jitter_seconds = read_recurring_jitter_seconds(existing.data)
+            if jitter_seconds is None:
+                jitter_seconds = compute_recurring_jitter_seconds(interval_seconds)
+                next_data["jitter_seconds"] = jitter_seconds
+                needs_update = True
+            expected_available_at = base_available_at + jitter_seconds
+            if existing.priority != priority:
+                needs_update = True
+            if _is_recurring_task(existing.data):
+                if next_data.get("workspace_id") != workspace_id:
+                    next_data["workspace_id"] = workspace_id
+                    needs_update = True
+                if next_data.get("interval_seconds") != interval_seconds:
+                    next_data["interval_seconds"] = interval_seconds
+                    needs_update = True
+                if abs(existing.available_at - expected_available_at) > 1e-6:
+                    next_available_at = expected_available_at
+                    needs_update = True
+            if needs_update:
+                task_queue.update_pending_task(
+                    existing.id,
+                    data=next_data,
+                    available_at=next_available_at,
+                    priority=priority,
+                )
+        return
+
+    if journal is not None and should_preserve_idle_pause(summary, journal):
+        return
+
+    jitter_seconds = compute_recurring_jitter_seconds(interval_seconds)
+    expected_available_at = base_available_at + jitter_seconds
+
+    task_queue.enqueue_unique(
+        task_name=task_name,
+        workspace_id=workspace_id,
+        priority=task_priority(task_name),
+        available_at=expected_available_at,
+        data={
+            "workspace_id": workspace_id,
+            "trigger": "recurring_schedule",
+            "interval_seconds": interval_seconds,
+            "jitter_seconds": jitter_seconds,
+        },
+    )
+
+
+def _is_recurring_task(data: dict[str, object] | None) -> bool:
+    if not isinstance(data, dict):
+        return False
+    trigger = data.get("trigger")
+    return trigger in {"recurring_schedule", "recurring_follow_up"}
