@@ -50,9 +50,9 @@ VerifiedCurationAction = (
 
 LowRiskCurationAction = NormalizeMemoryAction | CreateLinkAction
 
-_MERGE_LINK_CONTEXT = "Merged into canonical memory by provider-free curation."
-_SPLIT_LINK_TYPE = "DEPENDS_ON"
-_SPLIT_LINK_CONTEXT = "Derived from a provider-free memory split."
+MERGE_LINK_CONTEXT = "Merged into canonical memory by provider-free curation."
+SPLIT_LINK_TYPE = "DEPENDS_ON"
+SPLIT_LINK_CONTEXT = "Derived from a provider-free memory split."
 
 
 class CurationVerifier:
@@ -231,8 +231,8 @@ class CurationVerifier:
                 contexts[child_id],
                 source_id=child_id,
                 target_id=str(descriptor.target_id),
-                link_type=_SPLIT_LINK_TYPE,
-                edge_context=_SPLIT_LINK_CONTEXT,
+                link_type=SPLIT_LINK_TYPE,
+                edge_context=SPLIT_LINK_CONTEXT,
             ):
                 return self._finish(current, CurationReceiptState.VERIFICATION_FAILED, "split_edge_missing")
         return self._finish(current, CurationReceiptState.VERIFIED, None)
@@ -359,7 +359,7 @@ class CurationVerifier:
                 source_id=str(action.canonical_id),
                 target_id=str(source_id),
                 link_type="SUPERSEDES",
-                edge_context=_MERGE_LINK_CONTEXT,
+                edge_context=MERGE_LINK_CONTEXT,
             ):
                 return self._finish(current, CurationReceiptState.VERIFICATION_FAILED, "merge_edge_missing")
         return self._finish(current, CurationReceiptState.VERIFIED, None)
@@ -411,8 +411,8 @@ class CurationVerifier:
                 child_context,
                 source_id=child_id,
                 target_id=str(action.target_id),
-                link_type=_SPLIT_LINK_TYPE,
-                edge_context=_SPLIT_LINK_CONTEXT,
+                link_type=SPLIT_LINK_TYPE,
+                edge_context=SPLIT_LINK_CONTEXT,
             ):
                 return self._finish(current, CurationReceiptState.VERIFICATION_FAILED, "split_edge_missing")
         return self._finish(current, CurationReceiptState.VERIFIED, None)
