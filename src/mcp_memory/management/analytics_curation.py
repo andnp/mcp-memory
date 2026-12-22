@@ -301,26 +301,6 @@ def _integer(value: object) -> int:
         return 0
 
 
-def _number(value: object) -> float:
-    if isinstance(value, bool) or value is None:
-        return 0.0
-    if not isinstance(value, (int, float, str)):
-        return 0.0
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def _optional_number(value: object) -> float | None:
-    if isinstance(value, bool) or value is None:
-        return None
-    if not isinstance(value, (int, float, str)):
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 def _json_non_negative_int(value: object) -> int:
     result = _integer(value)
     return max(result, 0)

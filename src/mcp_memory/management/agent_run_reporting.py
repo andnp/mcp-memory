@@ -283,12 +283,6 @@ def _has_persisted_summary(payload: Mapping[str, object]) -> bool:
     return isinstance(raw_summary, str) and bool(raw_summary.strip())
 
 
-def format_result_summary(result: TaskResultSource) -> str | None:
-    if isinstance(result, TaskRunResult):
-        return result.summary
-    return coerce_task_result_view(result).summary
-
-
 def extract_run_result_metadata(result: TaskResultSource) -> RunResultMetadataPayload:
     return coerce_task_result_view(result).metadata_copy()
 

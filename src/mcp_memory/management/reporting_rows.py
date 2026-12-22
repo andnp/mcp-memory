@@ -574,14 +574,6 @@ class ProviderUsageRow:
 
 
 @dataclass(frozen=True)
-class AiConversationRow:
-    provider_key: str
-    completed_at: float
-    response_text: str | None = None
-    parsed_json: str | None = None
-
-
-@dataclass(frozen=True)
 class RuntimeLogRow:
     logger_name: str
     level: str
@@ -747,15 +739,6 @@ def adapt_provider_usage_row(row: Mapping[str, object]) -> ProviderUsageRow:
         reason_category=_optional_str(row, "reason_category"),
         reason_code=_optional_str(row, "reason_code"),
         retry_delay_seconds=_optional_float(row, "retry_delay_seconds"),
-    )
-
-
-def adapt_ai_conversation_row(row: Mapping[str, object]) -> AiConversationRow:
-    return AiConversationRow(
-        provider_key=_require_str(row, "provider_key"),
-        completed_at=_require_float(row, "completed_at"),
-        response_text=_optional_str(row, "response_text"),
-        parsed_json=_optional_str(row, "parsed_json"),
     )
 
 
@@ -1197,27 +1180,6 @@ def count_recent_memory_updates(
     if count_fn is None:
         return 0
     return int(count_fn(cutoff.isoformat(), workspace_id=workspace_id))
-
-
-def list_ai_conversation_rows_since(
-    db_manager,
-    *,
-    cutoff: float,
-    upper_bound: float,
-    workspace_id: str | None,
-    query_adapter: ManagementQueryAdapter | None = None,
-) -> list[AiConversationRow]:
-    if db_manager is None:
-        return []
-    query = (
-        "SELECT provider_key, completed_at, response_text, parsed_json "
-        "FROM ai_conversations WHERE completed_at >= ? AND completed_at <= ?"
-    )
-    params: list[object] = [cutoff, upper_bound]
-    if workspace_id is not None:
-        query += " AND workspace_id = ?"
-        params.append(workspace_id)
-    return [adapt_ai_conversation_row(row) for row in _fetchall_rows(db_manager, query, params, query_adapter=query_adapter)]
 
 
 def list_runtime_log_rows_since(
