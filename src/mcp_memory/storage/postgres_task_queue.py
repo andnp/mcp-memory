@@ -226,6 +226,35 @@ class PostgresTaskQueue:
             connection.commit()
         return self.get_task(task_id)
 
+    def pause_agent(self, task_name: str) -> bool:
+        if self._sessions is None:
+            raise RuntimeError("task_queue_unavailable")
+        normalized_name = _normalized_task_name(task_name)
+        with self._sessions.open_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO paused_agents (task_name, paused_at) VALUES (%s, %s) "
+                    "ON CONFLICT (task_name) DO NOTHING RETURNING task_name",
+                    (normalized_name, time.time()),
+                )
+                created = cursor.fetchone() is not None
+            connection.commit()
+        return created
+
+    def resume_agent(self, task_name: str) -> bool:
+        if self._sessions is None:
+            raise RuntimeError("task_queue_unavailable")
+        normalized_name = _normalized_task_name(task_name)
+        with self._sessions.open_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "DELETE FROM paused_agents WHERE task_name = %s RETURNING task_name",
+                    (normalized_name,),
+                )
+                resumed = cursor.fetchone() is not None
+            connection.commit()
+        return resumed
+
     def complete(
         self,
         task_id: str,
