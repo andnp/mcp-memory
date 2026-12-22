@@ -382,13 +382,6 @@ class RunResultMetadataPayload(BaseModel):
     work_items_per_provider_call: float | None = None
     mutations_per_provider_call: float | None = None
     tool_calls_per_provider_call: float | None = None
-    quality_evidence_runs: int = 0
-    useful_work_count: int = 0
-    retrieval_regression_count: int = 0
-    zero_result_change: int = 0
-    quality_acceptance_met: bool | None = None
-    quality_neutral_count: int = 0
-    quality_rejected_count: int = 0
     provider_failure_classification: str | None = None
     curation_outcome: str | None = None
 
@@ -489,14 +482,6 @@ class SelectionStrategyUtilityPayload(BaseModel):
     mutations_per_tool_call: float | None = None
     no_op_runs: int = 0
     no_op_rate: float = 0.0
-    quality_evidence_runs: int = 0
-    useful_work_count: int = 0
-    retrieval_regression_count: int = 0
-    zero_result_change: int = 0
-    productive_mutations: int = 0
-    quality_pass_runs: int = 0
-    quality_failure_runs: int = 0
-    unobserved_runs: int = 0
     provider_failure_runs: int = 0
 
 

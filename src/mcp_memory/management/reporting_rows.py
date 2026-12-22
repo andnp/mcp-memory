@@ -233,30 +233,6 @@ def _build_run_result_metadata(result: JsonObject) -> RunResultMetadataPayload:
     mutations = _coerce_int(result.get("mutations"))
     if mutations is None:
         mutations = _sum_mutation_outcome(mutation_outcome)
-    quality_evidence = _curation_campaign_value(result, "quality_evidence")
-    quality_records = quality_evidence if isinstance(quality_evidence, list) else []
-    useful_work_count = sum(1 for item in quality_records if isinstance(item, Mapping) and item.get("useful_work") is True)
-    quality_acceptance_values = [
-        item.get("acceptance_met")
-        for item in quality_records
-        if isinstance(item, Mapping) and isinstance(item.get("acceptance_met"), bool)
-    ]
-    quality_neutral_count = sum(
-        1
-        for item in quality_records
-        if isinstance(item, Mapping) and item.get("neutral_reason") is not None
-    )
-    quality_rejected_count = sum(1 for value in quality_acceptance_values if value is False)
-    retrieval_regression_count = sum(
-        max(_coerce_int(item.get("retrieval_regression_count")) or 0, 0)
-        for item in quality_records
-        if isinstance(item, Mapping)
-    )
-    zero_result_change = sum(
-        _coerce_int(item.get("zero_result_change")) or 0
-        for item in quality_records
-        if isinstance(item, Mapping)
-    )
     return RunResultMetadataPayload(
         requested_strategy=_coerce_str(result.get("requested_strategy")),
         strategy_used=_coerce_str(result.get("strategy_used")),
@@ -288,17 +264,6 @@ def _build_run_result_metadata(result: JsonObject) -> RunResultMetadataPayload:
         work_items_per_provider_call=_ratio_or_none(claimed_work_item_count, provider_calls_used),
         mutations_per_provider_call=_ratio_or_none(mutations, provider_calls_used),
         tool_calls_per_provider_call=_ratio_or_none(tool_calls_executed, provider_calls_used),
-        quality_evidence_runs=len(quality_records),
-        useful_work_count=useful_work_count,
-        retrieval_regression_count=retrieval_regression_count,
-        zero_result_change=zero_result_change,
-        quality_acceptance_met=(
-            all(quality_acceptance_values)
-            if quality_acceptance_values and len(quality_acceptance_values) == len(quality_records)
-            else None
-        ),
-        quality_neutral_count=quality_neutral_count,
-        quality_rejected_count=quality_rejected_count,
         provider_failure_classification=_coerce_str(result.get("provider_failure_classification")),
         curation_outcome=_coerce_str(result.get("curation_outcome")),
     )
