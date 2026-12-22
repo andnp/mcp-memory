@@ -8,6 +8,10 @@ from datetime import UTC, datetime
 from typing import cast
 from uuid import uuid4
 
+from mcp_memory.core.ingest_provenance import (
+    INGEST_APPENDED_ENTRY_IDS_METADATA_KEY,
+    INGEST_SOURCE_ENTRY_IDS_METADATA_KEY,
+)
 from mcp_memory.core.ports.memory import (
     _DEFAULT_CANDIDATE_LIMIT,
     _DEFAULT_LOW_SUPPORT_MAX,
@@ -390,6 +394,31 @@ class PostgresRelationalMemoryRepository:
                 )
                 row = cursor.fetchone()
                 return None if row is None else str(row[0])
+
+    def find_ingested_memory_ids(self, recorded_at_by_entry_id: Mapping[int, float]) -> dict[int, str]:
+        with self._sessions.open_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT source.entry_id, memories.id, memories.updated_at
+                    FROM memories CROSS JOIN LATERAL jsonb_array_elements_text(
+                        COALESCE(metadata->%s, '[]'::jsonb) || COALESCE(metadata->%s, '[]'::jsonb)
+                    ) AS source(entry_id)
+                    WHERE memories.status = 'active' AND source.entry_id = ANY(%s)
+                    """,
+                    (
+                        INGEST_SOURCE_ENTRY_IDS_METADATA_KEY,
+                        INGEST_APPENDED_ENTRY_IDS_METADATA_KEY,
+                        [str(entry_id) for entry_id in recorded_at_by_entry_id],
+                    ),
+                )
+                rows = cursor.fetchall()
+        # A memory last written before the thought was recorded holds a reused journal id.
+        return {
+            int(str(entry_id)): str(memory_id)
+            for entry_id, memory_id, updated_at in rows
+            if datetime.fromisoformat(str(updated_at)).timestamp() >= recorded_at_by_entry_id[int(str(entry_id))]
+        }
 
     def _require_memory_id(self, memory_id: str) -> str:
         resolved_memory_id = self.resolve_memory_id(memory_id)
