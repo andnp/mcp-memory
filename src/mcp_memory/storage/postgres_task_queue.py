@@ -8,7 +8,7 @@ from typing import Any
 from uuid import uuid4
 
 from mcp_memory.core.maintenance_schedule import BACKGROUND_CLEANUP_TASK_NAMES
-from mcp_memory.core.ports.tasks import TaskRecord, TaskRunRecord, TaskRunSummary
+from mcp_memory.core.ports.tasks import PausedAgentRecord, TaskRecord, TaskRunRecord, TaskRunSummary
 from mcp_memory.core.task_results import TaskRunResultSource, coerce_task_run_result
 from mcp_memory.storage.session import DbConnectionLike, SessionManager
 
@@ -254,6 +254,15 @@ class PostgresTaskQueue:
                 resumed = cursor.fetchone() is not None
             connection.commit()
         return resumed
+
+    def list_paused_agents(self) -> list[PausedAgentRecord]:
+        if self._sessions is None:
+            return []
+        with self._sessions.open_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT task_name, paused_at FROM paused_agents ORDER BY task_name")
+                rows = cursor.fetchall()
+        return [PausedAgentRecord(task_name=str(row[0]), paused_at=_as_float(row[1])) for row in rows]
 
     def complete(
         self,

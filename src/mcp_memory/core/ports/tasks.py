@@ -79,6 +79,12 @@ class TaskRunSummary:
     total_lines_compressed: int = 0
 
 
+@dataclass(frozen=True)
+class PausedAgentRecord:
+    task_name: str
+    paused_at: float
+
+
 @runtime_checkable
 class TaskSubmissionPort(Protocol):
     def enqueue(self, task_name: str, data: dict[str, Any] | None = None, workspace_id: str | None = None, priority: int = 100, max_retries: int = 3, available_at: float | None = None, task_id: str | None = None) -> TaskRecord: ...
