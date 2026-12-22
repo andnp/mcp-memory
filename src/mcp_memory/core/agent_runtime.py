@@ -31,12 +31,10 @@ from mcp_memory.core.task_handlers import (
     handle_memory_curator_task,
     handle_sweeper_task,
 )
-from mcp_memory.core.task_policy import DEFAULT_AGENTIC_TASK_NAMES
 from mcp_memory.core.task_worker import RuntimeTaskWorker
 
 logger = logging.getLogger(__name__)
 
-AGENTIC_TASK_NAMES = set(DEFAULT_AGENTIC_TASK_NAMES)
 DEFAULT_RUNTIME_TASK_RETRY_DELAY_SECONDS = 300.0
 
 
@@ -56,8 +54,7 @@ def build_runtime_task_worker(
         if provider is not None
         else capabilities.provider.ai_json_provider
     )
-    active_agentic_provider = capabilities.provider.ai_agent_provider
-    handlers = build_default_task_handlers(active_json_provider, active_agentic_provider, provider_selection_inputs=provider_selection_inputs)
+    handlers = build_default_task_handlers(active_json_provider, provider_selection_inputs=provider_selection_inputs)
     expected_handlers = {
         SYSTEM1_INGEST_TASK_NAME,
         EMBEDDING_REPAIR_TASK_NAME,
@@ -81,7 +78,7 @@ def build_runtime_task_worker(
     return RuntimeTaskWorker(
         runtime_context,
         handlers=handlers,
-        handler_factory=lambda: build_default_task_handlers(active_json_provider, active_agentic_provider, provider_selection_inputs=provider_selection_inputs),
+        handler_factory=lambda: build_default_task_handlers(active_json_provider, provider_selection_inputs=provider_selection_inputs),
         poll_interval_seconds=0.05,
         retry_delay_seconds=DEFAULT_RUNTIME_TASK_RETRY_DELAY_SECONDS,
         curation_reconciler=(
@@ -110,13 +107,12 @@ def _maintenance_reads_for_reconciliation(
 
 def build_default_task_handlers(
     provider: Any = None,
-    agentic_provider: Any = None,
     *,
     provider_selection_inputs: ProviderSelectionInputs | None = None,
 ) -> dict[str, Callable[[Any, TaskRecord], Any]]:
     def scoped(ctx: ProviderSelectionContext, task_name: str, task: TaskRecord):
         inputs = provider_selection_inputs or _provider_selection_inputs_from_context(ctx)
-        return _provider_for_task_inputs(inputs, provider, agentic_provider, task_name, task)
+        return _provider_for_task_inputs(inputs, provider, task_name, task)
 
     return {
         SYSTEM1_INGEST_TASK_NAME: lambda ctx, task: handle_ingest_system1_task(ctx, task, scoped(ctx, SYSTEM1_INGEST_TASK_NAME, task)),
@@ -142,14 +138,12 @@ def _provider_selection_inputs_from_context(
     )
 
 
-def _provider_for_task_inputs(inputs: ProviderSelectionInputs, provider: Any, agentic_provider: Any, task_name: str, task: TaskRecord):
+def _provider_for_task_inputs(inputs: ProviderSelectionInputs, provider: Any, task_name: str, task: TaskRecord):
     selected = select_provider_for_inputs(
         inputs,
         provider,
-        agentic_provider,
         task_name,
         task,
-        agentic_task_names=AGENTIC_TASK_NAMES,
     )
     if selected is None:
         return None
@@ -159,8 +153,8 @@ def _provider_for_task_inputs(inputs: ProviderSelectionInputs, provider: Any, ag
     return selected
 
 
-def _provider_for_task(ctx: ProviderSelectionContext, provider: Any, agentic_provider: Any, task_name: str, task: TaskRecord):
-    return _provider_for_task_inputs(_provider_selection_inputs_from_context(ctx), provider, agentic_provider, task_name, task)
+def _provider_for_task(ctx: ProviderSelectionContext, provider: Any, task_name: str, task: TaskRecord):
+    return _provider_for_task_inputs(_provider_selection_inputs_from_context(ctx), provider, task_name, task)
 
 
 def bootstrap_background_tasks(

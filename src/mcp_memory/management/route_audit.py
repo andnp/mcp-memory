@@ -6,7 +6,7 @@ from mcp_memory.core.provider_policy import (
     select_provider_for_request,
 )
 from mcp_memory.core.task_handlers import TRIGGERABLE_BACKGROUND_TASK_NAMES
-from mcp_memory.core.task_policy import DEFAULT_AGENTIC_TASK_NAMES, task_class_for_task
+from mcp_memory.core.task_policy import task_class_for_task
 from mcp_memory.management.models import ProviderUsagePayload, TaskRouteAuditPayload
 
 
@@ -17,7 +17,6 @@ def build_task_route_audit(
     provider_usage_repo,
     provider_usage_rows: list[ProviderUsagePayload],
     ai_json_provider,
-    ai_agent_provider,
     ai_provider_registry,
 ) -> list[TaskRouteAuditPayload]:
     task_names = [*TRIGGERABLE_BACKGROUND_TASK_NAMES]
@@ -42,28 +41,18 @@ def build_task_route_audit(
     audits: list[TaskRouteAuditPayload] = []
     for task_name in task_names:
         task_class = task_class_for_task(config, task_name)
-        execution_kind = (
-            "agentic"
-            if task_class in {"cheap_agentic", "premium_agentic"}
-            else "deterministic" if task_class == "deterministic" else "json"
-        )
+        execution_kind = "deterministic" if task_class == "deterministic" else "json"
         configured_routes = _configured_routes_for_task(config, task_name, execution_kind=execution_kind)
         selected = _select_provider_for_audit(
             config=config,
             workspace_id=workspace_id,
             ai_provider_registry=ai_provider_registry,
             ai_json_provider=ai_json_provider,
-            ai_agent_provider=ai_agent_provider,
             task_name=task_name,
         )
         selected_provider_key = None if selected is None else getattr(selected, "_provider_key", None)
         selected_model_name = None if selected is None else getattr(selected, "_model_name", None)
         underlying_provider = None if selected is None else getattr(selected, "_provider", None)
-        supports_agentic = None
-        if selected is not None:
-            supports_agentic_method = getattr(selected, "supports_agentic", None)
-            if callable(supports_agentic_method):
-                supports_agentic = bool(supports_agentic_method())
         recent = provider_usage_repo.list_conversations(task_name=task_name, limit=1)
         recent_record = recent[0] if recent else None
         recent_success_count, recent_failure_count = usage_by_task.get(task_name, (0, 0))
@@ -80,7 +69,6 @@ def build_task_route_audit(
                 resolved_provider_key=selected_provider_key,
                 resolved_model_name=selected_model_name,
                 resolved_provider_type=None if underlying_provider is None else type(underlying_provider).__name__,
-                resolved_supports_agentic=supports_agentic,
                 recent_provider_key=(None if recent_record is None else recent_record.provider_key) or (None if usage_fallback is None else usage_fallback[0]),
                 recent_model_name=(None if recent_record is None else recent_record.model_name) or (None if usage_fallback is None else usage_fallback[1]),
                 recent_status=None if recent_record is None else recent_record.status,
@@ -100,8 +88,6 @@ def _configured_routes_for_task(config, task_name: str, *, execution_kind: str) 
         return []
     if task_name in routing.task_routes:
         return list(routing.task_routes[task_name])
-    if execution_kind == "agentic":
-        return list(routing.default_agentic_route)
     return list(routing.default_json_route)
 
 
@@ -111,7 +97,6 @@ def _select_provider_for_audit(
     workspace_id: str | None,
     ai_provider_registry,
     ai_json_provider,
-    ai_agent_provider,
     task_name: str,
 ):
     return select_provider_for_request(
@@ -120,12 +105,10 @@ def _select_provider_for_audit(
             ai_provider_registry=ai_provider_registry,
         ),
         ai_json_provider,
-        ai_agent_provider,
         ProviderSelectionRequest(
             task_name=task_name,
             task_id=f"audit:{task_name}",
             workspace_id=workspace_id,
         ),
-        agentic_task_names=set(DEFAULT_AGENTIC_TASK_NAMES),
         record_admission_skips=False,
     )

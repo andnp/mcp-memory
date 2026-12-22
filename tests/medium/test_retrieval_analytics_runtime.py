@@ -144,7 +144,6 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
             model_prices=DEFAULT_MODEL_PRICES,
             config=runtime.config,
             ai_json_provider=runtime.ai_json_provider,
-            ai_agent_provider=runtime.ai_agent_provider,
             ai_provider_registry=runtime.ai_provider_registry,
             relational_search=runtime.relational_search,
             window_hours=24,

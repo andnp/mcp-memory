@@ -333,7 +333,6 @@ def test_provider_for_task_accepts_provider_selection_capability_view() -> None:
     selected = _provider_for_task(
         _ProviderSelectionContextStub(),
         provider,
-        None,
         CURATOR_TASK_NAME,
         task,
     )
@@ -1364,19 +1363,17 @@ async def test_runtime_does_not_construct_provider_registry_during_tests(
             workspace_id=runtime.workspace_id,
             data={"workspace_id": runtime.workspace_id},
             available_at=0.0,
-            task_id=f"copilot-agentic-route-{task_name}",
+            task_id=f"copilot-route-{task_name}",
         )
 
         selected = _provider_for_task(
             runtime,
             runtime.ai_json_provider,
-            runtime.ai_agent_provider,
             task_name,
             task,
         )
 
         assert runtime.ai_json_provider is None
-        assert runtime.ai_agent_provider is None
         assert runtime.ai_provider_registry == {}
         assert selected is None
     finally:

@@ -576,9 +576,7 @@ def test_ensure_postgres_schema_skips_optional_vector_column_when_extension_is_u
 def test_build_provider_registry_uses_backend_capabilities_for_postgres(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("MCP_MEMORY_TEST_MODE", raising=False)
     json_provider = SimpleNamespace(provider_name="Gemini CLI")
-    agentic_provider = SimpleNamespace(provider_name="Gemini CLI Agent")
     monkeypatch.setattr("mcp_memory.mcp.runtime.build_json_ai_provider", lambda *args, **kwargs: json_provider)
-    monkeypatch.setattr("mcp_memory.mcp.runtime.build_agentic_ai_provider", lambda *args, **kwargs: agentic_provider)
     monkeypatch.setattr("mcp_memory.mcp.runtime._provider_command_available", lambda provider: True)
 
     spec = WorkspaceRuntimeSpec(
@@ -630,11 +628,8 @@ def test_build_provider_registry_uses_backend_capabilities_for_postgres(tmp_path
     )
 
     assert set(registry) == {"copilot-mini"}
-    assert set(registry["copilot-mini"]) == {"json", "agentic"}
+    assert set(registry["copilot-mini"]) == {"json"}
     json_instrumented = registry["copilot-mini"]["json"]
-    agentic_instrumented = registry["copilot-mini"]["agentic"]
     assert isinstance(json_instrumented, InstrumentedAIProvider)
-    assert isinstance(agentic_instrumented, InstrumentedAIProvider)
     assert json_instrumented._task_queue is None
-    assert agentic_instrumented._task_queue is None
     assert json_instrumented._task_execution_attempts is storage.task_execution_attempts

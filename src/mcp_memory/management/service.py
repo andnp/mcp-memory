@@ -179,7 +179,6 @@ class ManagementService:
             )
         )
         self._ai_json_provider = provider.ai_json_provider
-        self._ai_agent_provider = provider.ai_agent_provider
         self._ai_provider_registry = provider.ai_provider_registry or {}
         self._analytics_service = AnalyticsService(
             AnalyticsServiceDependencies(
@@ -189,7 +188,6 @@ class ManagementService:
                 provider_usage_repo=self._provider_usage,
                 config=self._config,
                 ai_json_provider=self._ai_json_provider,
-                ai_agent_provider=self._ai_agent_provider,
                 ai_provider_registry=self._ai_provider_registry,
                 relational_search=self._relational_search,
                 model_prices=(

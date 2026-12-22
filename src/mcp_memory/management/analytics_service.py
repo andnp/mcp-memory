@@ -81,7 +81,6 @@ class AnalyticsServiceDependencies:
     provider_usage_repo: Any
     config: Any
     ai_json_provider: Any
-    ai_agent_provider: Any
     ai_provider_registry: Any
     relational_search: MemorySearchPort | None
     model_prices: dict[str, ModelPrice]
@@ -143,7 +142,6 @@ class AnalyticsService:
             model_prices=dependencies.model_prices,
             config=dependencies.config,
             ai_json_provider=dependencies.ai_json_provider,
-            ai_agent_provider=dependencies.ai_agent_provider,
             ai_provider_registry=dependencies.ai_provider_registry,
             relational_search=dependencies.relational_search,
             search_health=dependencies.search_health,

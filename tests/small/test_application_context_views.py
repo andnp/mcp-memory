@@ -49,7 +49,6 @@ def test_task_runtime_view_exposes_only_runtime_capabilities() -> None:
         curation_action_store=action_store,
         direct_mutation_evidence=direct_evidence,
         ai_json_provider="json",
-        ai_agent_provider="agent",
         provider_policy_events="events",
         journal="journal",
         internal_tool_call_tracker=tracker,

@@ -189,7 +189,6 @@ def build_nerd_metrics(
     model_prices: dict[str, ModelPrice],
     config,
     ai_json_provider,
-    ai_agent_provider,
     ai_provider_registry,
     relational_search,
     search_health: SearchHealthPort | None = None,
@@ -316,7 +315,6 @@ def build_nerd_metrics(
         provider_usage_repo=provider_usage_repo,
         provider_usage_rows=provider_usage,
         ai_json_provider=ai_json_provider,
-        ai_agent_provider=ai_agent_provider,
         ai_provider_registry=ai_provider_registry,
     )
     provider_policy = build_provider_policy_rollups(

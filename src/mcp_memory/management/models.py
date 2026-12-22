@@ -1049,7 +1049,6 @@ class TaskRouteAuditPayload(BaseModel):
     resolved_provider_key: str | None = None
     resolved_model_name: str | None = None
     resolved_provider_type: str | None = None
-    resolved_supports_agentic: bool | None = None
     recent_provider_key: str | None = None
     recent_model_name: str | None = None
     recent_status: str | None = None

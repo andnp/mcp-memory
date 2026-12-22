@@ -607,7 +607,6 @@ export interface TaskRouteAudit {
   resolved_provider_key: string | null;
   resolved_model_name: string | null;
   resolved_provider_type: string | null;
-  resolved_supports_agentic: boolean | null;
   recent_provider_key: string | null;
   recent_model_name: string | null;
   recent_status: string | null;

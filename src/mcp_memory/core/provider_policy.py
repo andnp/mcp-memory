@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, cast
+from typing import Any
 
 from mcp_memory.config import Config
 from mcp_memory.core.ports.providers import ProviderPolicyEventPort
@@ -33,56 +32,11 @@ class ProviderSelectionRequest:
     workspace_id: str | None = None
 
 
-class AgenticRouteFailoverProvider:
-    def __init__(self, providers: list[Any], *, route_keys: list[str], task_name: str) -> None:
-        self._providers = list(providers)
-        self._route_keys = list(route_keys)
-        self._task_name = task_name
-        self._provider_key = getattr(self._providers[0], "_provider_key", None) if self._providers else None
-
-    def supports_agentic(self) -> bool:
-        return True
-
-    async def run_agent(self, prompt: str):
-        last_error: Exception | None = None
-        for index, provider in enumerate(self._providers):
-            run_agent = getattr(provider, "run_agent", None)
-            if not callable(run_agent):
-                continue
-            try:
-                return await cast(Callable[[str], Awaitable[Any]], run_agent)(prompt)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                last_error = exc
-                if not _is_same_run_failover_eligible_error(exc) or index >= len(self._providers) - 1:
-                    raise
-                logger.warning(
-                    "Agentic provider route failed during run_agent; attempting next configured route",
-                    extra={
-                        "task_name": self._task_name,
-                        "failed_route_key": self._route_keys[index],
-                        "next_route_key": self._route_keys[index + 1],
-                        "error": str(exc),
-                    },
-                )
-        if last_error is not None:
-            raise last_error
-        raise RuntimeError("agentic_provider_not_configured")
-
-    def __getattr__(self, name: str) -> Any:
-        if not self._providers:
-            raise AttributeError(name)
-        return getattr(self._providers[0], name)
-
-
 def select_provider_for_request(
     inputs: ProviderSelectionInputs,
     provider: Any,
-    agentic_provider: Any,
     request: ProviderSelectionRequest,
     *,
-    agentic_task_names: set[str],
     record_admission_skips: bool = True,
 ):
     task_name = request.task_name
@@ -91,12 +45,9 @@ def select_provider_for_request(
 
     registry = inputs.ai_provider_registry or {}
     routing = None if inputs.config is None else inputs.config.provider_routing
-    prefer_agentic = task_name in agentic_task_names
-
     candidate_route_keys = _candidate_route_keys_for_task(
         routing=routing,
         task_name=task_name,
-        prefer_agentic=prefer_agentic,
     )
 
     if candidate_route_keys:
@@ -105,14 +56,11 @@ def select_provider_for_request(
             extra={"task_name": task_name, "candidate_routes": candidate_route_keys},
         )
         found_routed_provider = False
-        first_routed_provider = None
-        routed_agentic_providers: list[Any] = []
-        routed_agentic_route_keys: list[str] = []
         for route_key in candidate_route_keys:
             bundle = registry.get(route_key)
             if not isinstance(bundle, dict):
                 continue
-            selected_provider = select_provider_from_bundle(bundle, prefer_agentic=prefer_agentic)
+            selected_provider = bundle.get("json")
             if selected_provider is None:
                 continue
             found_routed_provider = True
@@ -124,7 +72,6 @@ def select_provider_for_request(
                     candidate_route_keys,
                     route_key,
                     registry=registry,
-                    prefer_agentic=prefer_agentic,
                 ),
             )
             admission = _provider_admission_decision(selected_provider)
@@ -150,24 +97,7 @@ def select_provider_for_request(
                     },
                 )
                 continue
-            if first_routed_provider is None:
-                first_routed_provider = bound_provider
-                if not prefer_agentic or not _supports_agentic_execution(bound_provider):
-                    return first_routed_provider
-                routed_agentic_providers.append(bound_provider)
-                routed_agentic_route_keys.append(route_key)
-                continue
-            if prefer_agentic and _supports_agentic_execution(bound_provider):
-                routed_agentic_providers.append(bound_provider)
-                routed_agentic_route_keys.append(route_key)
-        if first_routed_provider is not None:
-            if len(routed_agentic_providers) > 1:
-                return AgenticRouteFailoverProvider(
-                    routed_agentic_providers,
-                    route_keys=routed_agentic_route_keys,
-                    task_name=task_name,
-                )
-            return first_routed_provider
+            return bound_provider
         if found_routed_provider:
             warning_suppressed = _log_provider_warning_once(
                 "Provider routing exhausted all configured routes",
@@ -186,12 +116,10 @@ def select_provider_for_request(
             return None
 
     selected_provider = provider
-    if prefer_agentic and agentic_provider is not None:
-        selected_provider = agentic_provider
     if selected_provider is None:
         logger.warning(
             "No provider available for task after routing and legacy fallback",
-            extra={"task_name": task_name, "prefer_agentic": prefer_agentic},
+            extra={"task_name": task_name},
         )
         return None
     admission = _provider_admission_decision(selected_provider)
@@ -225,23 +153,18 @@ def select_provider_for_request(
 def select_provider_for_inputs(
     inputs: ProviderSelectionInputs,
     provider: Any,
-    agentic_provider: Any,
     task_name: str,
     task: TaskRecord,
-    *,
-    agentic_task_names: set[str],
 ):
     return select_provider_for_request(
         inputs,
         provider,
-        agentic_provider,
         ProviderSelectionRequest(
             task_name=task_name,
             task_id=task.id,
             execution_epoch=task.execution_epoch,
             workspace_id=task.workspace_id,
         ),
-        agentic_task_names=agentic_task_names,
     )
 
 
@@ -265,27 +188,6 @@ def _record_admission_skip(provider: Any, admission: ProviderAdmissionDecision) 
     recorder = getattr(provider, "record_admission_skip", None)
     if callable(recorder):
         recorder(admission)
-
-
-def select_provider_from_bundle(bundle: Mapping[str, object], *, prefer_agentic: bool):
-    if prefer_agentic and bundle.get("agentic") is not None:
-        return bundle.get("agentic")
-    if bundle.get("json") is not None:
-        return bundle.get("json")
-    return bundle.get("agentic")
-
-
-def _supports_agentic_execution(provider: Any) -> bool:
-    run_agent = getattr(provider, "run_agent", None)
-    supports_agentic = getattr(provider, "supports_agentic", None)
-    return callable(run_agent) and (not callable(supports_agentic) or bool(supports_agentic()))
-
-
-def _is_same_run_failover_eligible_error(exc: Exception) -> bool:
-    if bool(getattr(exc, "same_run_failover_eligible", False)):
-        return True
-    retry_delay_seconds = getattr(exc, "retry_delay_seconds", None)
-    return not isinstance(retry_delay_seconds, (int, float))
 
 
 def bind_provider_context(selected_provider: Any, *, request: ProviderSelectionRequest):
@@ -320,33 +222,23 @@ def _has_later_route(
     route_key: str,
     *,
     registry: Mapping[str, Mapping[str, object]],
-    prefer_agentic: bool,
 ) -> bool:
     try:
         index = candidate_route_keys.index(route_key)
     except ValueError:
         return False
     return any(
-        select_provider_from_bundle(registry.get(key, {}), prefer_agentic=prefer_agentic) is not None
+        registry.get(key, {}).get("json") is not None
         for key in candidate_route_keys[index + 1 :]
     )
 
 
-def _candidate_route_keys_for_task(
-    *,
-    routing,
-    task_name: str,
-    prefer_agentic: bool,
-) -> list[str]:
+def _candidate_route_keys_for_task(*, routing, task_name: str) -> list[str]:
     if routing is None:
         return []
     if task_name in routing.task_routes:
         return routing.task_routes[task_name]
-    if prefer_agentic and routing.default_agentic_route:
-        return routing.default_agentic_route
-    if not prefer_agentic and routing.default_json_route:
-        return routing.default_json_route
-    return []
+    return routing.default_json_route
 
 
 def _record_provider_policy_event(

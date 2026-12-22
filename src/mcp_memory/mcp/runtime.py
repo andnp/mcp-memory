@@ -29,7 +29,7 @@ from mcp_memory.context import (
 )
 from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.ports.tasks import TaskQueue
-from mcp_memory.core.providers import build_agentic_ai_provider, build_json_ai_provider
+from mcp_memory.core.providers import build_json_ai_provider
 from mcp_memory.core.providers.instrumented import InstrumentedAIProvider
 from mcp_memory.core.storage import ensure_memory_dirs
 from mcp_memory.daemon_ports import WritebackDependencies
@@ -242,7 +242,6 @@ def create_runtime_composition(
     )
     default_bundle = {} if default_profile_key is None else provider_registry.get(default_profile_key, {})
     ai_json_provider = default_bundle.get("json")
-    ai_agent_provider = default_bundle.get("agentic")
     context = ApplicationContext(
         config=spec.config,
         workspace_id=workspace_id,
@@ -260,7 +259,6 @@ def create_runtime_composition(
         direct_mutation_evidence=storage.direct_mutation_evidence,
         mutation_history=storage.mutation_history,
         ai_json_provider=ai_json_provider,
-        ai_agent_provider=ai_agent_provider,
         ai_provider_registry=provider_registry,
         provider_usage=storage.provider_usage,
         runtime_logs=storage.runtime_logs,
@@ -392,24 +390,6 @@ def _build_provider_registry(
                 usage_repository=usage_repository,
                 provider_key=profile_key,
                 provider_name=getattr(json_provider, "provider_name", profile_key),
-                model_name=ai_config.model,
-                workspace_id=workspace_id,
-                task_queue=provider_task_queue,
-                task_execution_attempts=task_execution_attempts,
-                budget_key=profile_key,
-                daily_call_limit=budget_limit,
-                model_burst_call_limit=config.provider_routing.model_burst_call_limit,
-                model_burst_window_seconds=config.provider_routing.model_burst_window_seconds,
-                provider_trust_class=ai_config.provider_trust_class,
-                provider_allowlisted=ai_config.provider_allowlisted,
-            )
-        agentic_provider = build_agentic_ai_provider(ai_config, workspace_root)
-        if agentic_provider is not None and _provider_command_available(agentic_provider):
-            bundle["agentic"] = InstrumentedAIProvider(
-                agentic_provider,
-                usage_repository=usage_repository,
-                provider_key=f"{profile_key}:agentic",
-                provider_name=getattr(agentic_provider, "provider_name", f"{profile_key}:agentic"),
                 model_name=ai_config.model,
                 workspace_id=workspace_id,
                 task_queue=provider_task_queue,

@@ -21,7 +21,7 @@ from mcp_memory.core.ports.providers import (
 )
 from mcp_memory.core.ports.tasks import TaskQueue
 from mcp_memory.core.ports.work_items import WorkItemRepository
-from mcp_memory.core.providers.interfaces import AgenticTaskProvider, JSONTaskProvider
+from mcp_memory.core.providers.interfaces import JSONTaskProvider
 
 TaskQueueProtocol = TaskQueue
 
@@ -50,7 +50,6 @@ class MemoryPipelineContext(Protocol):
 class ManagementContext(MemoryPipelineContext, Protocol):
     read_cache: Any
     ai_json_provider: Any
-    ai_agent_provider: Any
     ai_provider_registry: dict[str, Any] | None
     provider_usage: Any
     runtime_logs: Any
@@ -66,7 +65,6 @@ class TaskRuntimeContext(MemoryPipelineContext, Protocol):
     curation_action_store: Any
     direct_mutation_evidence: Any
     ai_json_provider: Any
-    ai_agent_provider: Any
     ai_provider_registry: dict[str, Any] | None
     provider_usage: Any
     provider_policy_events: Any
@@ -158,7 +156,6 @@ class MutationCapabilities:
 class ProviderCapabilities:
     config: Config | None = None
     ai_json_provider: JSONTaskProvider | None = None
-    ai_agent_provider: AgenticTaskProvider | None = None
     ai_provider_registry: dict[str, dict[str, object]] | None = None
     provider_usage: ProviderUsagePort | None = None
     provider_policy_events: ProviderPolicyEventPort | None = None
@@ -172,7 +169,6 @@ class ProviderCapabilities:
         return cls(
             config=ctx.config,
             ai_json_provider=cast(JSONTaskProvider | None, getattr(ctx, "ai_json_provider", None)),
-            ai_agent_provider=cast(AgenticTaskProvider | None, getattr(ctx, "ai_agent_provider", None)),
             ai_provider_registry=cast(
                 dict[str, dict[str, object]] | None,
                 ctx.ai_provider_registry,
@@ -246,7 +242,6 @@ class TaskRuntimeCapabilities:
             direct_mutation_evidence=self.mutation.direct_mutation_evidence,
             mutation_history=self.mutation.mutation_history,
             ai_json_provider=self.provider.ai_json_provider,
-            ai_agent_provider=self.provider.ai_agent_provider,
             ai_provider_registry=self.provider.ai_provider_registry,
             provider_usage=self.provider.provider_usage,
             provider_policy_events=self.provider.provider_policy_events,
@@ -301,7 +296,6 @@ class _TaskRuntimeContextAdapter:
     direct_mutation_evidence: object | None
     mutation_history: object | None
     ai_json_provider: JSONTaskProvider | None
-    ai_agent_provider: AgenticTaskProvider | None
     ai_provider_registry: dict[str, dict[str, object]] | None
     provider_usage: ProviderUsagePort | None
     provider_policy_events: ProviderPolicyEventPort | None
@@ -361,7 +355,6 @@ _MANAGEMENT_FIELDS = _MEMORY_PIPELINE_FIELDS | frozenset(
     {
         "read_cache",
         "ai_json_provider",
-        "ai_agent_provider",
         "ai_provider_registry",
         "provider_usage",
         "runtime_logs",
@@ -382,7 +375,6 @@ _TASK_RUNTIME_FIELDS = _MEMORY_PIPELINE_FIELDS | frozenset(
         "curation_action_store",
         "mutation_history",
         "ai_json_provider",
-        "ai_agent_provider",
         "ai_provider_registry",
         "provider_usage",
         "provider_policy_events",
@@ -433,7 +425,6 @@ class ApplicationContext:
     curation: Any = None
     mutation_history: Any = None
     ai_json_provider: Any = None
-    ai_agent_provider: Any = None
     ai_provider_registry: dict[str, Any] | None = None
     provider_usage: Any = None
     runtime_logs: Any = None

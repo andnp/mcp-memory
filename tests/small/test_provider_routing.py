@@ -3,20 +3,16 @@ from __future__ import annotations
 import logging
 from types import SimpleNamespace
 
-import pytest
-
 import mcp_memory.core.provider_policy as provider_policy_module
 from mcp_memory.config import AIConfig, Config, ProviderRoutingConfig
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.agent_runtime import _provider_for_task
 from mcp_memory.core.provider_policy import (
-    AgenticRouteFailoverProvider,
     ProviderSelectionInputs,
     ProviderSelectionRequest,
     select_provider_for_inputs,
     select_provider_for_request,
 )
-from mcp_memory.core.providers.interfaces import ProviderAuthenticationRequired
 from mcp_memory.core.tasks import TaskRecord
 from mcp_memory.management.models import ProviderUsagePayload
 from mcp_memory.management.route_audit import build_task_route_audit
@@ -92,7 +88,7 @@ def test_provider_for_task_uses_fallback_route_when_first_provider_is_over_budge
         last_error=None,
     )
 
-    selected = _provider_for_task(ctx, None, None, "sweeper", task)
+    selected = _provider_for_task(ctx, None, "sweeper", task)
 
     assert selected is None
 
@@ -126,7 +122,7 @@ def test_provider_for_task_falls_back_to_legacy_default_when_routed_profile_is_u
         last_error=None,
     )
 
-    selected = _provider_for_task(ctx, default_provider, None, "sweeper", task)
+    selected = _provider_for_task(ctx, default_provider, "sweeper", task)
 
     assert selected is None
 
@@ -167,7 +163,7 @@ def test_provider_for_task_uses_next_route_when_first_model_is_burst_limited() -
         last_error=None,
     )
 
-    selected = _provider_for_task(ctx, None, None, "sample-task", task)
+    selected = _provider_for_task(ctx, None, "sample-task", task)
 
     assert selected == {
         "provider": "gemini-cheap",
@@ -211,7 +207,7 @@ def test_provider_for_task_returns_none_when_all_routed_providers_are_over_budge
     )
 
     with caplog.at_level(logging.WARNING):
-        selected = _provider_for_task(ctx, None, None, "sample-task", task)
+        selected = _provider_for_task(ctx, None, "sample-task", task)
 
     assert selected is None
     assert any("exhausted all configured routes" in message for message in caplog.messages)
@@ -254,8 +250,8 @@ def test_provider_for_task_records_first_class_route_events_when_routes_exhauste
         provider_policy_events=event_repo,
     )
 
-    first = select_provider_for_inputs(inputs, None, None, "sample-task", task, agentic_task_names=set())
-    second = select_provider_for_inputs(inputs, None, None, "sample-task", task, agentic_task_names=set())
+    first = select_provider_for_inputs(inputs, None, "sample-task", task)
+    second = select_provider_for_inputs(inputs, None, "sample-task", task)
 
     assert first is None
     assert second is None
@@ -308,8 +304,8 @@ def test_provider_for_task_throttles_duplicate_routed_warning_logs(caplog) -> No
     )
 
     with caplog.at_level(logging.WARNING):
-        first = _provider_for_task(ctx, None, None, "sample-task", task)
-        second = _provider_for_task(ctx, None, None, "sample-task", task)
+        first = _provider_for_task(ctx, None, "sample-task", task)
+        second = _provider_for_task(ctx, None, "sample-task", task)
 
     assert first is None
     assert second is None
@@ -346,8 +342,8 @@ def test_provider_for_task_throttles_duplicate_legacy_fallback_warning_logs(capl
     )
 
     with caplog.at_level(logging.WARNING):
-        first = _provider_for_task(ctx, default_provider, None, "sample-task", task)
-        second = _provider_for_task(ctx, default_provider, None, "sample-task", task)
+        first = _provider_for_task(ctx, default_provider, "sample-task", task)
+        second = _provider_for_task(ctx, default_provider, "sample-task", task)
 
     assert first is None
     assert second is None
@@ -384,7 +380,7 @@ def test_provider_for_deterministic_task_never_selects_provider() -> None:
         last_error=None,
     )
 
-    selected = _provider_for_task(ctx, default_provider, None, "sweeper", task)
+    selected = _provider_for_task(ctx, default_provider, "sweeper", task)
 
     assert selected is None
 
@@ -422,10 +418,8 @@ def test_select_provider_for_inputs_matches_context_wrapper_for_route_selection(
     selected = select_provider_for_inputs(
         ProviderSelectionInputs(config=config, ai_provider_registry=registry),
         None,
-        None,
         "sample-task",
         task,
-        agentic_task_names=set(),
     )
 
     assert selected == {
@@ -470,17 +464,13 @@ def test_select_provider_for_request_matches_task_wrapper_for_route_selection() 
     selected_from_task = select_provider_for_inputs(
         inputs,
         None,
-        None,
         "sample-task",
         task,
-        agentic_task_names=set(),
     )
     selected_from_request = select_provider_for_request(
         inputs,
         None,
-        None,
         ProviderSelectionRequest(task_name="sample-task", task_id="sample-task-task", workspace_id="workspace-a"),
-        agentic_task_names=set(),
     )
 
     assert selected_from_request == selected_from_task
@@ -492,9 +482,6 @@ def test_build_task_route_audit_selects_provider_without_fabricated_task_record(
             self._provider_key = provider_key
             self._model_name = model_name
             self.bound_calls: list[dict[str, str | None]] = []
-
-        def supports_agentic(self) -> bool:
-            return True
 
         def with_usage_context(
             self,
@@ -515,7 +502,6 @@ def test_build_task_route_audit_selects_provider_without_fabricated_task_record(
                 _provider_key=self._provider_key,
                 _model_name=self._model_name,
                 _provider=self,
-                supports_agentic=self.supports_agentic,
             )
 
     provider = _AuditProvider("gemini-cheap", "gemini-3-flash-preview")
@@ -539,10 +525,8 @@ def test_build_task_route_audit_selects_provider_without_fabricated_task_record(
         provider_usage_repo=provider_usage_repo,
         provider_usage_rows=[],
         ai_json_provider=None,
-        ai_agent_provider=None,
         ai_provider_registry={
             "gemini-cheap": {
-                "agentic": provider,
                 "json": provider,
             }
         },
@@ -553,7 +537,6 @@ def test_build_task_route_audit_selects_provider_without_fabricated_task_record(
     assert ingest_audit.resolved_provider_key == "gemini-cheap"
     assert ingest_audit.resolved_model_name == "gemini-3-flash-preview"
     assert ingest_audit.resolved_provider_type == "_AuditProvider"
-    assert ingest_audit.resolved_supports_agentic is True
     assert {
         (call["task_name"], call["task_id"], call["workspace_id"])
         for call in provider.bound_calls
@@ -604,9 +587,7 @@ def test_select_provider_for_request_records_real_route_skip_but_route_audit_doe
     selected = select_provider_for_request(
         inputs,
         None,
-        None,
         ProviderSelectionRequest(task_name="sample-task", task_id="task-1", workspace_id="workspace-a"),
-        agentic_task_names=set(),
     )
 
     assert selected == {
@@ -620,34 +601,11 @@ def test_select_provider_for_request_records_real_route_skip_but_route_audit_doe
     select_provider_for_request(
         inputs,
         None,
-        None,
         ProviderSelectionRequest(task_name="sample-task", task_id="audit:ingest-system1", workspace_id="workspace-a"),
-        agentic_task_names=set(),
         record_admission_skips=False,
     )
 
     assert unavailable.skipped == [None]
-
-
-@pytest.mark.asyncio
-async def test_agentic_route_failover_provider_skips_to_next_route_on_auth_required() -> None:
-    class _AuthRequiredProvider:
-        async def run_agent(self, prompt: str):
-            raise ProviderAuthenticationRequired("Gemini CLI Agentic", error_text="Interactive authentication required")
-
-    class _HealthyProvider:
-        async def run_agent(self, prompt: str):
-            return {"provider": "fallback", "prompt": prompt}
-
-    provider = AgenticRouteFailoverProvider(
-        [_AuthRequiredProvider(), _HealthyProvider()],
-        route_keys=["gemini-cheap", "copilot-mini"],
-        task_name="deduplicator",
-    )
-
-    result = await provider.run_agent("continue with fallback")
-
-    assert result == {"provider": "fallback", "prompt": "continue with fallback"}
 
 
 def test_build_task_route_audit_counts_recent_usage_from_shared_rows() -> None:
@@ -673,7 +631,6 @@ def test_build_task_route_audit_counts_recent_usage_from_shared_rows() -> None:
         provider_usage_repo=SimpleNamespace(list_conversations=lambda task_name, limit=1: []),
         provider_usage_rows=usage_rows,
         ai_json_provider=None,
-        ai_agent_provider=None,
         ai_provider_registry={},
     )
 
