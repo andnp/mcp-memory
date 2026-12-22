@@ -574,3 +574,29 @@ def test_postgres_action_commits_content_link_and_keyword_index_together(postgre
     assert repository.get_links(str(first.id))[0].link_type == "SUPPORTS"
     assert repository.search_keyword_memory_ids("new") == [str(first.id)]
     manager.close()
+
+
+def test_postgres_action_status_change_keeps_archived_at_in_step(postgres_storage_config) -> None:
+    """Archiving through an action stamps the retention clock and reactivating clears it."""
+    manager, repository, run, first, _second = _seed(postgres_storage_config)
+
+    def archived_at() -> object:
+        rows = query_postgres(manager, "SELECT archived_at FROM memories WHERE id = %s", (str(first.id),))
+        return rows[0][0]
+
+    for status in ("archived", "active"):
+
+        def apply(transaction, status=status):
+            transaction.update_memory(str(first.id), status=status)
+            return MutationResult("archive_memory", [first.id])
+
+        PostgresCurationActionStore(manager).execute_action(
+            run_id=run.run_id,
+            action_id=uuid4(),
+            target_ids=[str(first.id)],
+            expected_tokens={},
+            apply=apply,
+            operation="archive_memory",
+        )
+        assert (archived_at() is not None) is (status == "archived")
+    manager.close()

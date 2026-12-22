@@ -644,6 +644,9 @@ class _PostgresCurationTransaction:
         for column_name, value in prepared.optional_columns.items():
             columns.append(f"{column_name} = %s")
             values.append(value)
+        if prepared.status != existing.status:
+            columns.append("archived_at = %s")
+            values.append(_now_text() if prepared.status == "archived" else None)
         values.extend([normalized_id, existing.updated_at])
         self._cursor.execute(
             f"UPDATE memories SET {', '.join(columns)} WHERE id = %s AND updated_at = %s",
