@@ -1,12 +1,10 @@
 from __future__ import annotations
 
 import mcp_memory.core.task_handlers.curator_handlers as _curator_handlers
-import mcp_memory.core.task_handlers.deduplicator_handlers as _deduplicator_handlers
 import mcp_memory.core.task_handlers.maintenance_housekeeping as _maintenance_housekeeping
 
 handle_project_manager_task = _maintenance_housekeeping.handle_project_manager_task
 handle_fact_checker_task = _maintenance_housekeeping.handle_fact_checker_task
 handle_sweeper_task = _maintenance_housekeeping.handle_sweeper_task
 handle_memory_curator_task = _curator_handlers.handle_memory_curator_task
-handle_deduplicator_task = _deduplicator_handlers.handle_deduplicator_task
 

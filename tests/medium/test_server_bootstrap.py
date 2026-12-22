@@ -87,7 +87,6 @@ def test_get_internal_maintenance_tools_returns_expected_names() -> None:
         "internal_list_memory_records",
         "task_complete",
         "internal_task_complete",
-        "internal_get_next_dedup_batch",
         "internal_get_next_curator_batch",
         "internal_get_next_ingest_batch",
         "internal_get_work_batch",
@@ -127,7 +126,7 @@ async def test_call_internal_memory_tool_can_claim_compatible_work_batches(monke
     try:
         structural_specs = [
             ("memory_curation_review", ["curator-a", "curator-b"]),
-            ("memory_dedup_review", ["dedup-a", "dedup-b"]),
+            ("operator_review", ["dedup-a", "dedup-b"]),
         ]
         for family_key, seed_memory_ids in structural_specs:
             runtime.work_items.enqueue_unique(
@@ -158,7 +157,7 @@ async def test_call_internal_memory_tool_can_claim_compatible_work_batches(monke
         assert [record["family_key"] for record in structural_payload["records"]] == ["memory_curation_review"]
 
         pending_items = runtime.work_items.list_items(status="pending", limit=10)
-        assert {item.family_key for item in pending_items} == {"memory_dedup_review"}
+        assert {item.family_key for item in pending_items} == {"operator_review"}
     finally:
         runtime.close()
 
@@ -1134,7 +1133,7 @@ async def test_call_internal_memory_tool_can_append_workspace_ids_and_metadata(m
 
 
 @pytest.mark.asyncio
-async def test_call_internal_memory_tool_can_fetch_dedup_curator_and_ingest_batches(monkeypatch, tmp_path: Path) -> None:
+async def test_call_internal_memory_tool_can_fetch_curator_and_ingest_batches(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
@@ -1160,11 +1159,6 @@ async def test_call_internal_memory_tool_can_fetch_dedup_curator_and_ingest_batc
         runtime.journal.record("JWT rollout note two", workspace_id=runtime.workspace_id)
         assert fact is not None and observation is not None
 
-        dedup_result = await call_internal_memory_tool(
-            runtime,
-            "internal_get_next_dedup_batch",
-            {"task_id": "dedup-batch-test", "strategy": "anomaly", "limit": 20},
-        )
         curator_result = await call_internal_memory_tool(
             runtime,
             "internal_get_next_curator_batch",
@@ -1176,19 +1170,8 @@ async def test_call_internal_memory_tool_can_fetch_dedup_curator_and_ingest_batc
             {"task_id": "agentic-ingest-batch", "batch_size": 10, "grouping_strategy": "fifo"},
         )
 
-        dedup_payload = json.loads(dedup_result[0].text)
         curator_payload = json.loads(curator_result[0].text)
         ingest_payload = json.loads(ingest_result[0].text)
-
-        assert dedup_payload["status"] == "ok"
-        assert dedup_payload["records"]
-        assert {record["id"] for record in dedup_payload["records"]} >= {fact.id, observation.id}
-        assert dedup_payload["requested_strategy"] == "anomaly"
-        assert dedup_payload["strategy"] == "anomaly"
-        assert dedup_payload["strategy_used"] == "anomaly"
-        assert dedup_payload["strategy_fallback_reason"] is None
-        assert dedup_payload["candidate_count"] >= len(dedup_payload["records"])
-        assert dedup_payload["sampled_memory_ids"]
 
         assert curator_payload["status"] == "ok"
         assert curator_payload["requested_strategy"] is None

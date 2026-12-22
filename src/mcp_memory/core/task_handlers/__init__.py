@@ -30,7 +30,6 @@ from mcp_memory.core.task_handlers.constants import (
 from mcp_memory.core.task_handlers.embedding_repair import handle_embedding_repair_task
 from mcp_memory.core.task_handlers.ingest import handle_ingest_system1_task
 from mcp_memory.core.task_handlers.maintenance import (
-    handle_deduplicator_task,
     handle_fact_checker_task,
     handle_memory_curator_task,
     handle_project_manager_task,
@@ -65,7 +64,6 @@ __all__ = [
     "SYSTEM1_INGEST_THRESHOLD",
     "TASK_PRIORITIES",
     "TRIGGERABLE_BACKGROUND_TASK_NAMES",
-    "handle_deduplicator_task",
     "handle_embedding_repair_task",
     "handle_fact_checker_task",
     "handle_ingest_system1_task",

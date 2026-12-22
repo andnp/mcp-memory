@@ -44,14 +44,12 @@ INTERNAL_SEARCH_CONSUMERS = (
         files=(
             "src/mcp_memory/core/task_handlers/ingest.py",
             "src/mcp_memory/core/task_handlers/curator_support.py",
-            "src/mcp_memory/core/task_handlers/deduplicator_handlers.py",
         ),
         symbols=(
             "INGEST_ALLOWED_TOOLS",
             "CURATOR_ALLOWED_TOOLS",
-            "DEDUPLICATOR_ALLOWED_TOOLS",
         ),
-        contract="prompt or allow the tool for ingest, curation, and deduplication work",
+        contract="prompt or allow the tool for ingest and curation work",
     ),
     InternalSearchConsumer(
         name="analytics_and_cli",

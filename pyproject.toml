@@ -119,7 +119,6 @@ ignore = [
 "src/mcp_memory/core/summaries.py" = ["E501"]
 "src/mcp_memory/core/task_handlers/agentic_guardrails.py" = ["E501"]
 "src/mcp_memory/core/task_handlers/curator_support.py" = ["E501"]
-"src/mcp_memory/core/task_handlers/deduplicator_handlers.py" = ["E501"]
 "src/mcp_memory/core/task_handlers/ingest.py" = ["E501"]
 "src/mcp_memory/core/task_handlers/tool_loop.py" = ["E501"]
 "src/mcp_memory/core/task_results.py" = ["E501"]
