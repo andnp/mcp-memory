@@ -18,9 +18,6 @@ DEFAULT_APP_NAME = "mcp-memory"
 GLOBAL_DAEMON_IDENTITY = "global"
 StorageCacheMode = Literal["readonly", "writeback"]
 MemoryGCMode = Literal["report-only", "delete"]
-IngressEvidenceMode = Literal["off", "shadow", "enforce"]
-IngressReplayPolicy = Literal["legacy", "detect", "enforce"]
-IngressQualityAdmission = Literal["disabled", "manual", "canary"]
 SearchKernelExpansionPolicy = Literal["vector", "synonym"]
 SearchKernelRerankPolicy = Literal["disabled", "default", "cross_encoder"]
 
@@ -469,19 +466,8 @@ class Config:
     searchkernel: SearchKernelConfig = field(default_factory=SearchKernelConfig)
     provider_routing: ProviderRoutingConfig = field(default_factory=ProviderRoutingConfig)
     ingest_suppression: IngestSuppressionConfig = field(default_factory=IngestSuppressionConfig)
-    ingress_evidence_mode: IngressEvidenceMode = "off"
-    ingress_replay_policy: IngressReplayPolicy = "legacy"
-    ingress_quality_admission: IngressQualityAdmission = "disabled"
     maintenance: MaintenanceConfig = field(default_factory=MaintenanceConfig)
     pricing: PricingConfig = field(default_factory=PricingConfig)
-
-    def __post_init__(self) -> None:
-        if self.ingress_evidence_mode not in {"off", "shadow", "enforce"}:
-            raise ValueError("ingress_evidence_mode must be 'off', 'shadow', or 'enforce'")
-        if self.ingress_replay_policy not in {"legacy", "detect", "enforce"}:
-            raise ValueError("ingress_replay_policy must be 'legacy', 'detect', or 'enforce'")
-        if self.ingress_quality_admission not in {"disabled", "manual", "canary"}:
-            raise ValueError("ingress_quality_admission must be 'disabled', 'manual', or 'canary'")
 
 
 def _load_pricing_config(data: dict[str, Any]) -> PricingConfig:
@@ -794,9 +780,6 @@ def ensure_default_config_exists(config_path: Path | None = None) -> Path:
         "enabled": False,
         "windows": [],
     }
-    document["ingress_evidence_mode"] = "off"
-    document["ingress_replay_policy"] = "legacy"
-    document["ingress_quality_admission"] = "disabled"
     memory_table = tomlkit.table()
     memory_table.update({
         "enabled": True,
@@ -848,9 +831,6 @@ def load_config(config_path: Path | None = None) -> Config:
         searchkernel=_load_dataclass_from_dict(SearchKernelConfig, raw.get("searchkernel", {})),
         provider_routing=_load_provider_routing_config(_provider_routing_data_for_config(raw)),
         ingest_suppression=_load_ingest_suppression_config(raw.get("ingest_suppression", {})),
-        ingress_evidence_mode=cast(IngressEvidenceMode, raw.get("ingress_evidence_mode", "off")),
-        ingress_replay_policy=cast(IngressReplayPolicy, raw.get("ingress_replay_policy", "legacy")),
-        ingress_quality_admission=cast(IngressQualityAdmission, raw.get("ingress_quality_admission", "disabled")),
         maintenance=_load_dataclass_from_dict(MaintenanceConfig, raw.get("maintenance", {})),
         pricing=_load_pricing_config(raw.get("pricing", {})),
     )

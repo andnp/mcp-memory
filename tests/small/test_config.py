@@ -255,51 +255,6 @@ def test_searchkernel_rejects_budget_for_disabled_reranking() -> None:
         SearchKernelConfig(rerank_policy="disabled", rerank_budget=2)
 
 
-def test_config_preserves_legacy_ingress_rollout_defaults() -> None:
-    """New rollout controls preserve the pre-rollout ingress behavior."""
-    config = Config()
-
-    assert config.ingress_evidence_mode == "off"
-    assert config.ingress_replay_policy == "legacy"
-    assert config.ingress_quality_admission == "disabled"
-
-
-def test_load_config_reads_ingress_rollout_controls(tmp_path: Path) -> None:
-    """Configured ingress rollout controls load from top-level TOML keys."""
-    config_path = tmp_path / "ingress-rollout-config.toml"
-    config_path.write_text(
-        '''
-ingress_evidence_mode = "shadow"
-ingress_replay_policy = "detect"
-ingress_quality_admission = "canary"
-''',
-        encoding="utf-8",
-    )
-
-    loaded = load_config(config_path)
-
-    assert loaded.ingress_evidence_mode == "shadow"
-    assert loaded.ingress_replay_policy == "detect"
-    assert loaded.ingress_quality_admission == "canary"
-
-
-@pytest.mark.parametrize(
-    ("field", "value", "message"),
-    [
-        ("ingress_evidence_mode", "observe", "ingress_evidence_mode"),
-        ("ingress_replay_policy", "always", "ingress_replay_policy"),
-        ("ingress_quality_admission", "automatic", "ingress_quality_admission"),
-    ],
-)
-def test_config_rejects_invalid_ingress_rollout_controls(
-    field: str, value: object, message: str
-) -> None:
-    """Invalid rollout control values fail configuration validation."""
-    with pytest.raises(ValueError, match=message):
-        invalid_config: dict[str, Any] = {field: value}
-        Config(**invalid_config)
-
-
 def test_searchkernel_rejects_invalid_failure_mode() -> None:
     with pytest.raises(ValueError, match="searchkernel.failure_mode"):
         SearchKernelConfig(failure_mode="mystery")
@@ -419,3 +374,18 @@ def test_search_ranking_config_rejects_invalid_graph_expansion_only_penalty() ->
 def test_search_ranking_config_rejects_invalid_adaptive_result_max() -> None:
     with pytest.raises(ValueError, match="search_ranking.adaptive_result_max"):
         SearchRankingConfig(adaptive_result_max=0)
+
+
+def test_load_config_ignores_retired_ingress_rollout_keys(tmp_path: Path) -> None:
+    """Config files that still set retired ingress keys load with the defaults for everything else."""
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        'ingress_evidence_mode = "enforce"\n'
+        'ingress_replay_policy = "detect"\n'
+        'ingress_quality_admission = "canary"\n',
+        encoding="utf-8",
+    )
+
+    loaded = load_config(config_path)
+
+    assert loaded.maintenance == Config().maintenance
