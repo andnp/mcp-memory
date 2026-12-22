@@ -7,14 +7,11 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from mcp_memory.core.curation_quality_policy import QualityOutcome
-from mcp_memory.core.curator_telemetry import classify_quality_utility
 from mcp_memory.management.models import (
     CurationCandidateMetricsPayload,
     CurationHistoryMetricsPayload,
     CurationMetricsPayload,
     CurationProviderDisclosurePayload,
-    CurationQualityMetricsPayload,
 )
 from mcp_memory.utils.sql_portable_runner import (
     ManagementQueryAdapter,
@@ -74,29 +71,6 @@ def build_curation_metrics(
         FROM curation_action_receipts
         """
     )
-    quality_rows = (
-        runner.fetchall(
-            """
-            SELECT run_id, action_id, operation, status, retrieval_regression_count, zero_result_change,
-                   payload_size_change, useful_work, content_quality_improved,
-                   content_quality_delta, neutral_reason, created_at
-            FROM curation_quality_evidence
-            """
-        )
-        if run_ids
-        else []
-    )
-    quality = [
-        row
-        for row in quality_rows
-        if str(row.get("run_id")) in run_ids
-        and _in_window(row.get("created_at"), cutoff)
-    ]
-    quality_by_action_id = {
-        str(row.get("action_id")): row
-        for row in quality
-        if row.get("action_id") is not None
-    }
     receipts = [
         row
         for row in receipt_rows
@@ -190,54 +164,6 @@ def build_curation_metrics(
         _mutation_category(_text(row.get("operation"), "unknown"))
         for row in receipts
     )
-    structural_only_quality = [
-        row
-        for row in quality
-        if row.get("status") == "structural_only"
-        or _text(row.get("operation"), "") in {"create_link", "remove_link"}
-    ]
-    evaluated_quality = [
-        row
-        for row in quality
-        if row.get("status") == "evaluated"
-        and _text(row.get("operation"), "") not in {"create_link", "remove_link"}
-    ]
-    quality_observed = [
-        row
-        for row in quality
-        if (
-            _quality_outcome(row.get("status")) != QualityOutcome.UNOBSERVED.value
-            and (row in evaluated_quality or row.get("content_quality_delta") is not None)
-        )
-    ]
-    outcome_counts = Counter(
-        outcome
-        for row in quality
-        if (outcome := _quality_outcome(row.get("status"))) is not None
-    )
-    unobserved_reason_counts = Counter(
-        _unobserved_reason(row)
-        for row in quality
-        if _quality_outcome(row.get("status")) == "unobserved"
-    )
-    missing_quality_count = sum(
-        1
-        for row in receipts
-        if row.get("status") == "verified"
-        and str(row.get("action_id")) not in quality_by_action_id
-    )
-    if missing_quality_count:
-        unobserved_reason_counts["missing_quality_evidence"] += missing_quality_count
-        outcome_counts["unobserved"] += missing_quality_count
-    useful_work_observed = [row for row in quality_observed if row.get("useful_work") is not None]
-    useful_work_count = sum(1 for row in useful_work_observed if row.get("useful_work") in (1, True))
-    content_quality = [
-        row
-        for row in quality
-        if row.get("content_quality_delta") is not None
-        and _quality_outcome(row.get("status")) != QualityOutcome.UNOBSERVED.value
-    ]
-
     history_event_count = len(events)
     restorable_event_count = sum(
         1
@@ -281,60 +207,6 @@ def build_curation_metrics(
             ),
             restore_available=restorable_event_count > 0,
         ),
-        retrieval_quality=CurationQualityMetricsPayload(
-            sampled_action_count=len(quality),
-            verified_receipt_count=verified_receipts,
-            productive_quality_count=outcome_counts.get("productive", 0)
-            + outcome_counts.get("structural_only", 0),
-            outcome_counts=dict(
-                sorted(
-                    {
-                        key: outcome_counts.get(key, 0)
-                        for key in (
-                            "productive",
-                            "structural_only",
-                            "verified_only",
-                            "neutral",
-                            "regressed",
-                            "unverified",
-                            "unobserved",
-                        )
-                    }.items()
-                )
-            ),
-            unobserved_reason_counts=dict(sorted(unobserved_reason_counts.items())),
-            evaluated_action_count=len(evaluated_quality),
-            quality_observed_action_count=len(quality_observed),
-            no_query_action_count=sum(1 for row in quality if row.get("status") == "no_query"),
-            structural_only_action_count=len(structural_only_quality),
-            retrieval_regression_count=sum(
-                _integer(row.get("retrieval_regression_count")) for row in evaluated_quality
-            ),
-            zero_result_change=sum(_integer(row.get("zero_result_change")) for row in evaluated_quality),
-            payload_size_change=sum(_integer(row.get("payload_size_change")) for row in evaluated_quality),
-            useful_work_count=useful_work_count,
-            useful_work_observed_action_count=len(useful_work_observed),
-            useful_work_rate=_ratio(useful_work_count, len(useful_work_observed)),
-            content_evaluated_action_count=len(content_quality),
-            content_quality_improved_count=sum(
-                1
-                for row in content_quality
-                if classify_quality_utility(_optional_number(row.get("content_quality_delta"))) == "improved"
-            ),
-            content_quality_neutral_count=sum(
-                1
-                for row in content_quality
-                if classify_quality_utility(_optional_number(row.get("content_quality_delta"))) == "neutral"
-            ),
-            content_quality_regression_count=sum(
-                1
-                for row in content_quality
-                if classify_quality_utility(_optional_number(row.get("content_quality_delta"))) == "regression"
-            ),
-            content_quality_delta=sum(
-                _number(row.get("content_quality_delta")) for row in content_quality
-            ),
-        ),
         verified_yield=verified_yield,
         verified_receipt_count=verified_receipts,
         terminal_receipt_count=terminal_receipts,
@@ -352,19 +224,6 @@ def build_curation_metrics(
 
 def _mutation_category(operation: str) -> str:
     return _MUTATION_CATEGORY_BY_OPERATION.get(operation, "other")
-
-
-def _quality_outcome(status: object) -> str | None:
-    value = _text(status, "")
-    if value in {outcome.value for outcome in QualityOutcome}:
-        return value
-    if value == "no_query" or value.startswith("neutral_"):
-        return QualityOutcome.UNOBSERVED.value
-    return None
-
-
-def _unobserved_reason(row: Mapping[str, object]) -> str:
-    return _text(row.get("neutral_reason"), _text(row.get("status"), "unknown"))
 
 
 def _retry_count(row: Mapping[str, object]) -> int:

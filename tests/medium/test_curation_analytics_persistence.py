@@ -8,12 +8,8 @@ from uuid import uuid4
 import pytest
 
 from mcp_memory.config import PostgresStorageConfig
-from mcp_memory.core.curation_quality import CurationQualityEvidence
-from mcp_memory.curation_quality_store import PostgresCurationQualityStore
-from mcp_memory.curation_records import CurationRun, CurationRunOutcome, CurationRunState
 from mcp_memory.management.analytics_curation import build_curation_metrics
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
-from mcp_memory.storage.postgres_curation_store import PostgresCurationStore
 from tests.support.postgres_queries import execute_postgres
 
 pytestmark = pytest.mark.medium
@@ -114,12 +110,6 @@ def test_curation_metrics_use_persisted_receipts_and_history_not_provider_claims
     assert metrics.history.restore_available is True
     assert metrics.verified_yield == 1.0
     assert metrics.verified_receipt_count == 1
-    assert metrics.retrieval_quality.verified_receipt_count == 1
-    assert metrics.retrieval_quality.productive_quality_count == 0
-    assert metrics.retrieval_quality.outcome_counts["unobserved"] == 1
-    assert metrics.retrieval_quality.unobserved_reason_counts == {
-        "missing_quality_evidence": 1,
-    }
 
 
 def test_curation_metrics_ignore_provider_reported_mutation_counts(pg: PostgresConnectionManager) -> None:
@@ -147,126 +137,6 @@ def test_curation_metrics_ignore_provider_reported_mutation_counts(pg: PostgresC
     assert metrics.operation_counts == {}
     assert metrics.verified_receipt_count == 0
     assert metrics.verified_yield == 0.0
-
-
-def test_curation_quality_metrics_separate_neutral_results_and_denominators(pg: PostgresConnectionManager) -> None:
-    now = datetime(2026, 7, 15, 12, 0, tzinfo=UTC)
-    run_id = uuid4()
-    execute_postgres(
-        pg,
-        """
-        INSERT INTO curation_runs (
-            run_id, frontier_key, context_fingerprint, state, outcome, created_at
-        ) VALUES (%s, %s, %s, %s, %s, %s)
-        """,
-        (str(run_id), "frontier", "fingerprint", "terminal", "applied", now.isoformat()),
-    )
-    quality_store = PostgresCurationQualityStore(pg)
-    for status, operation, useful_work, delta in (
-        ("evaluated", "normalize_memory", True, 0.3),
-        ("evaluated", "rewrite_memory", False, -0.2),
-        ("no_query", "normalize_memory", False, 0.0),
-        ("no_query", "normalize_memory", None, None),
-        ("structural_only", "create_link", None, None),
-    ):
-        quality_store.put_quality_evidence(
-            CurationQualityEvidence(
-                run_id=run_id,
-                action_id=uuid4(),
-                operation=operation,
-                policy_version="test",
-                status=status,
-                useful_work=useful_work,
-                content_quality_delta=delta,
-                content_quality_improved=None if delta is None else delta > 0,
-                created_at=now,
-            )
-        )
-
-    quality = build_curation_metrics(pg, window_hours=24, now=now.timestamp()).retrieval_quality
-
-    assert quality.evaluated_action_count == 2
-    assert quality.quality_observed_action_count == 2
-    assert quality.useful_work_count == 1
-    assert quality.useful_work_observed_action_count == 2
-    assert quality.useful_work_rate == pytest.approx(1 / 2, abs=0.0001)
-    assert quality.content_evaluated_action_count == 2
-    assert quality.content_quality_improved_count == 1
-    assert quality.content_quality_neutral_count == 0
-    assert quality.content_quality_regression_count == 1
-    assert quality.content_quality_delta == pytest.approx(0.1)
-
-
-def test_curation_quality_metrics_report_outcomes_and_unobserved_reasons(pg: PostgresConnectionManager) -> None:
-    now = datetime(2026, 7, 15, 12, 0, tzinfo=UTC)
-    run_id = uuid4()
-    execute_postgres(
-        pg,
-        """
-        INSERT INTO curation_runs (run_id, frontier_key, context_fingerprint, state, outcome, created_at)
-        VALUES (%s, %s, %s, %s, %s, %s)
-        """,
-        (str(run_id), "frontier", "fingerprint", "terminal", "applied", now.isoformat()),
-    )
-    quality_store = PostgresCurationQualityStore(pg)
-    for status, reason, delta in (
-        ("productive", None, 0.2),
-        ("structural_only", "structural_delta_observed", None),
-        ("neutral", "content_quality_flat", None),
-        ("regressed", None, -0.2),
-        ("unverified", "mutation_evidence_unverified", None),
-        ("no_query", "no_trusted_query", None),
-        ("neutral_no_trusted_query", "no_trusted_query", None),
-    ):
-        quality_store.put_quality_evidence(
-            CurationQualityEvidence(
-                run_id=run_id,
-                action_id=uuid4(),
-                operation="normalize_memory",
-                policy_version="test",
-                status=status,
-                neutral_reason=reason,
-                content_quality_delta=delta,
-                created_at=now,
-            )
-        )
-
-    quality = build_curation_metrics(pg, window_hours=24, now=now.timestamp()).retrieval_quality
-
-    assert quality.outcome_counts == {
-        "neutral": 1,
-        "productive": 1,
-        "regressed": 1,
-        "structural_only": 1,
-        "unobserved": 2,
-        "unverified": 1,
-        "verified_only": 0,
-    }
-    assert quality.productive_quality_count == 2
-    assert quality.unobserved_reason_counts == {
-        "no_trusted_query": 2,
-    }
-
-
-def test_curation_quality_metrics_are_empty_without_persisted_data(pg: PostgresConnectionManager) -> None:
-    quality = build_curation_metrics(
-        pg,
-        window_hours=24,
-        now=datetime(2026, 7, 15, 12, 0, tzinfo=UTC).timestamp(),
-    ).retrieval_quality
-
-    assert quality.verified_receipt_count == 0
-    assert quality.productive_quality_count == 0
-    assert quality.outcome_counts == {
-        "neutral": 0,
-        "productive": 0,
-        "regressed": 0,
-        "structural_only": 0,
-        "unobserved": 0,
-        "unverified": 0,
-        "verified_only": 0,
-    }
-    assert quality.unobserved_reason_counts == {}
 
 
 def test_curation_metrics_report_plan_yield_failures_retries_and_categories(pg: PostgresConnectionManager) -> None:
@@ -325,47 +195,3 @@ def test_curation_metrics_report_plan_yield_failures_retries_and_categories(pg: 
         "content_tag": 2,
         "structural_link": 1,
     }
-
-
-def test_quality_metrics_project_sampled_evidence(pg: PostgresConnectionManager) -> None:
-    now = datetime.now(UTC)
-    run = CurationRun(
-        run_id=uuid4(),
-        frontier_key="frontier",
-        context_fingerprint="context",
-        state=CurationRunState.TERMINAL,
-        outcome=CurationRunOutcome.APPLIED,
-        created_at=now,
-    )
-    PostgresCurationStore(pg).create_run(run)
-    affected_ids = [uuid4()]
-    quality_store = PostgresCurationQualityStore(pg)
-    quality_store.put_quality_evidence(
-        CurationQualityEvidence(
-            run_id=run.run_id,
-            action_id=uuid4(),
-            operation="rewrite_memory",
-            affected_memory_ids=affected_ids,
-            policy_version=run.policy_version,
-            status="no_query",
-            created_at=now,
-        )
-    )
-    quality_store.put_quality_evidence(
-        CurationQualityEvidence(
-            run_id=run.run_id,
-            action_id=uuid4(),
-            operation="create_link",
-            affected_memory_ids=affected_ids,
-            policy_version=run.policy_version,
-            status="structural_only",
-            created_at=now,
-        )
-    )
-
-    metrics = build_curation_metrics(pg, window_hours=24, now=now.timestamp())
-
-    assert metrics.verified_yield == 0.0
-    assert metrics.retrieval_quality.sampled_action_count == 2
-    assert metrics.retrieval_quality.no_query_action_count == 1
-    assert metrics.retrieval_quality.structural_only_action_count == 1
