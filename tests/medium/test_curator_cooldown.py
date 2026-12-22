@@ -10,7 +10,6 @@ import pytest
 from mcp_memory.config import PostgresStorageConfig
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.task_handlers.curator_support import (
-    _quality_feedback_candidates,
     curator_candidate_revision_token,
     curator_quality_feedback,
     filter_curator_candidates,
@@ -204,27 +203,6 @@ def test_escalated_row_becomes_pending_when_its_revision_changes(curation_store)
     assert updated.last_observed_revision_token == curator_candidate_revision_token(ctx, record)
 
 
-def test_quality_feedback_candidates_are_prioritized(curation_store) -> None:
-    repository = _Repository()
-    first = _record(uuid4())
-    second = _record(uuid4())
-    ctx = _context(curation_store, repository)
-    ctx.curation.put_candidate_state(
-        CurationCandidateState(
-            memory_id=UUID(second.id),
-            disposition=CandidateDisposition.ESCALATED,
-            last_disposition_reason="retrieval_regression",
-            escalation_count=2,
-        )
-    )
-
-    assert _quality_feedback_candidates(ctx, [first, second]) == [second]
-    feedback = curator_quality_feedback(ctx, second)
-    assert feedback is not None
-    assert feedback["reason"] == "retrieval_regression"
-    assert feedback["escalation_count"] == 2
-
-
 def test_escalated_row_in_cooldown_is_excluded_until_expiry(curation_store) -> None:
     repository = _Repository()
     record = _record(uuid4())
@@ -262,7 +240,6 @@ def test_acceptance_failure_is_quality_feedback_for_retry(curation_store) -> Non
         )
     )
 
-    assert _quality_feedback_candidates(ctx, [record]) == [record]
     feedback = curator_quality_feedback(ctx, record)
     assert feedback is not None
     assert feedback["reason"] == "acceptance_not_met"

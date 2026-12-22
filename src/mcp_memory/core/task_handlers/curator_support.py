@@ -74,7 +74,6 @@ CURATOR_CANDIDATE_POOL_MULTIPLIER = 3
 CURATOR_MAX_BATCH_RECORDS = 32
 CURATOR_MAX_MEMORY_CHARS = 3000
 CURATOR_MAX_SUPPORT_RECORDS = 8
-CURATOR_MAX_QUALITY_FEEDBACK_SEEDS = 1
 CURATOR_LARGEST_MEMORY_PASS_INTERVAL = 3
 CURATOR_STABILIZATION_WINDOW_SECONDS = 3600.0
 CURATOR_NO_OP_COOLDOWN_BASE = timedelta(hours=6)
@@ -645,7 +644,6 @@ def _select_curator_seed_batch(
     if sampled_batch.strategy_used == COLD_STORAGE_STRATEGY:
         cold_cutoff = (datetime.now(UTC) - timedelta(seconds=CURATOR_COLD_RETIREMENT_SECONDS)).isoformat()
         sampled_candidates = [record for record in sampled_candidates if _is_cold_retirable(record, cold_cutoff)]
-    quality_feedback_candidates = _quality_feedback_candidates(ctx, candidates)
 
     prioritized_candidates = sorted(
         sampled_candidates,
@@ -680,11 +678,6 @@ def _select_curator_seed_batch(
     seed_records: list[Any] = []
     if explicit_hypothesis is not None:
         extend_unique_seed_records(seed_records, goal_candidates, limit)
-    extend_unique_seed_records(
-        seed_records,
-        quality_feedback_candidates,
-        min(limit, CURATOR_MAX_QUALITY_FEEDBACK_SEEDS),
-    )
     oversized_candidates = [record for record in largest_candidates if is_oversized_curator_memory(record)]
     anomaly_candidates = oversized_candidates
     if (
@@ -1289,32 +1282,6 @@ def _query_campaign_goal_candidates(
         if record.id not in ordered_ids:
             ordered.append(record)
     return ordered[:limit]
-
-
-def _quality_feedback_candidates(ctx: ApplicationContext, candidates: list[Any]) -> list[Any]:
-    get_state = getattr(getattr(ctx, "curation", None), "get_candidate_state", None)
-    if not callable(get_state):
-        return []
-    feedback_candidates: list[tuple[int, str, Any]] = []
-    for record in candidates:
-        memory_id = _candidate_uuid(record.id)
-        if memory_id is None:
-            continue
-        state = cast(CurationCandidateState | None, get_state(memory_id))
-        if (
-            state is not None
-            and state.disposition is CandidateDisposition.ESCALATED
-            and state.last_disposition_reason in _CURATOR_QUALITY_FEEDBACK_REASONS
-        ):
-            feedback_candidates.append(
-                (
-                    -state.escalation_count,
-                    str(state.last_run_id or ""),
-                    record,
-                )
-            )
-    feedback_candidates.sort(key=lambda item: (item[0], item[1], item[2].id))
-    return [record for _, _, record in feedback_candidates]
 
 
 def curator_quality_feedback(ctx: ApplicationContext, record: Any) -> dict[str, Any] | None:
