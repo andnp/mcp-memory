@@ -22,7 +22,6 @@ class _HeldAfterCompleteQueue(PostgresTaskQueue):
 
     def __init__(self, manager: PostgresConnectionManager) -> None:
         super().__init__(manager)
-        self.hold_entered = threading.Event()
         self.poll_observed_completed = threading.Event()
         self.release = threading.Event()
 
@@ -34,13 +33,12 @@ class _HeldAfterCompleteQueue(PostgresTaskQueue):
         execution_epoch: int | None = None,
     ) -> TaskRecord:
         record = super().complete(task_id, completed_at, run_result, execution_epoch)
-        self.hold_entered.set()
         self.release.wait(timeout=10)
         return record
 
     def get_task(self, task_id: str) -> TaskRecord:
         record = super().get_task(task_id)
-        if self.hold_entered.is_set() and record.status == "completed":
+        if record.status == "completed":
             self.poll_observed_completed.set()
         return record
 
