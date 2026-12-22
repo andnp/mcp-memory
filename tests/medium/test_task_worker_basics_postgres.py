@@ -51,7 +51,6 @@ class _TaskRuntimeContextStub:
     task_execution_attempts: object = None
     work_items: object = None
     embedding_repair_queue: object = None
-    internal_tool_call_tracker: object = None
 
 
 @pytest.mark.asyncio

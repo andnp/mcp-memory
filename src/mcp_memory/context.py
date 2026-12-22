@@ -71,7 +71,6 @@ class TaskRuntimeContext(MemoryPipelineContext, Protocol):
     task_execution_attempts: Any
     work_items: Any
     embedding_repair_queue: Any
-    internal_tool_call_tracker: Any
 
 
 class ProviderSelectionContext(Protocol):
@@ -204,7 +203,6 @@ class TaskRuntimeCapabilities:
     session_id: str | None = None
     work_items: WorkItemRepository | None = None
     embedding_repair_queue: object | None = None
-    internal_tool_call_tracker: object | None = None
     housekeeping: MaintenanceHousekeepingPort | None = None
 
     @classmethod
@@ -216,7 +214,6 @@ class TaskRuntimeCapabilities:
             session_id=ctx.session_id,
             work_items=ctx.work_items,
             embedding_repair_queue=getattr(ctx, "embedding_repair_queue", None),
-            internal_tool_call_tracker=getattr(ctx, "internal_tool_call_tracker", None),
             housekeeping=getattr(ctx, "housekeeping", None),
         )
 
@@ -248,7 +245,6 @@ class TaskRuntimeCapabilities:
             task_execution_attempts=self.provider.task_execution_attempts,
             work_items=self.work_items,
             embedding_repair_queue=self.embedding_repair_queue,
-            internal_tool_call_tracker=self.internal_tool_call_tracker,
             housekeeping=self.housekeeping,
         ))
 
@@ -302,7 +298,6 @@ class _TaskRuntimeContextAdapter:
     task_execution_attempts: TaskExecutionAttemptPort | None
     work_items: WorkItemRepository | None
     embedding_repair_queue: object | None
-    internal_tool_call_tracker: object | None
     housekeeping: MaintenanceHousekeepingPort | None
 
 
@@ -381,7 +376,6 @@ _TASK_RUNTIME_FIELDS = _MEMORY_PIPELINE_FIELDS | frozenset(
         "task_execution_attempts",
         "work_items",
         "embedding_repair_queue",
-        "internal_tool_call_tracker",
         "direct_mutation_evidence",
         "housekeeping",
     }
@@ -438,7 +432,6 @@ class ApplicationContext:
     vector_store: Any = None
     curation_action_store: Any = None
     direct_mutation_evidence: Any = None
-    internal_tool_call_tracker: Any = None
     housekeeping: MaintenanceHousekeepingPort | None = None
     _auxiliary_resources_closed: bool = field(default=False, init=False, repr=False, compare=False)
 

@@ -9,7 +9,6 @@ from mcp_memory.core.direct_mutation_evidence import (
     DirectMutationOutcome,
     reconcile_direct_mutation_evidence,
 )
-from mcp_memory.internal_tool_call_tracking import InternalToolCallTracker
 from mcp_memory.mcp import transport
 
 
@@ -86,18 +85,16 @@ async def test_crash_finalization_persists_non_mutation_evidence() -> None:
             self.items.append(evidence)
 
     store = Store()
-    tracker = InternalToolCallTracker()
-    tracker.reset_task("task-crash", execution_epoch=1)
-    ctx = ApplicationContext(internal_tool_call_tracker=tracker, direct_mutation_evidence=store)
+    ctx = ApplicationContext(direct_mutation_evidence=store)
 
     def crash(_ctx, _arguments):
         raise RuntimeError("crashed during mutation")
 
     with pytest.raises(RuntimeError, match="crashed during mutation"):
         await transport._dispatch_tool(
-            ctx, "internal_update_memory_record", {"task_id": "task-crash", "memory_id": "m-1"},
+            ctx, "internal_update_memory_record", {"memory_id": "m-1"},
             service_resolver=lambda: {"internal_update_memory_record": crash},
-            on_success=transport._record_internal_tool_call,
+            record_evidence=True,
         )
 
     assert len(store.items) == 1

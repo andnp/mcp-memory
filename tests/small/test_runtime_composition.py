@@ -18,7 +18,6 @@ from mcp_memory.context import (
 )
 from mcp_memory.daemon_lifecycle import FilesystemLock
 from mcp_memory.daemon_runtime import DaemonRuntimeSession
-from mcp_memory.internal_tool_call_tracking import InternalToolCallTracker
 from mcp_memory.mcp.runtime import (
     RuntimeBootstrapSpec,
     RuntimeCapabilityBundles,
@@ -134,7 +133,6 @@ def test_create_runtime_composition_exposes_grouped_resources(monkeypatch, tmp_p
     assert composition.context.relational_search is search_port
     assert resources.embedder is embedder
     assert resources.provider_registry is provider_registry
-    assert resources.internal_tool_call_tracker is composition.context.internal_tool_call_tracker
     assert composition.daemon.memory is composition.capabilities.memory
     assert composition.daemon.background is composition.capabilities.background
     assert composition.daemon.task is composition.capabilities.task
@@ -164,7 +162,6 @@ def test_runtime_resources_close_order_is_idempotent_and_skips_missing_close_met
         storage=storage,
         embedder=None,
         provider_registry={},
-        internal_tool_call_tracker=cast(InternalToolCallTracker, object()),
     )
 
     resources.close()
@@ -196,7 +193,6 @@ def test_runtime_resources_do_not_close_aliased_storage_resources_twice() -> Non
         storage=storage,
         embedder=None,
         provider_registry={},
-        internal_tool_call_tracker=cast(InternalToolCallTracker, object()),
     )
 
     resources.close()

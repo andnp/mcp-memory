@@ -9,21 +9,14 @@ from typing import Any, cast
 from mcp.types import TextContent
 
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core.curator_evidence import (
-    begin_tool_call,
-    current_curator_execution,
-    finish_tool_call,
-)
 from mcp_memory.core.direct_mutation_evidence import (
     DirectMutationEvidence,
     entity_deltas_for_payload,
     reconcile_direct_mutation_evidence,
 )
-from mcp_memory.internal_tool_call_tracking import InternalToolCallTracker, internal_tool_is_mutating
 
 ToolService = Callable[..., Any]
 ToolServiceResolver = Callable[[], dict[str, ToolService]]
-ToolSuccessRecorder = Callable[[ApplicationContext, str, dict, list[TextContent]], None]
 
 
 def text_response(payload: dict) -> list[TextContent]:
@@ -116,7 +109,7 @@ async def _dispatch_tool(
     arguments: dict,
     *,
     service_resolver: ToolServiceResolver,
-    on_success: ToolSuccessRecorder | None = None,
+    record_evidence: bool = False,
     compact_success: bool = False,
 ) -> list[TextContent]:
     if not isinstance(ctx, ApplicationContext):
@@ -126,88 +119,27 @@ async def _dispatch_tool(
     if service is None:
         return _unknown_tool_response(name)
 
-    execution_token = None
-    direct_evidence: DirectMutationEvidence | None = None
-    if on_success is not None:
-        active_execution = current_curator_execution()
-        raw_task_id = arguments.get("task_id")
-        task_id = raw_task_id if isinstance(raw_task_id, str) else None
-        raw_epoch = arguments.get("execution_epoch")
-        execution_epoch = _resolve_execution_epoch(ctx, task_id, raw_epoch)
-        if (
-            task_id is not None
-            and ctx.task_queue is not None
-            and execution_epoch is None
-            and active_execution is not None
-        ):
-            raise ValueError("execution_epoch_unavailable")
-        if current_curator_execution() is not None or task_id is not None:
-            execution_token = begin_tool_call(
-                task_id=task_id,
-                execution_epoch=execution_epoch,
-                session_id=getattr(ctx, "session_id", None),
-            )
-        if internal_tool_is_mutating(name) and getattr(ctx, "direct_mutation_evidence", None) is not None:
-            current = current_curator_execution()
-            direct_evidence = DirectMutationEvidence.start(
-                task_id=task_id if task_id is not None else getattr(current, "task_id", None),
-                execution_epoch=execution_epoch if execution_epoch is not None else getattr(current, "execution_epoch", None),
-                session_id=getattr(current, "session_id", None) or getattr(ctx, "session_id", None),
-                call_id=getattr(current, "call_id", None),
-                sequence=getattr(current, "sequence", None),
-                tool_name=name,
-                arguments=arguments,
-            )
-            direct_evidence = direct_evidence.finish(
-                payload={"before_entities": _before_entity_snapshots(ctx, arguments)},
-                ledger_entry={},
-            )
-    try:
-        response = await call_service(
-            service,
-            ctx,
-            arguments,
-            compact_success=compact_success,
+    evidence: DirectMutationEvidence | None = None
+    if record_evidence and getattr(ctx, "direct_mutation_evidence", None) is not None:
+        evidence = DirectMutationEvidence.start(
+            task_id=None,
+            execution_epoch=None,
+            session_id=getattr(ctx, "session_id", None),
+            call_id=None,
+            sequence=None,
+            tool_name=name,
+            arguments=arguments,
+        ).finish(
+            payload={"before_entities": _before_entity_snapshots(ctx, arguments)},
+            ledger_entry={},
         )
-        if on_success is not None:
-            on_success(ctx, name, arguments, response)
+    response: list[TextContent] | None = None
+    try:
+        response = await call_service(service, ctx, arguments, compact_success=compact_success)
         return response
     finally:
-        if direct_evidence is not None:
-            try:
-                _finalize_direct_mutation_evidence(ctx, direct_evidence, arguments, locals().get("response"))
-            except Exception:
-                tracker = getattr(ctx, "internal_tool_call_tracker", None)
-                recorder = getattr(tracker, "record_runtime_error", None)
-                if callable(recorder):
-                    recorder(
-                        "direct_mutation_evidence_persistence_failed",
-                        task_id=direct_evidence.task_id,
-                        session_id=getattr(ctx, "session_id", None),
-                    )
-                raise
-        if execution_token is not None:
-            finish_tool_call(execution_token)
-
-
-def _resolve_execution_epoch(
-    ctx: ApplicationContext,
-    task_id: str | None,
-    raw_epoch: object,
-) -> int | None:
-    if isinstance(raw_epoch, int) and not isinstance(raw_epoch, bool):
-        return raw_epoch
-
-    current = current_curator_execution()
-    if current is not None and (task_id is None or current.task_id == task_id):
-        return current.execution_epoch
-
-    if task_id is None or ctx.task_queue is None:
-        return None
-    try:
-        return ctx.task_queue.get_task(task_id).execution_epoch
-    except (KeyError, ValueError):
-        return None
+        if evidence is not None:
+            _finalize_direct_mutation_evidence(ctx, evidence, arguments, response)
 
 
 def tool_services() -> dict[str, ToolService]:
@@ -286,40 +218,8 @@ async def dispatch_internal_memory_tool(
         name,
         arguments,
         service_resolver=internal_tool_services,
-        on_success=_record_internal_tool_call,
+        record_evidence=True,
     )
-
-
-def _record_internal_tool_call(
-    ctx: ApplicationContext,
-    name: str,
-    arguments: dict[str, object],
-    response: list[TextContent],
-) -> None:
-    tracker = getattr(ctx, "internal_tool_call_tracker", None)
-    if not isinstance(tracker, InternalToolCallTracker):
-        return
-    raw_task_id = arguments.get("task_id")
-    task_id = raw_task_id if isinstance(raw_task_id, str) else None
-    tracker.record_call(
-        name,
-        task_id=task_id,
-        session_id=getattr(ctx, "session_id", None),
-        success=_internal_tool_response_succeeded(response),
-        arguments=arguments,
-    )
-
-
-def _internal_tool_response_succeeded(response: list[TextContent]) -> bool:
-    for content in response:
-        if content.type != "text":
-            continue
-        try:
-            payload = json.loads(content.text)
-        except (TypeError, ValueError):
-            return True
-        return not (isinstance(payload, dict) and payload.get("status") == "error")
-    return True
 
 
 def _finalize_direct_mutation_evidence(
@@ -329,16 +229,6 @@ def _finalize_direct_mutation_evidence(
     response: object,
 ) -> None:
     payload = _response_payload(response)
-    tracker = getattr(ctx, "internal_tool_call_tracker", None)
-    ledger_entry: dict[str, object] = {}
-    if isinstance(tracker, InternalToolCallTracker) and evidence.task_id is not None:
-        snapshot = tracker.snapshot_task(evidence.task_id)
-        if snapshot is not None:
-            ledger_entry = next(
-                (dict(item) for item in reversed(snapshot.tool_call_ledger)
-                 if item.get("call_id") == evidence.call_id),
-                {},
-            )
     before_entities = evidence.payload.get("before_entities")
     deltas = entity_deltas_for_payload(
         payload,
@@ -348,8 +238,8 @@ def _finalize_direct_mutation_evidence(
     )
     semantic = _semantic_postcondition(ctx, payload, deltas)
     finalized = reconcile_direct_mutation_evidence(
-        evidence.finish(payload=payload, ledger_entry=ledger_entry, deltas=deltas),
-        ledger_entry=ledger_entry,
+        evidence.finish(payload=payload, ledger_entry={}, deltas=deltas),
+        ledger_entry={},
         payload=payload,
         semantic_postcondition=semantic,
     )

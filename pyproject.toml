@@ -128,7 +128,6 @@ ignore = [
 "src/mcp_memory/daemon_runtime.py" = ["E501"]
 "src/mcp_memory/daemon_transport.py" = ["E501"]
 "src/mcp_memory/installer.py" = ["E501"]
-"src/mcp_memory/internal_tool_call_tracking.py" = ["E501"]
 "src/mcp_memory/management/agent_run_reporting.py" = ["E501"]
 "src/mcp_memory/management/analytics_quality.py" = ["E501"]
 "src/mcp_memory/management/analytics_reporting.py" = ["E501"]

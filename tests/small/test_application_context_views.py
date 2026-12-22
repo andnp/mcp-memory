@@ -24,7 +24,7 @@ def test_management_view_exposes_only_management_capabilities() -> None:
         memory_path=Path("/tmp/memory"),
         db_manager=object(),
         repository=object(),
-        internal_tool_call_tracker=object(),
+        session_id="session-a",
     )
 
     view = ctx.management_view()
@@ -36,11 +36,10 @@ def test_management_view_exposes_only_management_capabilities() -> None:
     assert ctx.provider_usage == "usage"
 
     with pytest.raises(AttributeError):
-        getattr(view, "internal_tool_call_tracker")
+        getattr(view, "session_id")
 
 
 def test_task_runtime_view_exposes_only_runtime_capabilities() -> None:
-    tracker = object()
     action_store = object()
     direct_evidence = object()
     ctx = ApplicationContext(
@@ -51,7 +50,6 @@ def test_task_runtime_view_exposes_only_runtime_capabilities() -> None:
         ai_json_provider="json",
         provider_policy_events="events",
         journal="journal",
-        internal_tool_call_tracker=tracker,
     )
 
     view = ctx.task_runtime_view()
@@ -59,7 +57,6 @@ def test_task_runtime_view_exposes_only_runtime_capabilities() -> None:
     assert view.task_queue == "queue"
     assert view.ai_json_provider == "json"
     assert view.session_id == "session-a"
-    assert view.internal_tool_call_tracker is tracker
     assert view.curation_action_store is action_store
     assert view.direct_mutation_evidence is direct_evidence
 
@@ -75,7 +72,6 @@ def test_capability_bundles_isolate_concerns() -> None:
         ai_json_provider="json",
         provider_policy_events="policy",
         runtime_logs="logs",
-        internal_tool_call_tracker="tracker",
     )
 
     memory = ctx.memory_capabilities()
@@ -114,7 +110,6 @@ def test_task_runtime_capabilities_adapt_to_legacy_handler_context() -> None:
         task_queue="queue",
         curation_action_store=action_store,
         ai_json_provider="json",
-        internal_tool_call_tracker="tracker",
     )
 
     adapted = ctx.task_runtime_capabilities().as_context()
@@ -124,7 +119,6 @@ def test_task_runtime_capabilities_adapt_to_legacy_handler_context() -> None:
     assert adapted.repository == "repository"
     assert adapted.task_queue == "queue"
     assert adapted.ai_json_provider == "json"
-    assert adapted.internal_tool_call_tracker == "tracker"
     assert adapted.curation_action_store is action_store
 
 

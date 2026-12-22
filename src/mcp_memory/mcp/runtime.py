@@ -34,7 +34,6 @@ from mcp_memory.core.providers.instrumented import InstrumentedAIProvider
 from mcp_memory.core.storage import ensure_memory_dirs
 from mcp_memory.daemon_ports import WritebackDependencies
 from mcp_memory.embeddings import build_embedder
-from mcp_memory.internal_tool_call_tracking import InternalToolCallTracker
 from mcp_memory.storage.factory import StorageBackendResources, build_storage_runtime_components
 from mcp_memory.storage.shared_mode_cache import resolve_shared_mode_cache_state
 from mcp_memory.storage.shared_read_cache import SharedReadCache
@@ -79,7 +78,6 @@ class RuntimeResources:
     storage: StorageBackendResources
     embedder: EmbeddingBatchProvider | None
     provider_registry: dict[str, dict[str, object]]
-    internal_tool_call_tracker: InternalToolCallTracker
     _closed: bool = field(default=False, init=False, repr=False, compare=False)
 
     def _storage_closeables(self) -> tuple[object, ...]:
@@ -219,7 +217,6 @@ def create_runtime_composition(
     workspace_id = _workspace_id_for_runtime(spec)
     workspace_root = spec.workspace_root if isinstance(spec, WorkspaceRuntimeSpec) else None
     embedder = build_embedder(spec.config.embeddings)
-    internal_tool_call_tracker = InternalToolCallTracker()
     storage = build_storage_runtime_components(
         StorageBootstrapSpec(
             memory_path=spec.memory_path,
@@ -274,7 +271,6 @@ def create_runtime_composition(
         read_cache_validation=storage.read_cache_validation,
         memory_id_resolution=storage.memory_id_resolution,
         housekeeping=storage.housekeeping,
-        internal_tool_call_tracker=internal_tool_call_tracker,
     )
     return RuntimeComposition(
         context=context,
@@ -290,7 +286,6 @@ def create_runtime_composition(
             storage=storage,
             embedder=embedder,
             provider_registry=provider_registry,
-            internal_tool_call_tracker=internal_tool_call_tracker,
         ),
     )
 
@@ -334,7 +329,6 @@ def _runtime_resources_from_context(context: ApplicationContext) -> RuntimeResou
         ),
         embedder=cast(EmbeddingBatchProvider | None, context.embedder),
         provider_registry=cast(dict[str, dict[str, object]], context.ai_provider_registry or {}),
-        internal_tool_call_tracker=cast(InternalToolCallTracker, context.internal_tool_call_tracker),
     )
 
 
