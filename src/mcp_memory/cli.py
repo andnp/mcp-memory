@@ -991,12 +991,6 @@ def _format_run_result_metadata(metadata) -> str | None:
     sampled_memory_ids = getattr(metadata, "sampled_memory_ids", [])
     if sampled_memory_ids:
         parts.append(f"sampled={len(sampled_memory_ids)}")
-    if getattr(metadata, "grouping_strategy_used", None) is not None:
-        parts.append(f"grouping={metadata.grouping_strategy_used}")
-    if getattr(metadata, "grouping_fallback_reason", None) is not None:
-        parts.append(f"grouping_fallback={metadata.grouping_fallback_reason}")
-    if getattr(metadata, "group_count", None) is not None:
-        parts.append(f"group_count={metadata.group_count}")
     return ", ".join(parts) if parts else None
 
 
@@ -1045,14 +1039,12 @@ def _render_recent_agent_runs_table(payload) -> None:
     table.add_column("Duration", justify="right", no_wrap=True)
     table.add_column("Completed", no_wrap=True)
     table.add_column("Selection")
-    table.add_column("Grouping")
     table.add_column("Ingest", overflow="fold")
     table.add_column("Result")
     if not payload.runs:
-        table.add_row("-", "-", "-", "-", "-", "-", "-", "No recent runs")
+        table.add_row("-", "-", "-", "-", "-", "-", "No recent runs")
     for run in payload.runs:
         selection = []
-        grouping = []
         if run.result_metadata.requested_strategy is not None:
             selection.append(f"requested={run.result_metadata.requested_strategy}")
         if run.result_metadata.strategy_used is not None:
@@ -1068,14 +1060,6 @@ def _render_recent_agent_runs_table(payload) -> None:
             selection.append(f"scores={selector_scores}")
         if run.result_metadata.candidate_count is not None:
             selection.append(f"candidates={run.result_metadata.candidate_count}")
-        if run.result_metadata.requested_grouping_strategy is not None:
-            grouping.append(f"requested={run.result_metadata.requested_grouping_strategy}")
-        if run.result_metadata.grouping_strategy_used is not None:
-            grouping.append(f"used={run.result_metadata.grouping_strategy_used}")
-        if run.result_metadata.grouping_fallback_reason is not None:
-            grouping.append(f"fallback={run.result_metadata.grouping_fallback_reason}")
-        if run.result_metadata.group_count is not None:
-            grouping.append(f"groups={run.result_metadata.group_count}")
         table.add_row(
             run.task_id or "-",
             run.task_name,
@@ -1083,7 +1067,6 @@ def _render_recent_agent_runs_table(payload) -> None:
             f"{run.duration_seconds:.2f}s",
             _format_timestamp(run.completed_at),
             " ".join(selection) or "-",
-            " ".join(grouping) or "-",
             _format_ingest_audit_hint(run.ingest_audit) or "-",
             run.result_summary or "-",
         )
@@ -1189,18 +1172,6 @@ def _render_sampling_summary(summary) -> None:
         tasks_text = ", ".join(row.tasks) if row.tasks else "-"
         selection_table.add_row(row.name, str(row.runs), str(row.fallbacks), tasks_text)
     console.print(selection_table)
-
-    grouping_table = Table(title="Ingest Grouping Strategy Usage")
-    grouping_table.add_column("Grouping")
-    grouping_table.add_column("Runs", justify="right")
-    grouping_table.add_column("Fallbacks", justify="right")
-    grouping_table.add_column("Tasks")
-    if not summary.grouping:
-        grouping_table.add_row("-", "0", "0", "No grouping metadata recorded")
-    for row in summary.grouping:
-        tasks_text = ", ".join(row.tasks) if row.tasks else "-"
-        grouping_table.add_row(row.name, str(row.runs), str(row.fallbacks), tasks_text)
-    console.print(grouping_table)
 
     utility_table = Table(title="Selection Strategy Utility by Task")
     utility_table.add_column("Task", no_wrap=True)
@@ -1334,21 +1305,19 @@ def _render_task_table(payload) -> None:
     table.add_column("Task")
     table.add_column("Status", no_wrap=True)
     table.add_column("Selection", no_wrap=True)
-    table.add_column("Grouping", no_wrap=True)
     table.add_column("Workspace")
     table.add_column("PID", justify="right")
     table.add_column("Request")
     table.add_column("Updated", no_wrap=True)
     table.add_column("Error")
     if not payload.tasks:
-        table.add_row("-", "-", "-", "-", "-", "-", "-", "-", "No tasks found")
+        table.add_row("-", "-", "-", "-", "-", "-", "-", "No tasks found")
     for task in payload.tasks:
         table.add_row(
             task["id"],
             task["task_name"],
             task["status"],
             task.get("strategy") or "-",
-            task.get("grouping_strategy") or "-",
             task["workspace_id"] or "-",
             "-" if task.get("subprocess_pid") is None else str(task["subprocess_pid"]),
             task.get("active_request_id") or "-",

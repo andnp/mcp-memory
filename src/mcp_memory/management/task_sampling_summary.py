@@ -56,7 +56,6 @@ class _SelectorBehaviorAccumulator:
 
 def build_task_sampling_summary(runs: Iterable[AgentRunHistoryPayload]) -> TaskSamplingSummaryPayload:
     selection_rows: dict[str, _UsageAccumulator] = {}
-    grouping_rows: dict[str, _UsageAccumulator] = {}
     utility_rows: dict[tuple[str, str], _UtilityAccumulator] = {}
     selector_behavior_rows: dict[tuple[str, str, str, str], _SelectorBehaviorAccumulator] = {}
 
@@ -128,16 +127,6 @@ def build_task_sampling_summary(runs: Iterable[AgentRunHistoryPayload]) -> TaskS
                 selector_row.candidate_count_total += metadata.candidate_count
                 selector_row.candidate_count_observations += 1
 
-        if metadata.grouping_strategy_used is not None:
-            grouping_row = grouping_rows.setdefault(
-                metadata.grouping_strategy_used,
-                _UsageAccumulator(name=metadata.grouping_strategy_used),
-            )
-            grouping_row.runs += 1
-            if metadata.grouping_fallback_reason is not None:
-                grouping_row.fallbacks += 1
-            grouping_row.tasks.add(run.task_name)
-
     return TaskSamplingSummaryPayload(
         selection=[
             SamplingSummaryRowPayload(
@@ -147,15 +136,6 @@ def build_task_sampling_summary(runs: Iterable[AgentRunHistoryPayload]) -> TaskS
                 tasks=sorted(row.tasks),
             )
             for row in sorted(selection_rows.values(), key=lambda item: (-item.runs, item.name))
-        ],
-        grouping=[
-            SamplingSummaryRowPayload(
-                name=row.name,
-                runs=row.runs,
-                fallbacks=row.fallbacks,
-                tasks=sorted(row.tasks),
-            )
-            for row in sorted(grouping_rows.values(), key=lambda item: (-item.runs, item.name))
         ],
         selection_utility=[
             SelectionStrategyUtilityPayload(

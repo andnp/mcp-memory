@@ -542,7 +542,7 @@ def build_admin_task_command_family(
     @click.option("--limit", default=50, show_default=True, type=int, help="Maximum number of recent runs to summarize")
     @click.option("--json", "json_output", is_flag=True, help="Print JSON instead of tables")
     def admin_task_sampling_summary_command(workspace_root: str | None, limit: int, json_output: bool) -> None:
-        """Summarize recent selection and ingest grouping strategy usage."""
+        """Summarize recent selection strategy usage."""
         show_task_sampling_summary(workspace_root, limit, json_output)
 
     @admin_task_group.command(name="cancel")

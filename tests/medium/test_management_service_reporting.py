@@ -1132,7 +1132,6 @@ def test_management_service_task_sampling_summary_aggregates_recent_run_utility(
             "candidate_count": 6,
             "tool_calls_executed": 4,
             "mutations": 2,
-            "grouping_strategy_used": "compatibility",
         },
     )
     assert task_queue.claim_next(now=13.0) is not None
@@ -1146,8 +1145,6 @@ def test_management_service_task_sampling_summary_aggregates_recent_run_utility(
             "candidate_count": 4,
             "tool_calls_executed": 1,
             "mutations": 0,
-            "grouping_strategy_used": "compatibility",
-            "grouping_fallback_reason": "single_group",
         },
     )
     assert task_queue.claim_next(now=16.0) is not None
@@ -1167,9 +1164,6 @@ def test_management_service_task_sampling_summary_aggregates_recent_run_utility(
     assert [(row.name, row.runs, row.fallbacks) for row in summary.selection] == [
         ("semantic", 2, 1),
         ("lexical", 1, 0),
-    ]
-    assert [(row.name, row.runs, row.fallbacks) for row in summary.grouping] == [
-        ("compatibility", 2, 1),
     ]
     assert [
         (

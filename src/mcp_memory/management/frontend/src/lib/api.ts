@@ -18,9 +18,6 @@ export interface RecentAgentRun {
     strategy_used?: string | null;
     requested_strategy?: string | null;
     candidate_count?: number | null;
-    grouping_strategy_used?: string | null;
-    requested_grouping_strategy?: string | null;
-    group_count?: number | null;
   };
 }
 
@@ -324,7 +321,6 @@ export interface MaintenanceEvent {
   strategy_used: string | null;
   impact_summary: string | null;
   candidate_count: number | null;
-  group_count: number | null;
   created_count: number | null;
   merged_count: number | null;
   updated_count: number | null;

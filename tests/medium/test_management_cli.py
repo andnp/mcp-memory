@@ -1343,7 +1343,7 @@ def test_task_list_and_cancel_commands_show_running_task_metadata(monkeypatch, t
             "memory-curator",
             task_id="cancel-cli-task",
             workspace_id=runtime.workspace_id,
-            data={"strategy": "anomaly", "grouping_strategy": "fifo"},
+            data={"strategy": "anomaly"},
             available_at=0.0,
         )
         assert runtime.task_queue.claim_next(now=10.0) is not None
@@ -1364,7 +1364,6 @@ def test_task_list_and_cancel_commands_show_running_task_metadata(monkeypatch, t
     assert list_result.exit_code == 0
     assert list_payload["tasks"][0]["task_name"] == "memory-curator"
     assert list_payload["tasks"][0]["strategy"] == "anomaly"
-    assert list_payload["tasks"][0]["grouping_strategy"] == "fifo"
     assert list_payload["tasks"][0]["subprocess_pid"] == 4444
     assert list_payload["tasks"][0]["active_request_id"] == "req-cli-1"
     assert cancel_result.exit_code == 0
@@ -1416,9 +1415,6 @@ def test_task_recent_runs_and_sampling_summary_commands(monkeypatch, tmp_path: P
             completed_at=14.0,
             run_result={
                 "meaningful_actions": 1,
-                "requested_grouping_strategy": "fifo",
-                "grouping_strategy_used": "fifo",
-                "group_count": 2,
             },
         )
     finally:
@@ -1434,17 +1430,13 @@ def test_task_recent_runs_and_sampling_summary_commands(monkeypatch, tmp_path: P
     assert semantic_run["result_metadata"]["strategy_selection_mode"] == "deterministic_scores"
     assert semantic_run["result_metadata"]["strategy_selection_reason"] == "selected=semantic"
     assert semantic_run["result_metadata"]["strategy_selection_scores"] == {"semantic": 0.8, "anomaly": 0.2}
-    assert any(run["result_metadata"]["grouping_strategy_used"] == "fifo" for run in recent_payload["runs"])
     assert summary_result.exit_code == 0
     assert "Selection Strategy Usage" in summary_result.output
-    assert "Ingest Grouping Strategy Usage" in summary_result.output
     assert "Selector Behavior by Recent Runs" in summary_result.output
     assert "semantic" in summary_result.output
-    assert "fifo" in summary_result.output
     summary_payload = json.loads(summary_json_result.output)
     assert summary_json_result.exit_code == 0
     assert summary_payload["selection"][0]["name"] == "semantic"
-    assert summary_payload["grouping"][0]["name"] == "fifo"
     assert summary_payload["selector_behavior"][0]["reason_family"] == "deterministic_signals"
     assert summary_payload["selector_behavior"][0]["strategy_selection_mode"] == "deterministic_scores"
 

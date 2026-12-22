@@ -684,7 +684,6 @@ def build_maintenance_events(
                 strategy_used=result_metadata.strategy_used,
                 impact_summary=_build_maintenance_impact_summary(result_view, ingest_audit=ingest_audit),
                 candidate_count=result_metadata.candidate_count,
-                group_count=result_metadata.group_count,
                 created_count=_prefer_nonzero_int(result_view.created, ingest_audit.created_count),
                 merged_count=result_view.merged,
                 updated_count=result_view.updated,

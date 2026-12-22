@@ -352,7 +352,6 @@ def test_build_task_sampling_summary_aggregates_selection_utility_metrics() -> N
                     candidate_count=12,
                     tool_calls_executed=4,
                     mutations=3,
-                    grouping_strategy_used="compatibility",
                 ),
             ),
             AgentRunHistoryPayload(
@@ -370,8 +369,6 @@ def test_build_task_sampling_summary_aggregates_selection_utility_metrics() -> N
                     candidate_count=8,
                     tool_calls_executed=2,
                     mutations=0,
-                    grouping_strategy_used="compatibility",
-                    grouping_fallback_reason="small_batch",
                 ),
             ),
             AgentRunHistoryPayload(
@@ -394,9 +391,6 @@ def test_build_task_sampling_summary_aggregates_selection_utility_metrics() -> N
     assert [(row.name, row.runs, row.fallbacks, row.tasks) for row in summary.selection] == [
         ("semantic", 2, 1, ["fact-checker"]),
         ("lexical", 1, 0, ["memory-curator"]),
-    ]
-    assert [(row.name, row.runs, row.fallbacks, row.tasks) for row in summary.grouping] == [
-        ("compatibility", 2, 1, ["fact-checker"]),
     ]
     assert [
         (

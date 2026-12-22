@@ -369,10 +369,6 @@ class RunResultMetadataPayload(BaseModel):
     mutation_outcome: MutationOutcomePayload = Field(default_factory=MutationOutcomePayload)
     work_item_batch_limit: int | None = None
     max_batches_per_run: int | None = None
-    requested_grouping_strategy: str | None = None
-    grouping_strategy_used: str | None = None
-    grouping_fallback_reason: str | None = None
-    group_count: int | None = None
     campaign_key: str | None = None
     campaign_origin_family: str | None = None
     campaign_family_keys: list[str] = Field(default_factory=list)
@@ -505,7 +501,6 @@ class SelectorBehaviorSummaryPayload(BaseModel):
 
 class TaskSamplingSummaryPayload(BaseModel):
     selection: list[SamplingSummaryRowPayload] = Field(default_factory=list)
-    grouping: list[SamplingSummaryRowPayload] = Field(default_factory=list)
     selection_utility: list[SelectionStrategyUtilityPayload] = Field(default_factory=list)
     selector_behavior: list[SelectorBehaviorSummaryPayload] = Field(default_factory=list)
 
@@ -651,7 +646,6 @@ class MaintenanceEventPayload(BaseModel):
     strategy_used: str | None = None
     impact_summary: str | None = None
     candidate_count: int | None = None
-    group_count: int | None = None
     created_count: int | None = None
     merged_count: int | None = None
     updated_count: int | None = None
