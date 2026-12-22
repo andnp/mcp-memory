@@ -1568,6 +1568,100 @@ async def test_ingest_handler_agentic_releases_unbacked_write_and_ignores_unclai
 
 
 @pytest.mark.asyncio
+async def test_ingest_handler_agentic_recorded_write_takes_precedence_over_verdict(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """An entry with a recorded write keeps that disposition even when the final verdict disagrees."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
+    assert runtime.journal is not None
+    assert runtime.task_queue is not None
+    assert runtime.repository is not None
+
+    try:
+        target = runtime.repository.create_memory(
+            title="User testing preferences",
+            content="Prefer pytest-based integration coverage.",
+            workspace_ids=[runtime.workspace_id or "global"],
+            memory_type="fact",
+            tags=["testing"],
+        )
+        assert target is not None
+        entry = runtime.journal.record(
+            "The user also prefers deterministic fixtures for pytest.",
+            workspace_id=runtime.workspace_id,
+        )
+        task = runtime.task_queue.enqueue(
+            SYSTEM1_INGEST_TASK_NAME,
+            workspace_id=runtime.workspace_id,
+            data={"workspace_id": runtime.workspace_id},
+            available_at=0.0,
+            task_id="ingest-agentic-precedence-task",
+        )
+
+        class _ConflictingVerdictProvider:
+            async def run_agent(self, prompt: str) -> AgenticRunResult:
+                await call_internal_memory_tool(
+                    runtime,
+                    "internal_get_next_ingest_batch",
+                    {"task_id": task.id, "batch_size": 10, "grouping_strategy": "fifo"},
+                )
+                await call_internal_memory_tool(
+                    runtime,
+                    INGEST_APPEND_TOOL_NAME,
+                    {
+                        "memory_id": target.id,
+                        "content": "Prefer deterministic fixtures for pytest.",
+                        "task_id": task.id,
+                        "entry_ids": [entry.id],
+                        "workspace_ids": [runtime.workspace_id],
+                        "tags": ["testing"],
+                    },
+                )
+                return AgenticRunResult(
+                    status="success",
+                    summary="Appended the thought but later called it ignored.",
+                    parsed={
+                        "response": json.dumps(
+                            {
+                                "summary": "Appended the thought but later called it ignored.",
+                                "created_memory_ids": [],
+                                "meaningful_actions": 1,
+                                "entry_outcomes": [
+                                    {
+                                        "entry_id": entry.id,
+                                        "disposition": "ignored",
+                                        "reason": "Contradicts the recorded append.",
+                                    }
+                                ],
+                            }
+                        ),
+                        "stats": {
+                            "tools": {
+                                "totalCalls": 2,
+                                "byName": {
+                                    "mcp_mcp-memory-internal_internal_get_next_ingest_batch": {"count": 1},
+                                    f"mcp_mcp-memory-internal_{INGEST_APPEND_TOOL_NAME}": {"count": 1},
+                                },
+                            }
+                        },
+                    },
+                )
+
+        result = await handle_ingest_system1_task(runtime, task, _ConflictingVerdictProvider())
+
+        assert result["recoverable_entry_ids"] == [entry.id]
+        assert result["released_entry_ids"] == []
+        assert [disposition["disposition"] for disposition in result["entry_dispositions"]] == ["appended"]
+        assert runtime.journal.count_by_status() == {"recoverable": 1}
+    finally:
+        runtime.close()
+
+@pytest.mark.asyncio
 async def test_ingest_handler_skips_agentic_provider_for_low_novelty_routed_batches(
     monkeypatch,
     tmp_path: Path,
