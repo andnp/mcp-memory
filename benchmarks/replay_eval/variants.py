@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
 CalibrationFn = Callable[[float], float]
 
-SIGMOID_THRESHOLD = 0.035
-SIGMOID_STEEPNESS = 150.0
 DEFAULT_RRF_K = 60.0
 DEFAULT_HALF_CONFIDENCE_RANK = 1.0
 DEFAULT_NOISE_MAGNITUDE = 0.05
@@ -36,31 +33,16 @@ class Variant:
             raise ValueError("name must not be empty")
 
 
-def sigmoid(
-    *, threshold: float = SIGMOID_THRESHOLD, steepness: float = SIGMOID_STEEPNESS
-) -> Variant:
-    """The incumbent curve, kept as the comparison baseline."""
-
-    def calibrate(score: float) -> float:
-        exponent = max(-20.0, min(20.0, -steepness * (score - threshold)))
-        return max(0.0, min(1.0, 1.0 / (1.0 + math.exp(exponent))))
-
-    return Variant(
-        name="sigmoid",
-        description=f"logistic, midpoint {threshold}, steepness {steepness}",
-        calibrate=calibrate,
-    )
-
-
 def saturation(
     *,
     rrf_k: float = DEFAULT_RRF_K,
     half_confidence_rank: float = DEFAULT_HALF_CONFIDENCE_RANK,
 ) -> Variant:
-    """A saturating curve whose midpoint is expressed in rank units.
+    """The shipped curve, a saturating curve whose midpoint is in rank units.
 
     The even-odds point tracks ``rrf_k`` instead of being a fixed score, so
-    changing the fusion constant cannot silently decalibrate the curve.
+    changing the fusion constant cannot silently decalibrate the curve. It is
+    the baseline every other variant is compared against.
     """
     midpoint = 1.0 / (rrf_k + half_confidence_rank)
 
@@ -85,7 +67,7 @@ def identity_control() -> Variant:
     return Variant(
         name="identity",
         description="the baseline curve, replayed unchanged",
-        calibrate=sigmoid().calibrate,
+        calibrate=saturation().calibrate,
         is_control=True,
     )
 
@@ -104,7 +86,7 @@ def noise_control(
     """
     if magnitude < 0.0:
         raise ValueError("magnitude must not be negative")
-    baseline = sigmoid().calibrate
+    baseline = saturation().calibrate
 
     def calibrate(score: float) -> float:
         digest = hashlib.blake2b(
@@ -122,5 +104,5 @@ def noise_control(
 
 
 def default_variants() -> tuple[Variant, ...]:
-    """The comparison set, with the control always included."""
-    return (sigmoid(), saturation(), identity_control(), noise_control())
+    """The comparison set: the live curve first as baseline, then the controls."""
+    return (saturation(), identity_control(), noise_control())

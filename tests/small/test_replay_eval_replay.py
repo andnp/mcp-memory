@@ -8,7 +8,7 @@ import pytest
 
 from benchmarks.replay_eval.labels import RelevanceLabel
 from benchmarks.replay_eval.replay import installed_variant, replay_labels
-from benchmarks.replay_eval.variants import Variant, sigmoid
+from benchmarks.replay_eval.variants import Variant, saturation
 from mcp_memory.core import search_ranking
 
 
@@ -34,7 +34,7 @@ def _label(query: str, memory_id: str, workspace_id: str | None = "w1") -> Relev
     )
 
 
-VARIANT = sigmoid()
+VARIANT = saturation()
 
 
 def test_a_labeled_memory_is_located_by_its_position() -> None:
@@ -44,7 +44,7 @@ def test_a_labeled_memory_is_located_by_its_position() -> None:
     observations = replay_labels([_label("q", "target")], VARIANT, search)
 
     assert observations[0].retrieved_rank == 3
-    assert observations[0].variant == "sigmoid"
+    assert observations[0].variant == "saturation"
 
 
 def test_a_memory_outside_the_results_is_recorded_as_unretrieved() -> None:

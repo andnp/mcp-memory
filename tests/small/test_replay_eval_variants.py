@@ -10,7 +10,6 @@ from benchmarks.replay_eval.variants import (
     identity_control,
     noise_control,
     saturation,
-    sigmoid,
 )
 
 # The fused-score range the pipeline actually produces: a single lane at a deep
@@ -28,12 +27,10 @@ def test_every_variant_maps_observed_scores_into_the_unit_range(
         assert 0.0 <= variant.calibrate(score) <= 1.0
 
 
-@pytest.mark.parametrize("variant", [sigmoid(), saturation()], ids=lambda v: v.name)
-def test_uncontrolled_variants_rank_a_better_fused_score_higher(
-    variant: Variant,
-) -> None:
+def test_the_saturation_curve_ranks_a_better_fused_score_higher() -> None:
     """Preserve fused-score ordering, which is the point of a calibration."""
-    assert variant.calibrate(OBSERVED_HIGH) > variant.calibrate(OBSERVED_LOW)
+    curve = saturation().calibrate
+    assert curve(OBSERVED_HIGH) > curve(OBSERVED_LOW)
 
 
 def test_saturation_reads_a_rank_one_single_lane_hit_as_even_odds() -> None:
@@ -46,20 +43,15 @@ def test_saturation_midpoint_tracks_the_fusion_constant() -> None:
     assert saturation(rrf_k=10.0).calibrate(1.0 / 11.0) == pytest.approx(0.5)
 
 
-def test_sigmoid_never_reaches_even_odds_on_observed_scores() -> None:
-    """Record that the incumbent midpoint sits above the achievable range."""
-    assert sigmoid().calibrate(OBSERVED_HIGH) < 0.5
-
-
 def test_the_noise_control_is_marked_as_a_control() -> None:
     """Let a report separate the control from the variants under test."""
     assert noise_control().is_control is True
-    assert sigmoid().is_control is False
+    assert saturation().is_control is False
 
 
 def test_the_noise_control_perturbs_the_baseline() -> None:
     """Confirm the control actually reshuffles rather than passing through."""
-    baseline = sigmoid().calibrate
+    baseline = saturation().calibrate
     control = noise_control(magnitude=0.05).calibrate
     scores = [OBSERVED_LOW + index * 0.0005 for index in range(40)]
 
@@ -87,7 +79,7 @@ def test_a_different_control_seed_perturbs_differently() -> None:
 
 def test_a_zero_magnitude_control_matches_the_baseline() -> None:
     """Degrade to the baseline so the control's effect is attributable."""
-    baseline = sigmoid().calibrate
+    baseline = saturation().calibrate
     control = noise_control(magnitude=0.0).calibrate
 
     assert [control(s) for s in (0.01, 0.02, 0.03)] == [
@@ -121,7 +113,7 @@ def test_variant_requires_a_name() -> None:
 
 def test_the_identity_control_passes_the_baseline_through() -> None:
     """Keep the identity control an exact replay of the baseline curve."""
-    baseline = sigmoid().calibrate
+    baseline = saturation().calibrate
     control = identity_control().calibrate
     scores = [OBSERVED_LOW + index * 0.0005 for index in range(40)]
 
