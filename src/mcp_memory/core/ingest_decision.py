@@ -1,8 +1,15 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+
+from mcp_memory.core.ports.memory import parse_memory_ref
+
+CREATE_MEMORY_TYPES = ("observation", "fact", "plan", "reflection")
+MIN_QUOTE_CHARS = 20
+_ISO_DATE_PATTERN = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,3 +87,95 @@ class IngestRejection:
 class IngestDecisionSet:
     decisions: tuple[IngestDecision, ...]
     rejections: tuple[IngestRejection, ...]
+
+
+def parse_decision(
+    item: Mapping[str, object],
+    *,
+    thoughts: Sequence[IngestThought],
+    offered: Mapping[str, IngestCandidate],
+):
+    entry_ids = tuple(thought.entry_id for thought in thoughts)
+    sources = [text for thought in thoughts for text in (thought.content, thought.recorded)]
+    action = item.get("action")
+    if action == "ignore":
+        return IgnoreDecision(entry_ids, _required_text(item, "reason"))
+    if action == "create":
+        memory_type = _required_text(item, "memory_type")
+        if memory_type not in CREATE_MEMORY_TYPES:
+            raise ValueError(f"unsupported memory_type: {memory_type}")
+        decision = CreateDecision(
+            entry_ids,
+            title=_required_text(item, "title"),
+            summary=_required_text(item, "summary"),
+            content=_required_text(item, "content"),
+            tags=_tags(item.get("tags")),
+            memory_type=memory_type,
+        )
+        _require_known_dates((decision.title, decision.summary, decision.content), sources)
+        return decision
+    if action == "match":
+        candidate = _offered_candidate(item, offered)
+        return MatchDecision(
+            entry_ids,
+            candidate.memory_id,
+            _required_text(item, "reason"),
+            _stated_quote(item, candidate),
+        )
+    if action == "append":
+        candidate = _offered_candidate(item, offered)
+        corrected = item.get("corrected_summary")
+        decision = AppendDecision(
+            entry_ids,
+            candidate.memory_id,
+            _required_text(item, "content"),
+            None if corrected in (None, "") else _required_text(item, "corrected_summary"),
+        )
+        _require_known_dates(
+            (decision.content, decision.corrected_summary),
+            [*sources, candidate.title, candidate.summary, candidate.content],
+        )
+        return decision
+    raise ValueError(f"unknown action: {action}")
+
+
+def _required_text(item: Mapping[str, object], field: str):
+    value = item.get(field)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field} must be a non-empty string")
+    return value.strip()
+
+
+def _tags(value: object):
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise ValueError("tags must be a list")
+    return tuple(tag.strip() for tag in value if isinstance(tag, str) and tag.strip())
+
+
+def _offered_candidate(item: Mapping[str, object], offered: Mapping[str, IngestCandidate]):
+    raw = str(item.get("memory_ref", "")).strip()
+    number = parse_memory_ref(raw)
+    candidate = offered.get(raw if number is None else f"mem-{number}")
+    if candidate is None:
+        raise ValueError(f"memory_ref was not offered as a candidate: {raw}")
+    return candidate
+
+
+def _stated_quote(item: Mapping[str, object], candidate: IngestCandidate):
+    quote = _required_text(item, "quote")
+    collapsed = " ".join(quote.split())
+    if len(collapsed) < MIN_QUOTE_CHARS:
+        raise ValueError(f"quote is shorter than {MIN_QUOTE_CHARS} characters")
+    shown = (candidate.title, candidate.summary, candidate.content)
+    if not any(collapsed in " ".join(text.split()) for text in shown):
+        raise ValueError("quote is not in the candidate as shown")
+    return quote
+
+
+def _require_known_dates(written: Sequence[str | None], sources: Sequence[str]):
+    known = {date for text in sources for date in _ISO_DATE_PATTERN.findall(text)}
+    unknown = {date for text in written if text for date in _ISO_DATE_PATTERN.findall(text)} - known
+    if unknown:
+        raise ValueError(f"date not in the source thoughts or target memory: {', '.join(sorted(unknown))}")
