@@ -370,8 +370,8 @@ class RuntimeTaskWorker:
             )
             return
 
-        await asyncio.to_thread(self._reconcile_terminal_task_state, failed_task)
         await self._schedule_follow_up(task, failed_task)
+        await asyncio.to_thread(self._reconcile_terminal_task_state, failed_task)
 
     async def _recover_abandoned_tasks(
         self,
@@ -730,8 +730,8 @@ class RuntimeTaskWorker:
                 None,
                 task.execution_epoch,
             )
-            await asyncio.to_thread(self._reconcile_terminal_task_state, failed_task)
             await self._schedule_follow_up(task, failed_task)
+            await asyncio.to_thread(self._reconcile_terminal_task_state, failed_task)
             return
 
         normalized_result = result if isinstance(result, Mapping) else {}
@@ -742,8 +742,8 @@ class RuntimeTaskWorker:
                 cancelled_at=None,
                 execution_epoch=task.execution_epoch,
             )
-            await asyncio.to_thread(self._reconcile_terminal_task_state, cancelled_task)
             await self._schedule_follow_up(task, cancelled_task, normalized_result)
+            await asyncio.to_thread(self._reconcile_terminal_task_state, cancelled_task)
             return
         completed_task = await asyncio.to_thread(
             task_queue.complete,
@@ -752,8 +752,8 @@ class RuntimeTaskWorker:
             normalized_result,
             task.execution_epoch,
         )
-        await asyncio.to_thread(self._reconcile_terminal_task_state, completed_task)
         await self._schedule_follow_up(task, completed_task, normalized_result)
+        await asyncio.to_thread(self._reconcile_terminal_task_state, completed_task)
 
     def _recover_running_tasks(
         self,

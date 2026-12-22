@@ -74,3 +74,35 @@ async def test_poll_seeing_own_completion_lets_follow_up_be_scheduled(
     successors = queue.list_open_tasks_any_workspace(_RECURRING_NAME)
     assert len(successors) == 1
     assert successors[0].id != "recurring-attempt"
+
+
+class _FailingReconcileWorker(RuntimeTaskWorker):
+    def _reconcile_terminal_task_state(self, task: TaskRecord) -> None:
+        raise RuntimeError("reconcile failed")
+
+
+@pytest.mark.asyncio
+async def test_successor_is_scheduled_even_when_terminal_reconciliation_fails(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """A recurring success schedules its successor before terminal reconciliation runs.
+
+    Reconciliation failing after completion must not drop the recurring chain.
+    """
+    queue = PostgresTaskQueue(postgres_manager)
+    ctx = ApplicationContext(db_manager=postgres_manager, task_queue=queue)
+    worker = _FailingReconcileWorker(
+        ctx,
+        handlers={_RECURRING_NAME: lambda _ctx, _task: {}},
+        poll_interval_seconds=0.01,
+    )
+    queue.enqueue(_RECURRING_NAME, available_at=0.0, task_id="recurring-attempt")
+    claimed = queue.claim_next(now=1.0)
+    assert claimed is not None
+
+    with pytest.raises(RuntimeError, match="reconcile failed"):
+        await worker._process_task(claimed)
+
+    successors = queue.list_open_tasks_any_workspace(_RECURRING_NAME)
+    assert len(successors) == 1
+    assert successors[0].id != "recurring-attempt"
