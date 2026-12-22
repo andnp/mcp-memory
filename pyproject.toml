@@ -104,7 +104,6 @@ ignore = [
 "src/mcp_memory/core/curation_policy.py" = ["E501"]
 "src/mcp_memory/core/curation_reconciliation.py" = ["E501"]
 "src/mcp_memory/core/curation_verifier.py" = ["E501"]
-"src/mcp_memory/core/curator_telemetry.py" = ["E501"]
 "src/mcp_memory/core/ingest_claim_lifecycle.py" = ["E501"]
 "src/mcp_memory/core/mutation_restore.py" = ["E501"]
 "src/mcp_memory/core/ports/curation.py" = ["E501"]
