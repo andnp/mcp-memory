@@ -32,10 +32,9 @@ provider call and per token**, not merely lower latency.
 
 That product goal shapes the maintenance architecture:
 
-- keep one provider execution alive across additional compatible work when safe
-- let the agent discover, reprioritize, and continue through internal tools during the same run
-- use deterministic prep only when it increases the amount of useful work a provider call can finish, not just to make the call faster
-- prefer richer work packets and compatibility-group continuation when it reduces repeated context and token use
+- decide one bounded unit of work with each structured provider call
+- select and gather that unit deterministically, so the call carries only what it needs to judge
+- validate and apply the returned decisions in code, never from inside the provider call
 
 ### Key Features
 
@@ -51,7 +50,7 @@ That product goal shapes the maintenance architecture:
 - **Global Daemon**: One global daemon per user environment owns runtime state, background workers, and transport coordination.
 - **Explicit Composition Roots**: `mcp/runtime.py` assembles storage, providers, and typed capability bundles; `daemon_runtime.py` owns daemon startup, transport, workers, and graceful shutdown while `daemon_app.py` remains the FastAPI adapter.
 - **Stable IPC Transport**: The thin MCP proxy talks to the daemon over a stable ZeroMQ ROUTER/DEALER transport on a Unix socket.
-- **Agentic Maintenance Agents**: The canonical `memory-curator` campaign can run through a trusted internal MCP maintenance surface when an agentic provider is configured. Historical cleanup task names are compatibility aliases, not independent campaigns.
+- **Structured Curation**: `memory-curator` picks a small group of related memories, makes one JSON provider call with no tools that returns one action per memory, then validates and applies the actions with receipts, history, and restore.
 - **Crash-Safe Ingest**: Each claimed thought batch is decided by one structured JSON provider call; the server applies the writes and keeps durable journal claim/release semantics.
 - **Hardened Daemon Recovery**: Daemon stop/restart now terminates stale process groups, escalates from `SIGTERM` to `SIGKILL` when needed, and cleans stale sockets instead of merely dropping metadata.
 - **Operational Views**: Health, overview, and lineage inspection remain available through the daemon management surface and CLI.

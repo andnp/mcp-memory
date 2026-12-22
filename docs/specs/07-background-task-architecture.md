@@ -34,10 +34,9 @@ Postgres stores the authoritative task queue and task-run records.
 - worker startup releases orphaned claimed rows after recovering abandoned running tasks so thought batches do not strand permanently
 - every claim increments `system1_journal.claim_count` and no release resets it; a row released because a daemon shutdown or provider error interrupted the run also counts, so the count measures claims, not verdicts
 
-### 3.1.2 Current Agentic Maintenance Mode
-- trusted maintenance agents may run through an internal MCP maintenance surface when an agentic provider is configured
-- `memory-curator` is the canonical campaign for existing-memory content and graph cleanup. Its typed, verified execution path covers curator actions and specialist review routing.
-- `ingest-system1` does not use this path: it makes one `cheap_json` call per claimed batch with no tools, and the handler applies the decisions
+### 3.1.2 Structured Maintenance
+- `memory-curator` is the canonical campaign for existing-memory content and graph cleanup. It makes one `cheap_json` call per gathered group with no tools; the handler validates the returned actions and applies them through the verified mutation path.
+- `ingest-system1` makes one `cheap_json` call per claimed batch with no tools, and the handler applies the decisions
 - ingest appends merge `workspace_ids` and lineage metadata (`appended_entry_ids`, `ingest_task_id`) in the server
 - split-oriented maintenance now stamps shared split-group and sibling metadata so later reads and cleanup passes can reconstruct the decomposition structure from either the parent or child side
 
@@ -79,9 +78,7 @@ The present runtime does **not** require:
 - task-queue-level random scheduling
 - always-on daemon behavior
 
-Trusted maintenance agents may use a separate internal MCP surface for read/search/archive/append/merge operations; this surface is intentionally separate from the public assistant-facing MCP tool set. Existing-memory mutations enter through the verified `memory-curator` campaign, while ingest and sweeper remain separate runtime concerns.
-
-That trusted surface is no longer hypothetical: it is now the active execution path for multiple maintenance agents in the shipped runtime.
+Maintenance has no MCP surface of its own: providers return JSON and the daemon applies it. Existing-memory mutations enter through the verified `memory-curator` campaign, while ingest and sweeper remain separate runtime concerns.
 
 ## 7. Future Work
 Potential future additions:
@@ -92,6 +89,6 @@ Potential future additions:
 
 If strategy roulette is added, it should operate above the durable queue by selecting different seed batches for one maintenance run while preserving deterministic queue ordering, ingest fairness, and crash-safe claim finalization.
 
-Recent product feedback also suggests a future compact per-task maintenance summary should show which internal MCP tools were used, whether shutdown required escalation, and which provider/task combination produced each mutation batch.
+Recent product feedback also suggests a future compact per-task maintenance summary should show whether shutdown required escalation, and which provider/task combination produced each mutation batch.
 
 The current runtime may also evolve from the SQLite-backed embedding table to a more specialized local vector engine later, but the initial semantic layer intentionally stays embedded and local-first.

@@ -364,7 +364,7 @@ retrieval: {
 Rules:
 
 - Retrieval analytics are based on persisted tool-level events, not inferred from current memory stock alone.
-- Searches are logged at the MCP service layer for both external and internal tool usage.
+- Searches are logged at the MCP service layer for both external and operator usage.
 - A search with no hits still contributes to `summary.search_invocations` and `summary.zero_result_searches`.
 - `top_read_memories` is capped at the top 100 visible memories by read-event count within the selected window.
 - `top_search_memories` is capped at the top 100 visible memories by search-hit count within the selected window.

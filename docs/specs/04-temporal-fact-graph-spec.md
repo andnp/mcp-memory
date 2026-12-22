@@ -24,7 +24,7 @@ Relationships live in Postgres.
 ### 2.2 Active Retrieval Behavior
 - `search_memory_records` hides superseded memories by default
 - `read_memory_records` returns compact records by default
-- relationship and supersession details remain available through internal maintenance reads
+- relationship and supersession details remain available through management inspection
 
 ### 2.3 Current Link Authoring Boundary
 The runtime stores typed links relationally, but link authoring is not part of the minimal public MCP surface.

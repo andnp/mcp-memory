@@ -27,7 +27,7 @@ Postgres remains authoritative at all times.
 
 - generalized writeback/replay beyond `record_thought`
 - offline mutation for maintenance or other public tools
-- cache-backed internal maintenance reads by default
+- cache-backed maintenance reads by default
 - full offline parity with authoritative search
 - bidirectional SQLite/Postgres sync or dual-write
 
@@ -75,7 +75,7 @@ The following invariants apply:
 2. **The local cache is derivative and disposable.**
 3. **The cache must never become a hidden second source of truth.**
 4. **Only `record_thought` may currently degrade into the local outbox, and only in `writeback` mode.**
-5. **Internal maintenance and background mutation flows remain authoritative-only.**
+5. **Maintenance and background mutation flows remain authoritative-only.**
 
 ## 5. Cache model
 
@@ -189,7 +189,7 @@ This keeps the current implementation scoped to user-facing read/search flows pl
 3. **Promising full offline parity**
 4. **Over-claiming `writeback` as a general offline mutation mode**
 5. **Blocking fast cache paths on non-critical telemetry work**
-6. **Extending cache use to internal maintenance flows too early**
+6. **Extending cache use to maintenance flows too early**
 
 ## 11. Consequences
 

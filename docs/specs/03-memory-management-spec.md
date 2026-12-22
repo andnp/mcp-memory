@@ -104,21 +104,19 @@ Existing-memory curation has one production entrypoint: `memory-curator`. The sp
 
 Potential future addition: **The Metadata Hygienist**. This should be a bounded maintenance task, not an always-on request-path cleaner. It may normalize lineage metadata, prune obsolete bookkeeping keys, and compact oversized audit payloads when doing so improves retrieval/dashboard quality. It must preserve auditability for ingest, merge, split, and workspace-routing decisions.
 
-Trusted maintenance agents currently include a fully agentic curator workflow backed by the internal MCP maintenance surface. Ingest is not agentic.
+`memory-curator` follows the same pattern as ingest: code anchors one memory, gathers a group of at most five related memories, and makes one structured JSON call with no tools. The reply names one action per memory (keep, rewrite, merge, split, or archive); code validates the plan and applies it through the transactional mutation path, which records receipts and history for restore.
 
-### 4.2.1 Agentic Mutation Guardrails
-- agentic maintenance prompts should optimize for small-to-medium focused memories rather than giant multi-topic records
+### 4.2.1 Mutation Guardrails
+- curation should optimize for small-to-medium focused memories rather than giant multi-topic records
 - durable long-term knowledge is preferred; transient execution chatter, debugging narration, and one-off status updates should stay separate or be ignored unless they carry reusable value
 - mutations are optional, not mandatory; no-op outcomes are valid when a change would not improve retrieval quality or coherence
-- agents must preserve project / product / repository boundaries and should not combine records merely because they share generic engineering words like `architecture`, `infra`, `testing`, `roadmap`, or `migration`
-- when the scope is mixed or uncertain, agents should prefer read/search, split, or link operations over forcing a merge or append
+- curation must preserve project / product / repository boundaries and should not combine records merely because they share generic engineering words like `architecture`, `infra`, `testing`, `roadmap`, or `migration`
+- when the scope is mixed or uncertain, curation should prefer keep or split over forcing a merge
 
 ### 4.2.2 Provider Token Economics
 - provider billing is token-based; authoritative input, output, cache, reasoning, and total token telemetry is the cost measure
 - provider-call counts remain useful throughput measures, so the daemon should optimize for **useful work completed per provider call and per token**
-- a provider maintenance run should behave like a long-lived adaptive working session that can inspect, mutate, reprioritize, and continue through internal tools while it is still productive
-- deterministic prep is valuable only when it increases same-call yield or reduces repeated context and token use; latency reduction alone is not sufficient justification
-- compatibility-group continuation and richer work packets are preferred when they allow one provider run to finish more related work safely
+- deterministic prep should keep each call's context bounded to what its decision needs
 
 ### 4.3 Current Maintenance Notes
 - current runtime is still mostly deterministic and recency-biased for candidate acquisition; full strategy roulette is planned but not yet broadly implemented

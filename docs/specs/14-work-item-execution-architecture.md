@@ -28,7 +28,7 @@ There is also a product-economics constraint that matters explicitly:
 This has been good enough for the current maintenance rollout, but it creates two architectural tensions:
 
 1. low-risk deterministic work and AI-powered work share a queue, yet they do not share a clear execution contract
-2. agentic maintenance flows are converging toward a common internal MCP mutation surface, but scheduling and batch ownership are still fragmented by agent
+2. maintenance flows converge on one verified mutation path, but scheduling and batch ownership are still fragmented by agent
 
 Recent work on provider admission, provider-policy telemetry, and taxonomist stabilization also highlighted that task-local provider behavior is still too bespoke. The system needs a cleaner abstraction for "what work exists" and "which executor lane should process it".
 
@@ -146,11 +146,7 @@ Recommended behavior:
 
 This gives the system a consistent control plane for long-running agentic maintenance without relying on fragile prompt discipline alone.
 
-For agentic providers, the lease protocol should be interpreted as a way to support **long-lived adaptive sessions**:
-
-- a soft deadline should encourage graceful wrap-up without discarding already-open context
-- compatibility-group continuation should remain possible while the session is still productive
-- hard stops should be used to protect safety and recoverability, not as an accidental source of extra calls and token use
+The `agentic` lane name marks work that needs a provider decision; each claim is decided by one structured call, not by a tool-using session.
 
 ## 6. Consequences
 

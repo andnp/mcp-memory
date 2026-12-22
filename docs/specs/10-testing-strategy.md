@@ -25,7 +25,7 @@ The test suite uses the `small` / `medium` / `large` structure and prefers real 
 - location: `tests/medium/`
 - scope
   - integration between repository, runtime, daemon helpers, task queue, and provider wrappers
-  - agentic maintenance handler behavior and task routing
+  - maintenance handler behavior and task routing
   - daemon stop/restart hardening and stale-owner recovery
 - rules
   - no external network
@@ -68,7 +68,7 @@ Avoid keeping fixtures for deleted indexing-era schema.
 - daemon provenance, stale-metadata recovery, duplicate-owner cleanup, and stale-process-group shutdown
 - durable task retries and failed-task visibility
 - provider fallback behavior
-- ingest decision validation and application; agentic curator behavior on the internal MCP maintenance surface
+- ingest decision validation and application; curator group selection, plan validation, and application
 - relational import and typed-link behavior
 - ZMQ transport concurrency and stale-socket recovery once the transport migration begins
 

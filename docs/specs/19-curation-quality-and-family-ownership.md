@@ -26,7 +26,7 @@ This is a proposed direction, not the canonical description of current runtime b
 - `15-search-repair-queue-architecture.md` owns embedding-repair behavior.
 - `16-storage-backend-selection-and-shared-mode.md` and `17-shared-mode-readthrough-cache.md` own backend authority and cache boundaries.
 - `20-memory-mutation-history-and-restore.md` owns reversible history, protected memories, and restore behavior.
-- `../plans/10-curation-harness-and-typed-planner.md` owns the direct-agent curator runtime boundary.
+- `../plans/10-curation-harness-and-typed-planner.md` records the earlier typed-planner design.
 
 ## 3. Decision
 
@@ -202,7 +202,7 @@ Family-specific cooldown is allowed, but the shared mutation ledger is the sourc
 
 Selection operates over the global corpus. Workspace associations may contribute soft provenance and ranking evidence but may not hard-partition maintenance work.
 
-Curator seed and support acquisition therefore pass no task-derived workspace filter. Workspace IDs remain available on candidate records for ranking, provenance, disclosure, and analytics.
+Curator anchor selection and group gathering therefore pass no task-derived workspace filter. Workspace IDs remain available on candidate records for ranking, provenance, disclosure, and analytics.
 
 ### 10.2 Bounded queries over the whole corpus
 
