@@ -1105,6 +1105,11 @@ def list_maintenance_task_run_rows_since(
     return [adapt_maintenance_task_run_row(row) for row in _fetchall_rows(db_manager, query, params, query_adapter=query_adapter)]
 
 
+def list_mutation_event_task_ids_since(db_manager, *, cutoff: str):
+    query = "SELECT DISTINCT task_id FROM memory_mutation_events WHERE task_id IS NOT NULL AND created_at >= ?"
+    return {str(row["task_id"]) for row in _fetchall_rows(db_manager, query, [cutoff])}
+
+
 def list_provider_usage_rows_since(
     db_manager,
     *,

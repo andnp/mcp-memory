@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence, Set
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -8,11 +9,18 @@ from mcp_memory.core.ports.journal import RepeatedClaimSummary, System1JournalPo
 from mcp_memory.core.ports.tasks import TaskQueue
 from mcp_memory.core.task_handlers.constants import (
     AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS,
+    CURATOR_TASK_NAME,
     SYSTEM1_INGEST_TASK_NAME,
+)
+from mcp_memory.management.reporting_rows import (
+    MaintenanceTaskRunRow,
+    list_maintenance_task_run_rows_since,
+    list_mutation_event_task_ids_since,
 )
 
 CLAIM_LOOP_CLAIM_LIMIT = 3
 PIPELINE_ALERT_GRACE_SECONDS = 15 * 60
+CURATOR_HISTORY_WINDOW_SECONDS = 24 * 60 * 60
 
 
 @dataclass(frozen=True)
@@ -77,10 +85,39 @@ def ingest_backlog_alert(state: IngestState, *, now: float) -> PipelineAlert | N
     )
 
 
+def curator_history_alert(runs: Sequence[MaintenanceTaskRunRow], recorded_task_ids: Set[str]):
+    unrecorded = [
+        mutations
+        for run in runs
+        if run.task_name == CURATOR_TASK_NAME
+        and (mutations := run.result.mutation_count or 0) > 0
+        and run.task_id not in recorded_task_ids
+    ]
+    if not unrecorded:
+        return None
+    return PipelineAlert(
+        key="curator_history_missing",
+        message=(
+            f"{len(unrecorded)} curator run(s) in the last 24 h reported {sum(unrecorded)} mutation(s) "
+            "but wrote no history events"
+        ),
+    )
+
+
+def _collect_curator_history_alert(db_manager, *, now: float):
+    runs = list_maintenance_task_run_rows_since(
+        db_manager, cutoff=now - CURATOR_HISTORY_WINDOW_SECONDS, workspace_id=None
+    )
+    # A run that finished just inside the window may have written its events before it.
+    events_since = datetime.fromtimestamp(now - 2 * CURATOR_HISTORY_WINDOW_SECONDS, UTC).isoformat()
+    return curator_history_alert(runs, list_mutation_event_task_ids_since(db_manager, cutoff=events_since))
+
+
 def collect_pipeline_alerts(
     *,
     journal: System1JournalPort | None,
     task_queue: TaskQueue | None,
+    db_manager,
     now: float,
 ) -> list[PipelineAlert]:
     if journal is None or task_queue is None:
@@ -115,4 +152,7 @@ def collect_pipeline_alerts(
     )
     if ingest_alert is not None:
         alerts.append(ingest_alert)
+    history_alert = None if db_manager is None else _collect_curator_history_alert(db_manager, now=now)
+    if history_alert is not None:
+        alerts.append(history_alert)
     return alerts

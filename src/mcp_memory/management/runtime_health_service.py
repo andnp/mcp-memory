@@ -268,6 +268,7 @@ class RuntimeHealthService:
         pipeline_alerts = collect_pipeline_alerts(
             journal=dependencies.journal,
             task_queue=dependencies.task_queue,
+            db_manager=dependencies.db_manager,
             now=generated_at,
         )
         return build_operator_health_snapshot_payload(

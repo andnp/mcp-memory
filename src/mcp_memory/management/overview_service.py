@@ -72,6 +72,7 @@ class OverviewService:
             pipeline_alerts=collect_pipeline_alerts(
                 journal=dependencies.journal_port,
                 task_queue=dependencies.task_queue_port,
+                db_manager=dependencies.db_manager,
                 now=time.time(),
             ),
         )
