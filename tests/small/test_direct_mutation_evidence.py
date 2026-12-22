@@ -102,3 +102,32 @@ async def test_crash_finalization_persists_non_mutation_evidence() -> None:
 
     assert len(store.items) == 1
     assert store.items[0].outcome == DirectMutationOutcome.NO_OP
+
+
+def test_direct_evidence_identity_includes_arguments_and_sequence() -> None:
+    """Distinct direct calls do not collapse when arguments or sequence changes."""
+    common = {
+        "task_id": "task-1",
+        "execution_epoch": 2,
+        "session_id": "session-1",
+        "call_id": "dispatch-call",
+        "tool_name": "internal_update_memory_record",
+    }
+    first = DirectMutationEvidence.start(
+        **common,
+        sequence=1,
+        arguments={"memory_id": "memory-1", "summary": "first"},
+    )
+    changed_arguments = DirectMutationEvidence.start(
+        **common,
+        sequence=1,
+        arguments={"memory_id": "memory-1", "summary": "second"},
+    )
+    changed_sequence = DirectMutationEvidence.start(
+        **common,
+        sequence=2,
+        arguments={"memory_id": "memory-1", "summary": "first"},
+    )
+
+    assert first.evidence_id != changed_arguments.evidence_id
+    assert first.evidence_id != changed_sequence.evidence_id
