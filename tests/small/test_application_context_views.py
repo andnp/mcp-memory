@@ -64,6 +64,21 @@ def test_task_runtime_view_exposes_only_runtime_capabilities() -> None:
         getattr(view, "read_cache")
 
 
+def test_task_handlers_can_reach_the_embedding_store() -> None:
+    """
+    Background handlers read stored embeddings through the same view that exposes the rest of the task runtime.
+    """
+    embedder = object()
+    vector_store = object()
+    ctx = ApplicationContext(embedder=embedder, vector_store=vector_store)
+
+    adapted = ctx.task_runtime_capabilities().as_context()
+    view = ctx.task_runtime_view()
+
+    assert (adapted.embedder, adapted.vector_store) == (embedder, vector_store)
+    assert (view.embedder, view.vector_store) == (embedder, vector_store)
+
+
 def test_capability_bundles_isolate_concerns() -> None:
     ctx = ApplicationContext(
         repository="repository",
