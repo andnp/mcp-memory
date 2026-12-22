@@ -89,18 +89,22 @@ async def test_copilot_sdk_provider_passes_reasoning_effort_to_session(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_copilot_sdk_provider_disables_builtin_tools_and_custom_instructions(monkeypatch) -> None:
+@pytest.mark.parametrize("provider_type", [CopilotSDKProvider, CopilotSDKAgenticProvider])
+async def test_copilot_sdk_json_call_offers_no_tools(monkeypatch, provider_type: type[CopilotSDKProvider]) -> None:
+    """A JSON prompt carries untrusted text, so its session may not act on it."""
     session = FakeCopilotSession(
         events=deque([FakeCopilotSessionEvent(data=AssistantMessageData(content='{"actions": []}', message_id="m1"))])
     )
     factory = _patch_copilot_client(monkeypatch, FakeCopilotClient(session=session))
 
-    provider = CopilotSDKProvider(model="gpt-6-luna", max_retries=0, cwd="/tmp/workspace")
-    await provider.ask("summarize these memories")
+    provider = provider_type(model="gpt-6-luna", max_retries=0, cwd="/tmp/workspace")
+    await provider.ask_json("summarize these memories")
 
     session_kwargs = factory.client.create_session_calls[0]
     assert session_kwargs["skip_custom_instructions"] is True
-    assert session_kwargs["available_tools"] is not None
+    assert session_kwargs["available_tools"] == []
+    assert "mcp_servers" not in session_kwargs
+    assert session_kwargs["on_permission_request"](None, {}).kind == "reject"
 
 
 @pytest.mark.asyncio

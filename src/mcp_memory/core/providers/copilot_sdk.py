@@ -5,6 +5,7 @@ import copy
 import json
 import logging
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -33,6 +34,7 @@ logger = logging.getLogger(__name__)
 _imported_modules = None
 CopilotClient = None
 PermissionHandler = None
+PermissionDecisionReject = None
 ToolSet = None
 AssistantMessageData = None
 AssistantUsageData = None
@@ -41,7 +43,7 @@ SessionErrorData = None
 
 def _import_copilot_modules():
     """Lazily import copilot modules to allow daemon startup without the package."""
-    global _imported_modules, CopilotClient, PermissionHandler, ToolSet, AssistantMessageData, AssistantUsageData, SessionErrorData
+    global _imported_modules, CopilotClient, PermissionHandler, PermissionDecisionReject, ToolSet, AssistantMessageData, AssistantUsageData, SessionErrorData
 
     # Return cached versions if already imported
     if _imported_modules is not None:
@@ -50,6 +52,7 @@ def _import_copilot_modules():
     try:
         from copilot import CopilotClient as _CopilotClient
         from copilot import ToolSet as _ToolSet
+        from copilot.rpc import PermissionDecisionReject as _PermissionDecisionReject
         from copilot.session import PermissionHandler as _PermissionHandler
         from copilot.session_events import AssistantMessageData as _AssistantMessageData
         from copilot.session_events import AssistantUsageData as _AssistantUsageData
@@ -65,6 +68,7 @@ def _import_copilot_modules():
         )
         CopilotClient = _CopilotClient
         PermissionHandler = _PermissionHandler
+        PermissionDecisionReject = _PermissionDecisionReject
         ToolSet = _ToolSet
         AssistantMessageData = _AssistantMessageData
         AssistantUsageData = _AssistantUsageData
@@ -188,6 +192,10 @@ def _subscribe_to_token_usage(session: Any, accumulator: _CopilotTokenUsageAccum
     return unsubscribe if callable(unsubscribe) else (lambda: None)
 
 
+def _reject_permission(request: object, invocation: dict[str, str]):
+    return globals()["PermissionDecisionReject"]()
+
+
 class CopilotSDKProvider:
     provider_name = "Copilot SDK"
 
@@ -219,8 +227,9 @@ class CopilotSDKProvider:
 
     async def ask_json(self, prompt: str) -> dict[str, Any]:
         last_error: str | None = None
+        options: dict[str, object] = {"on_permission_request": _reject_permission, "available_tools": []}
         for attempt in range(self._max_retries + 1):
-            response = await self._execute(prompt, attempt=attempt + 1)
+            response = await self._execute(prompt, attempt=attempt + 1, session_options=options)
             if response.success:
                 assert response.parsed is not None
                 return response.parsed
@@ -237,14 +246,13 @@ class CopilotSDKProvider:
     async def ask(self, prompt: str) -> dict[str, Any]:
         return await self.ask_json(prompt)
 
-    def _mcp_servers(self) -> dict[str, Any] | None:
-        return None
-
-    async def _execute(self, prompt: str, *, attempt: int) -> AIResponse:
+    async def _execute(self, prompt: str, *, attempt: int, session_options: Mapping[str, object]) -> AIResponse:
         started_at = time.time()
         self._notify(ProviderAttemptStartedEvent(attempt=attempt, prompt=prompt, subprocess_pid=None, started_at=started_at))
         try:
-            session_result = await self._send_with_heartbeat(prompt, started_at=started_at, attempt=attempt)
+            session_result = await self._send_with_heartbeat(
+                prompt, started_at=started_at, attempt=attempt, session_options=session_options
+            )
         except TimeoutError:
             response = AIResponse(raw_text="", parsed=None, error="Command timed out")
             self._finish(attempt=attempt, prompt=prompt, started_at=started_at, status="timeout", response=response)
@@ -275,12 +283,15 @@ class CopilotSDKProvider:
         *,
         started_at: float,
         attempt: int,
+        session_options: Mapping[str, object],
     ) -> _CopilotSessionResult:
         # Use global CopilotClient (may be patched in tests)
         if globals()['CopilotClient'] is None:
             _import_copilot_modules()
         _CopilotClient = globals()['CopilotClient']
-        operation_task = asyncio.ensure_future(self._run_session(prompt, client_factory=_CopilotClient))
+        operation_task = asyncio.ensure_future(
+            self._run_session(prompt, client_factory=_CopilotClient, session_options=session_options)
+        )
         deadline = time.monotonic() + self._timeout_seconds
         try:
             while True:
@@ -314,16 +325,13 @@ class CopilotSDKProvider:
                 except asyncio.CancelledError:
                     pass
 
-    async def _run_session(self, prompt: str, *, client_factory):
-        _PermissionHandler = globals()['PermissionHandler']
+    async def _run_session(self, prompt: str, *, client_factory, session_options: Mapping[str, object]):
         async with client_factory(working_directory=self._cwd) as client:
             session = await client.create_session(
                 model=self._model,
                 reasoning_effort=self._reasoning_effort,
-                on_permission_request=_PermissionHandler.approve_all,
-                mcp_servers=self._mcp_servers(),
-                available_tools=globals()["ToolSet"]().add_mcp("*").add_custom("*"),
                 skip_custom_instructions=True,
+                **session_options,
             )
             usage = _CopilotTokenUsageAccumulator()
             unsubscribe = _subscribe_to_token_usage(session, usage)
@@ -519,8 +527,13 @@ class CopilotSDKAgenticProvider(CopilotSDKProvider):
 
     async def run_agent(self, prompt: str) -> AgenticRunResult:
         last_response: AIResponse | None = None
+        options: dict[str, object] = {
+            "on_permission_request": globals()["PermissionHandler"].approve_all,
+            "mcp_servers": self._mcp_servers(),
+            "available_tools": globals()["ToolSet"]().add_mcp("*").add_custom("*"),
+        }
         for attempt in range(self._max_retries + 1):
-            response = await self._execute(prompt, attempt=attempt + 1)
+            response = await self._execute(prompt, attempt=attempt + 1, session_options=options)
             last_response = response
             if response.success:
                 return AgenticRunResult(
