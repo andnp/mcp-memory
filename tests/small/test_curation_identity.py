@@ -4,8 +4,6 @@ from mcp_memory.core.curation_identity import (
     action_id,
     action_intent_token,
     canonical_json,
-    context_fingerprint,
-    frontier_fingerprint,
     graph_token,
     record_token,
 )
@@ -130,15 +128,6 @@ def test_graph_token_deduplicates_and_sorts_edges() -> None:
     ]
     assert graph_token(MEMORY_ID, edges) == graph_token(MEMORY_ID, list(reversed(edges)))
     assert graph_token(MEMORY_ID, edges) != graph_token(MEMORY_ID, [{**edges[0], "context": "different"}])
-
-
-def test_frontier_and_context_fingerprints_have_distinct_inputs() -> None:
-    assert frontier_fingerprint("curator", "recent", [OTHER_ID, MEMORY_ID]) == frontier_fingerprint(
-        "curator", "recent", [MEMORY_ID, OTHER_ID, MEMORY_ID]
-    )
-    packet = {"frontier_fingerprint": "v1:x", "seeds": ["a"], "support": ["b"], "limits": {"records": 2}}
-    assert context_fingerprint({**packet, "request_id": "volatile"}) == context_fingerprint(packet)
-    assert context_fingerprint({**packet, "support": ["c"]}) != context_fingerprint(packet)
 
 
 def test_action_id_changes_with_intent_but_not_advisory_fields() -> None:

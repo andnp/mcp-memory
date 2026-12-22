@@ -202,28 +202,6 @@ def link_token(source_id: Any, target_id: Any, link_type: Any, context: Any, *, 
     )
 
 
-def frontier_fingerprint(family: str, strategy: str, seed_ids: Sequence[Any]) -> str:
-    return canonical_token(
-        {"schema_version": SCHEMA_VERSION, "family": _identifier(family), "strategy": _identifier(strategy), "seed_ids": _set_values(seed_ids)}
-    )
-
-
-def context_fingerprint(packet: Mapping[str, Any]) -> str:
-    allowed = {
-        "frontier_fingerprint",
-        "seeds",
-        "support",
-        "record_tokens",
-        "graph_tokens",
-        "disclosure",
-        "omissions",
-        "limits",
-    }
-    return canonical_token(
-        {"schema_version": SCHEMA_VERSION, **{key: packet[key] for key in sorted(allowed) if key in packet}}
-    )
-
-
 def action_id(plan_id: Any, position: int, action: CurationAction | Mapping[str, Any]) -> UUID:
     """Derive the action UUID from intent, never from provider advisory fields."""
     data = canonicalize_action_value(action.model_dump(mode="json") if isinstance(action, BaseModel) else dict(action))
