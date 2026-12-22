@@ -150,3 +150,41 @@ async def test_reconciliation_queues_ingest_when_thoughts_are_pending_and_none_i
     open_ingest = queue.list_open_tasks_any_workspace(SYSTEM1_INGEST_TASK_NAME)
     assert len(open_ingest) == 1
     assert open_ingest[0].id != "interrupted-ingest"
+
+
+@pytest.mark.asyncio
+async def test_repeated_passes_leave_an_open_ingest_task_untouched(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch,
+) -> None:
+    """An open ingest task keeps its due time, so the pass never reschedules a queued run."""
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+    journal.record("pending thought", workspace_id="workspace-a")
+    queue.enqueue(SYSTEM1_INGEST_TASK_NAME, available_at=1500.0, task_id="open-ingest")
+    ctx = ApplicationContext(db_manager=postgres_manager, task_queue=queue, journal=journal)
+    worker = RuntimeTaskWorker(ctx, handlers={}, poll_interval_seconds=0.01)
+
+    monkeypatch.setattr("mcp_memory.core.system1_scheduling.time.time", lambda: 1000.0)
+    await worker._run_reconciliation_pass(reason="periodic")
+    monkeypatch.setattr("mcp_memory.core.system1_scheduling.time.time", lambda: 5000.0)
+    await worker._run_reconciliation_pass(reason="periodic")
+
+    open_ingest = queue.list_open_tasks_any_workspace(SYSTEM1_INGEST_TASK_NAME)
+    assert [task.id for task in open_ingest] == ["open-ingest"]
+    assert open_ingest[0].available_at == pytest.approx(1500.0)
+
+
+@pytest.mark.asyncio
+async def test_reconciliation_queues_nothing_without_pending_thoughts(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """With no pending thoughts the pass schedules no ingest task."""
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+    ctx = ApplicationContext(db_manager=postgres_manager, task_queue=queue, journal=journal)
+    worker = RuntimeTaskWorker(ctx, handlers={}, poll_interval_seconds=0.01)
+
+    await worker._run_reconciliation_pass(reason="periodic")
+
+    assert queue.find_open_task_any_workspace(SYSTEM1_INGEST_TASK_NAME) is None
