@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
 from uuid import UUID
 
 from mcp_memory.context import ApplicationContext
@@ -22,26 +20,6 @@ NEIGHBOUR_SEARCH_LIMIT = 8
 NEIGHBOUR_SIMILARITY_FLOOR = 0.75
 # Archived memories keep their embeddings and the index cannot filter them by status, so search wider than the answer.
 NEIGHBOUR_CANDIDATE_POOL = 4 * NEIGHBOUR_SEARCH_LIMIT
-
-
-class SearchHit(Protocol):
-    @property
-    def memory_id(self) -> str: ...
-
-    @property
-    def score(self) -> float: ...
-
-
-class NeighbourSearch(Protocol):
-    def search_memories(
-        self,
-        query: str,
-        *,
-        limit: int,
-        ranking_workspace_id: str | None,
-        status: str,
-        side_effect_free: bool,
-    ) -> Sequence[SearchHit]: ...
 
 
 def select_curator_anchor(ctx: ApplicationContext, task: TaskRecord):
