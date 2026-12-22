@@ -383,3 +383,31 @@ def test_a_stale_debounce_write_leaves_a_newer_continuation_alone(
     assert scheduled.trigger == "system1_backlog_continuation"
     assert scheduled.task.available_at == pytest.approx(1000.0)
 
+
+class _ClaimedBeforeUpdateQueue(PostgresTaskQueue):
+    """Let the worker claim the task between a scheduler's read of it and its write."""
+
+    def update_pending_task(self, task_id: str, **changes):
+        assert self.claim_next(now=10_000.0) is not None
+        return super().update_pending_task(task_id, **changes)
+
+
+@pytest.mark.parametrize("schedule", [schedule_system1_ingest, schedule_system1_ingest_continuation])
+def test_a_task_claimed_during_scheduling_is_returned_as_it_is(
+    postgres_manager: PostgresConnectionManager, schedule
+) -> None:
+    """
+    The thought is already saved, so losing this race must not fail the recording.
+    """
+    journal = PostgresSystem1Journal(postgres_manager)
+    queue = _ClaimedBeforeUpdateQueue(postgres_manager)
+    journal.record("first thought", workspace_id="workspace-a")
+    first = schedule_system1_ingest(queue, journal, "workspace-a", now=900.0)
+    assert first is not None
+
+    scheduled = schedule(queue, journal, "workspace-a", now=999.0)
+
+    assert scheduled is not None
+    assert (scheduled.task.id, scheduled.task.status) == (first.task.id, "running")
+    assert scheduled.task.data["trigger"] == "system1_debounce"
+

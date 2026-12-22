@@ -721,7 +721,7 @@ class PostgresTaskQueue:
         priority: int | None = None,
         unless_trigger_prefix: str | None = None,
     ) -> TaskRecord:
-        """Update a pending task, leaving it untouched when its trigger now has the excluded prefix."""
+        """Update a pending task, raising when it is not pending or its trigger has the excluded prefix."""
         if self._sessions is None:
             raise RuntimeError("task_queue_unavailable")
         with self._sessions.open_connection() as connection:
@@ -750,8 +750,6 @@ class PostgresTaskQueue:
                 )
                 if int(getattr(cursor, "rowcount", 0) or 0) != 1:
                     connection.rollback()
-                    if unless_trigger_prefix is not None and self.get_task(task_id).status == "pending":
-                        return self.get_task(task_id)
                     raise ValueError(f"Task {task_id} is not pending")
             connection.commit()
         return self.get_task(task_id)

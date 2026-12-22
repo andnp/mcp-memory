@@ -204,16 +204,20 @@ def _enqueue_system1_ingest_task(
             or task.priority != SYSTEM1_INGEST_PRIORITY
             or task.data != task_data
         ):
-            task = task_queue.update_pending_task(
-                task.id,
-                available_at=available_at,
-                data=task_data,
-                priority=SYSTEM1_INGEST_PRIORITY,
-                # A continuation can replace the task between the read above and this write.
-                unless_trigger_prefix=(
-                    None if trigger.startswith(_BACKLOG_CONTINUATION_TRIGGER) else _BACKLOG_CONTINUATION_TRIGGER
-                ),
-            )
+            try:
+                task = task_queue.update_pending_task(
+                    task.id,
+                    available_at=available_at,
+                    data=task_data,
+                    priority=SYSTEM1_INGEST_PRIORITY,
+                    # A continuation can replace the task between the read above and this write.
+                    unless_trigger_prefix=(
+                        None if trigger.startswith(_BACKLOG_CONTINUATION_TRIGGER) else _BACKLOG_CONTINUATION_TRIGGER
+                    ),
+                )
+            except ValueError:
+                # Claimed or replaced since the read; whatever is there now stands.
+                task = task_queue.get_task(task.id)
             trigger = str(task.data.get("trigger"))
 
     return System1IngestScheduleResult(
