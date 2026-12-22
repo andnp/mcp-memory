@@ -34,6 +34,7 @@ In shared mode, Postgres stores the authoritative task queue and task-run record
 - a recorded write always takes precedence over a conflicting verdict; verdicts for rows the task did not claim are ignored
 - backlog continuation runs while pending rows remain and the run consumed at least one entry
 - worker startup releases orphaned claimed rows after recovering abandoned running tasks so thought batches do not strand permanently
+- every claim increments `system1_journal.claim_count` and no release resets it; a row released because a daemon shutdown or provider error interrupted the run also counts, so the count measures claims, not verdicts
 
 ### 3.1.2 Current Agentic Maintenance Mode
 - trusted maintenance agents may run through an internal MCP maintenance surface when an agentic provider is configured
@@ -56,6 +57,8 @@ In shared mode, Postgres stores the authoritative task queue and task-run record
 - every execution attempt is logged in the authoritative backend via `task_runs`
 - overview/dashboard and CLI stats read directly from those task-run records
 - task recency, average duration, and compressed-line totals are derived from the run log
+- the operator snapshot (`admin health`), the overview payload, and the dashboard attention panel share three pipeline alerts computed on read, not pushed: `thought_claim_loop` (a pending thought with more than 3 claims), `recurring_task_missing:<name>` (memory-curator or sweeper with no pending or running run for 15 minutes after its last terminal run, skipped while idle-paused and before its first run), and `ingest_backlog_unscheduled` (pending thoughts with no open ingest task in any workspace for 15 minutes after the later of the oldest pending thought and the last terminal ingest run)
+- claim counts start at zero for thoughts already pending when the counter was added, so an existing loop alerts only after new claims
 
 ## 4.1 Daemon-Owned Support Loop
 The `record_thought` writeback flusher is not a general durable task family.
