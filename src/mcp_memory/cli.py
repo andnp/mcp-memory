@@ -502,7 +502,7 @@ def _format_agent_run_label(payload: dict[str, object]) -> str:
     task = payload.get("task")
     if isinstance(task, dict):
         return str(task.get("task_name") or "-")
-    return "-"
+    return str(payload.get("task_name") or "-")
 
 
 def _show_stats_command(workspace_root: str | None, watch: bool, interval: float, verbose: bool) -> None:

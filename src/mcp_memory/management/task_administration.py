@@ -75,10 +75,14 @@ class TaskAdministrationService:
         }
 
     def enqueue_all_background_tasks(self, *, force: bool = False) -> list[dict]:
-        return [
-            self.enqueue_background_task(task_name, force=force)
-            for task_name in TRIGGERABLE_BACKGROUND_TASK_NAMES
-        ]
+        paused_names = {record.task_name for record in self._dependencies.task_queue.list_paused_agents()}
+        results: list[dict] = []
+        for task_name in TRIGGERABLE_BACKGROUND_TASK_NAMES:
+            if task_name in paused_names:
+                results.append({"status": "paused", "created": False, "task_name": task_name, "task": None})
+            else:
+                results.append(self.enqueue_background_task(task_name, force=force))
+        return results
 
     def cancel_task(self, task_id: str, *, cancelled_by: str = "cli", reason: str = "cancelled_by_user") -> dict:
         dependencies = self._dependencies
