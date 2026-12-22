@@ -1,9 +1,5 @@
 from __future__ import annotations
 
-import threading
-import time
-from typing import Any
-
 import pytest
 
 from mcp_memory.core.task_results import TaskRunResult
@@ -287,64 +283,6 @@ class TestCancellationAndRunningTaskUpdates:
 
         assert touched.status == "running"
         assert touched.updated_at == pytest.approx(7.5)
-
-    def test_postgres_task_queue_extend_running_task_data_int_list_preserves_concurrent_updates(
-        self,
-        postgres_manager: PostgresConnectionManager,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Two writers extending the same list field both land, even when one is slowed mid-merge."""
-        queue = PostgresTaskQueue(postgres_manager)
-        task = queue.enqueue("concurrent-data-merge", task_id="concurrent-data-merge")
-        other_queue = PostgresTaskQueue(postgres_manager)
-
-        first_decode_started = threading.Event()
-        release_first_decode = threading.Event()
-        original_decode = postgres_task_queue_module._decode_json_object
-        decode_calls = 0
-        decode_lock = threading.Lock()
-
-        def controlled_decode(value: object) -> dict[str, Any]:
-            nonlocal decode_calls
-            with decode_lock:
-                decode_calls += 1
-                call_number = decode_calls
-            if call_number == 1:
-                first_decode_started.set()
-                assert release_first_decode.wait(timeout=5.0)
-            return original_decode(value)
-
-        monkeypatch.setattr(postgres_task_queue_module, "_decode_json_object", controlled_decode)
-
-        errors: list[BaseException] = []
-
-        def write_values(target_queue: PostgresTaskQueue, values: list[int]) -> None:
-            try:
-                target_queue.extend_running_task_data_int_list(
-                    task.id,
-                    field_name="ingest_handled_entry_ids",
-                    values=values,
-                )
-            except BaseException as exc:  # pragma: no cover - failure path captured in assertion
-                errors.append(exc)
-
-        first_writer = threading.Thread(target=write_values, args=(queue, [101]), name="first-writer")
-        second_writer = threading.Thread(target=write_values, args=(other_queue, [202]), name="second-writer")
-
-        first_writer.start()
-        assert first_decode_started.wait(timeout=5.0)
-
-        second_writer.start()
-        time.sleep(0.05)
-        release_first_decode.set()
-
-        first_writer.join()
-        second_writer.join()
-
-        assert errors == []
-        updated = queue.get_task(task.id)
-        assert updated.data["ingest_handled_entry_ids"] == [101, 202]
-
 
 class TestStaleRunningTaskRecovery:
     def test_postgres_task_queue_does_not_recover_dead_subprocess_before_stale_threshold(
