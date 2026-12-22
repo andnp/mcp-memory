@@ -391,6 +391,12 @@ class PostgresRelationalMemoryRepository:
                 row = cursor.fetchone()
                 return None if row is None else str(row[0])
 
+    def _require_memory_id(self, memory_id: str) -> str:
+        resolved_memory_id = self.resolve_memory_id(memory_id)
+        if resolved_memory_id is None:
+            raise ValueError(f"unknown memory reference: {memory_id}")
+        return resolved_memory_id
+
     def peek_memory(self, memory_id: str) -> MemoryReadContext | None:
         """Read authoritative memory context without changing retrieval telemetry."""
         record = self.get_memory(memory_id)
@@ -1351,6 +1357,8 @@ class PostgresRelationalMemoryRepository:
         link_type: str,
         context: str = "",
     ):
+        source_id = self._require_memory_id(source_id)
+        target_id = self._require_memory_id(target_id)
         normalized_link_type = normalize_link_type(link_type)
         normalized_context = context.strip()
         with self._sessions.open_connection() as connection:
@@ -1415,16 +1423,20 @@ class PostgresRelationalMemoryRepository:
         target_id: str,
         link_type: str,
     ) -> bool:
+        resolved_source_id = self.resolve_memory_id(source_id)
+        resolved_target_id = self.resolve_memory_id(target_id)
+        if resolved_source_id is None or resolved_target_id is None:
+            return False
         normalized_link_type = normalize_link_type(link_type)
-        existing = self.get_links(source_id, direction="outgoing", link_type=normalized_link_type)
-        if not any(link.target_id == target_id for link in existing):
+        existing = self.get_links(resolved_source_id, direction="outgoing", link_type=normalized_link_type)
+        if not any(link.target_id == resolved_target_id for link in existing):
             return False
 
         with self._sessions.open_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     "DELETE FROM links WHERE source_id = %s AND target_id = %s AND type = %s",
-                    (source_id, target_id, normalized_link_type),
+                    (resolved_source_id, resolved_target_id, normalized_link_type),
                 )
             connection.commit()
         return True

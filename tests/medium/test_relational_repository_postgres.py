@@ -105,3 +105,32 @@ def test_update_memory_accepts_a_stable_reference_when_replacing_tags(postgres_m
 
     assert updated is not None
     assert (updated.id, updated.content, updated.tags) == (created.id, "Appended content", ["new"])
+
+
+def test_links_named_by_stable_reference_connect_the_referenced_records(postgres_manager) -> None:
+    """A link added by reference is stored under record ids, and can be removed by reference."""
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    source, target = repository.create_memories(
+        [
+            MemoryCreateRequest(title="Source", content="Source content", workspace_ids=["workspace-a"]),
+            MemoryCreateRequest(title="Target", content="Target content", workspace_ids=["workspace-a"]),
+        ]
+    )
+    source_ref, target_ref = f"mem-{source.memory_ref}", f"mem-{target.memory_ref}"
+
+    repository.add_link(source_ref, target_ref, "SUPPORTS")
+
+    assert [link.source_id for link in repository.get_links(target.id, direction="incoming")] == [source.id]
+    assert repository.remove_link(source_ref, target_ref, "SUPPORTS") is True
+    assert repository.get_links(source.id, direction="outgoing") == []
+
+
+def test_add_link_rejects_an_unknown_reference(postgres_manager) -> None:
+    """A reference to no record must not be stored as a dangling link."""
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    [source] = repository.create_memories(
+        [MemoryCreateRequest(title="Source", content="Source content", workspace_ids=["workspace-a"])]
+    )
+
+    with pytest.raises(ValueError, match="unknown memory reference"):
+        repository.add_link(source.id, "mem-999999", "SUPPORTS")
