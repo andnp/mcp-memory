@@ -50,7 +50,7 @@ from mcp_memory.integrations.searchkernel_adapters import (
     MemoryVectorStore,
 )
 
-MEMORY_SEARCH_POLICY_VERSION = "mcp-memory-record-policy-v1"
+MEMORY_SEARCH_POLICY_VERSION = "mcp-memory-record-policy-v2"
 MEMORY_SEMANTIC_ABSTENTION_DIAGNOSTIC_PREFIX = "semantic_abstention:"
 
 # MemoryKeywordStore scores hits as 1.0/rank rather than with an unbounded BM25
