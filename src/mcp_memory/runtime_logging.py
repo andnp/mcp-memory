@@ -29,14 +29,15 @@ def configure_global_daemon_logging(
     handlers: list[logging.Handler] = []
     if console_output:
         handlers.append(RichHandler(rich_tracebacks=True, console=_LOG_CONSOLE))
-    handlers.append(
-        PostgresStructuredLogHandler(
-            config=spec.config.storage.postgres,
-            logging_config=spec.config.logging,
-            workspace_id=None,
-            source=source,
-        )
+    stored_logs = PostgresStructuredLogHandler(
+        config=spec.config.storage.postgres,
+        logging_config=spec.config.logging,
+        workspace_id=None,
+        source=source,
     )
+    # The stored log is capped by row count, so routine messages would push out problems.
+    stored_logs.setLevel(logging.WARNING)
+    handlers.append(stored_logs)
     _configure_root_logging(debug, handlers=handlers)
 
 
