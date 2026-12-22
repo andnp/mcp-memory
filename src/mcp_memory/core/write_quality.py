@@ -5,6 +5,12 @@ import re
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
+def is_generic_summary(summary: str) -> bool:
+    """Return whether a summary uses the known non-distinguishing shape."""
+    normalized = " ".join(summary.strip().lower().split())
+    return normalized.startswith(("covers ", "added "))
+
+
 def memory_write_quality_error(
     *,
     title: str,

@@ -25,7 +25,6 @@ from mcp_memory.core.curation_models import (
     SplitMemoryAction,
     VerificationStatus,
 )
-from mcp_memory.core.curation_policy import PolicyDecision
 from mcp_memory.core.ports.curation import (
     CurationActionContractError,
     CurationActionFatalError,
@@ -35,15 +34,6 @@ from mcp_memory.core.ports.curation import (
     MutationResult,
 )
 from mcp_memory.mutation_history import ProtectionMode
-
-
-class CurationPolicyRejection(CurationActionFatalError):
-    """Compatibility error for callers that still report policy diagnostics."""
-
-    def __init__(self, decision: PolicyDecision) -> None:
-        self.decision = decision
-        codes = ", ".join(code.value for code in decision.rejection_codes)
-        super().__init__(f"{decision.operation} rejected by policy: {codes}")
 
 
 class CurationExecutor:
@@ -688,8 +678,6 @@ def _normalize_link_type(link_type: str) -> str:
 
 __all__ = [
     "CurationExecutor",
-    "CurationPolicyRejection",
-
     "execute_archive_memory",
     "execute_create_link",
     "execute_merge_memories",

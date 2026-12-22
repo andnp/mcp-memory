@@ -5,8 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core.curation_policy import is_generic_summary
-from mcp_memory.core.write_quality import memory_write_quality_error
+from mcp_memory.core.write_quality import is_generic_summary, memory_write_quality_error
 from mcp_memory.serialization import internal_mutation_record_payload
 from mcp_memory.toolkit.arg_validation import optional_object, optional_string, require_string, string_list
 
