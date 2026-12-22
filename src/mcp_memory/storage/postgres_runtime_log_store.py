@@ -282,10 +282,9 @@ class PostgresStructuredLogHandler(logging.Handler):
         )
         self._source = source
         self._closed = False
-        self._failed = False
 
     def emit(self, record: logging.LogRecord) -> None:
-        if self._closed or self._failed:
+        if self._closed:
             return
         try:
             self._repository.write_log(
@@ -297,7 +296,6 @@ class PostgresStructuredLogHandler(logging.Handler):
                 data=build_log_data(record),
             )
         except Exception:
-            self._failed = True
             self.handleError(record)
 
     def close(self) -> None:
