@@ -26,6 +26,29 @@ _TASK_RUN_COLUMNS = (
 )
 
 
+def _normalized_task_name(task_name: str) -> str:
+    if not task_name or not task_name.strip():
+        raise ValueError("task_name is required")
+    return task_name.strip()
+
+
+def _open_task_lock_key(task_name: str, workspace_id: str | None) -> str:
+    return json.dumps([task_name, workspace_id])
+
+
+def _find_open_task_row(cursor: Any, task_name: str, workspace_id: str | None) -> Any:
+    query = f"SELECT {_TASK_COLUMNS} FROM tasks WHERE task_name = %s AND status IN ('pending', 'running')"
+    params: list[object] = [task_name]
+    if workspace_id is None:
+        query += " AND workspace_id IS NULL"
+    else:
+        query += " AND workspace_id = %s"
+        params.append(workspace_id)
+    query += " ORDER BY created_at ASC LIMIT 1"
+    cursor.execute(query, tuple(params))
+    return cursor.fetchone()
+
+
 def _insert_pending_task(
     cursor: Any,
     *,
@@ -79,8 +102,6 @@ class PostgresTaskQueue:
     ) -> TaskRecord:
         if self._sessions is None:
             raise RuntimeError("task_queue_unavailable")
-        if not task_name or not task_name.strip():
-            raise ValueError("task_name is required")
 
         task_identifier = task_id or str(uuid4())
         with self._sessions.open_connection() as connection:
@@ -88,7 +109,7 @@ class PostgresTaskQueue:
                 _insert_pending_task(
                     cursor,
                     task_identifier=task_identifier,
-                    task_name=task_name.strip(),
+                    task_name=_normalized_task_name(task_name),
                     data=data,
                     workspace_id=workspace_id,
                     priority=priority,
@@ -107,18 +128,32 @@ class PostgresTaskQueue:
         max_retries: int = 3,
         available_at: float | None = None,
     ) -> tuple[TaskRecord, bool]:
-        existing = self.find_open_task(task_name, workspace_id)
-        if existing is not None:
-            return existing, False
-        task = self.enqueue(
-            task_name=task_name,
-            data=data,
-            workspace_id=workspace_id,
-            priority=priority,
-            max_retries=max_retries,
-            available_at=available_at,
-        )
-        return task, True
+        if self._sessions is None:
+            raise RuntimeError("task_queue_unavailable")
+        normalized_name = _normalized_task_name(task_name)
+        task_identifier = str(uuid4())
+        with self._sessions.open_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    (_open_task_lock_key(normalized_name, workspace_id),),
+                )
+                existing_row = _find_open_task_row(cursor, normalized_name, workspace_id)
+                if existing_row is not None:
+                    connection.commit()
+                    return self._row_to_record(existing_row), False
+                _insert_pending_task(
+                    cursor,
+                    task_identifier=task_identifier,
+                    task_name=normalized_name,
+                    data=data,
+                    workspace_id=workspace_id,
+                    priority=priority,
+                    max_retries=max_retries,
+                    available_at=available_at,
+                )
+            connection.commit()
+        return self.get_task(task_identifier), True
 
     def claim_next(
         self,
@@ -811,18 +846,9 @@ class PostgresTaskQueue:
     def find_open_task(self, task_name: str, workspace_id: str | None = None) -> TaskRecord | None:
         if self._sessions is None:
             return None
-        query = f"SELECT {_TASK_COLUMNS} FROM tasks WHERE task_name = %s AND status IN ('pending', 'running')"
-        params: list[object] = [task_name]
-        if workspace_id is None:
-            query += " AND workspace_id IS NULL"
-        else:
-            query += " AND workspace_id = %s"
-            params.append(workspace_id)
-        query += " ORDER BY created_at ASC LIMIT 1"
         with self._sessions.open_connection() as connection:
             with connection.cursor() as cursor:
-                cursor.execute(query, tuple(params))
-                row = cursor.fetchone()
+                row = _find_open_task_row(cursor, task_name, workspace_id)
         return None if row is None else self._row_to_record(row)
 
     def find_open_task_any_workspace(self, task_name: str) -> TaskRecord | None:
