@@ -258,9 +258,11 @@ class RuntimeTaskWorker:
         while not self._stop_event.is_set():
             await self._recover_abandoned_tasks(task_queue)
             try:
-                task = await asyncio.to_thread(
-                    task_queue.claim_next,
-                )
+                # A pass between the claim and the ownership mark would take the task for abandoned.
+                async with self._reconciliation_lock:
+                    task = await asyncio.to_thread(task_queue.claim_next)
+                    if task is not None:
+                        self._mark_owned(task)
             except Exception:
                 logger.exception("Runtime task worker failed while claiming the next task")
                 await asyncio.sleep(self._poll_interval_seconds)
@@ -284,10 +286,12 @@ class RuntimeTaskWorker:
                 )
                 await self._recover_unexpected_task_error(task, exc)
 
-    async def _process_task_with_reconciliation(self, task: TaskRecord) -> None:
-        owned_attempt = (task.id, task.execution_epoch)
+    def _mark_owned(self, task: TaskRecord) -> None:
         with self._owned_task_attempts_lock:
-            self._owned_task_attempts.add(owned_attempt)
+            self._owned_task_attempts.add((task.id, task.execution_epoch))
+
+    async def _process_task_with_reconciliation(self, task: TaskRecord) -> None:
+        self._mark_owned(task)
         processing_task: asyncio.Task[None] | None = None
         try:
             processing_task = asyncio.create_task(self._process_task(task))
@@ -336,7 +340,7 @@ class RuntimeTaskWorker:
                 processing_task.cancel()
                 await asyncio.gather(processing_task, return_exceptions=True)
             with self._owned_task_attempts_lock:
-                self._owned_task_attempts.discard(owned_attempt)
+                self._owned_task_attempts.discard((task.id, task.execution_epoch))
 
     async def _recover_unexpected_task_error(self, task: TaskRecord, exc: Exception) -> None:
         task_queue = getattr(self._ctx, "task_queue", None)

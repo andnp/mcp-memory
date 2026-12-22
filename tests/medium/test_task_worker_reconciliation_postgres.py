@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 
 import pytest
 
@@ -425,6 +426,48 @@ async def test_runtime_task_worker_periodic_reconciliation_finalizes_stale_runni
     assert conversation.error_text == "Provider subprocess exited unexpectedly"
     assert conversation.reason_category == "recovery"
     assert conversation.reason_code == "task_failed"
+
+
+@pytest.mark.asyncio
+async def test_runtime_task_worker_does_not_recover_a_task_it_is_still_claiming(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A reconciliation pass that runs while a claim returns leaves the new task to its claimer."""
+    queue = PostgresTaskQueue(postgres_manager)
+    ctx = ApplicationContext(db_manager=postgres_manager, task_queue=queue, workspace_id="workspace-a")
+    task = queue.enqueue("slow-claim-task", workspace_id="workspace-a", available_at=0.0)
+    claim_next = queue.claim_next
+    finished = asyncio.Event()
+    epochs: list[int] = []
+
+    def slow_claim_next():
+        claimed = claim_next()
+        if claimed is not None:
+            time.sleep(0.2)
+        return claimed
+
+    async def handler(ctx: ApplicationContext, task) -> None:
+        epochs.append(task.execution_epoch)
+        finished.set()
+
+    monkeypatch.setattr(queue, "claim_next", slow_claim_next)
+    worker = RuntimeTaskWorker(
+        ctx,
+        handlers={"slow-claim-task": handler},
+        poll_interval_seconds=0.01,
+        abandoned_recovery_interval_seconds=0.01,
+        abandoned_task_stale_after_seconds=0.0,
+    )
+
+    await worker.start()
+    try:
+        await asyncio.wait_for(finished.wait(), timeout=10.0)
+    finally:
+        await worker.stop(1.0)
+
+    assert epochs == [1]
+    assert queue.get_task(task.id).retries_count == 0
 
 
 @pytest.mark.asyncio
