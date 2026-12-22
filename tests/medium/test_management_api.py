@@ -1569,6 +1569,7 @@ async def test_transport_slow_path_warning_is_persisted_to_runtime_logs(monkeypa
 
         assert response == {"status": "ok"}
 
+        handler.close()
         logs = service.list_logs(
             source="daemon",
             logger_name="mcp_memory.daemon_transport",

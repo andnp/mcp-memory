@@ -86,7 +86,6 @@ class PostgresRuntimeLogRepository:
                     data_json=encode_json_object(data),
                 )
             )
-        self.apply_retention_policy(now=created_at)
 
     def flush(self) -> None:
         with self._state_lock:
@@ -253,6 +252,7 @@ class PostgresRuntimeLogRepository:
                     rows,
                 )
             connection.commit()
+        self.apply_retention_policy(now=batch[-1].created_at)
 
 
 class PostgresStructuredLogHandler(logging.Handler):
