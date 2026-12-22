@@ -498,8 +498,6 @@ class SelectionStrategyUtilityPayload(BaseModel):
     quality_failure_runs: int = 0
     unobserved_runs: int = 0
     provider_failure_runs: int = 0
-    sampler_priority_score: float | None = None
-    sampler_priority_explanation: str | None = None
 
 
 class SelectorBehaviorSummaryPayload(BaseModel):
