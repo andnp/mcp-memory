@@ -317,8 +317,6 @@ class LoggingConfig:
 @dataclass
 class SearchRankingConfig:
     rrf_k: float = 60.0
-    calibration_threshold: float = 0.035
-    calibration_steepness: float = 150.0
     workspace_multiplier: float = 1.2
     semantic_only_abstain_threshold: float = 0.8
     semantic_only_keyword_penalty: float = 0.65
@@ -338,10 +336,6 @@ class SearchRankingConfig:
     def __post_init__(self) -> None:
         if self.rrf_k <= 0:
             raise ValueError("search_ranking.rrf_k must be > 0")
-        if not (0.0 <= self.calibration_threshold <= 1.0):
-            raise ValueError("search_ranking.calibration_threshold must be in [0.0, 1.0]")
-        if self.calibration_steepness <= 0:
-            raise ValueError("search_ranking.calibration_steepness must be > 0")
         if self.workspace_multiplier < 1.0:
             raise ValueError("search_ranking.workspace_multiplier must be >= 1.0")
         if not (0.0 <= self.semantic_only_abstain_threshold <= 1.0):
@@ -735,8 +729,6 @@ def ensure_default_config_exists(config_path: Path | None = None) -> Path:
     }
     document["search_ranking"] = {
         "rrf_k": 60.0,
-        "calibration_threshold": 0.035,
-        "calibration_steepness": 150.0,
         "workspace_multiplier": 1.2,
         "degradation_multiplier": 0.3,
         "access_half_life_days": 7.0,

@@ -38,7 +38,7 @@ That product goal shapes the maintenance architecture:
 
 ### Key Features
 
-- **Graph-Aware Search Ranking**: Search now combines weighted BM25 keyword retrieval, optional semantic candidates, soft workspace-aware semantic ordering, RRF fusion, sigmoid calibration, graph-aware reranking, one-hop graph expansion, and degradation penalties.
+- **Graph-Aware Search Ranking**: Search now combines weighted BM25 keyword retrieval, optional semantic candidates, soft workspace-aware semantic ordering, RRF fusion, saturating calibration, graph-aware reranking, one-hop graph expansion, and degradation penalties.
 - **Memory-Specific Recency Boost**: Automatically prioritizes recent memories (journals, plans) while preserving long-term facts.
 - **Typed Relational Links**: Memory records can carry explicit typed relationships such as `SUPERSEDES`, `EXTENDS`, and `CONTRADICTS`.
 - **Categorized Memories**: Built-in support for `journal`, `plan`, `fact`, `observation`, and `reflection` types.
@@ -211,8 +211,6 @@ ollama_base_url = "http://localhost:11434"
 
 [search_ranking]
 rrf_k = 60.0
-calibration_threshold = 0.035
-calibration_steepness = 150.0
 workspace_multiplier = 1.2
 degradation_multiplier = 0.3
 access_half_life_days = 7.0

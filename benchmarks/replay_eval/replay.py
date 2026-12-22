@@ -27,8 +27,8 @@ def installed_variant(variant: Variant) -> Iterator[None]:
     """
     original = search_ranking._calibrate_score
 
-    def calibrate(rrf_score: float, *, threshold: float, steepness: float) -> float:
-        del threshold, steepness
+    def calibrate(rrf_score: float, *, rrf_k: float) -> float:
+        del rrf_k
         return variant.calibrate(rrf_score)
 
     search_ranking._calibrate_score = calibrate

@@ -21,7 +21,6 @@ def test_load_config_prefers_created_default(tmp_path: Path) -> None:
     config = load_config(config_path)
 
     assert config.daemon.host == "127.0.0.1"
-    assert config.search_ranking.calibration_threshold == 0.035
     assert config.provider_routing.task_routes["ingest-system1"] == ["copilot-mini"]
     assert config.provider_routing.task_routes["memory-curator"] == ["copilot-mini"]
     assert config.provider_routing.default_json_route == ["copilot-mini"]
@@ -40,8 +39,6 @@ def test_load_config_reads_search_ranking_overrides(tmp_path: Path) -> None:
     config_path.write_text(
         "[search_ranking]\n"
         "rrf_k = 42.0\n"
-        "calibration_threshold = 0.05\n"
-        "calibration_steepness = 180.0\n"
         "workspace_multiplier = 1.15\n"
         "degradation_multiplier = 0.25\n"
         "access_half_life_days = 5.0\n"
@@ -58,8 +55,6 @@ def test_load_config_reads_search_ranking_overrides(tmp_path: Path) -> None:
     config = load_config(config_path)
 
     assert config.search_ranking.rrf_k == 42.0
-    assert config.search_ranking.calibration_threshold == 0.05
-    assert config.search_ranking.calibration_steepness == 180.0
     assert config.search_ranking.workspace_multiplier == 1.15
     assert config.search_ranking.degradation_multiplier == 0.25
     assert config.search_ranking.access_half_life_days == 5.0
@@ -70,6 +65,21 @@ def test_load_config_reads_search_ranking_overrides(tmp_path: Path) -> None:
     assert config.search_ranking.adaptive_result_score_ratio_floor == 0.75
     assert config.search_ranking.adaptive_result_min_score == 0.4
     assert config.search_ranking.adaptive_result_max_score_gap == 0.05
+
+
+def test_load_config_accepts_the_removed_sigmoid_calibration_keys(tmp_path: Path) -> None:
+    """A config written before the sigmoid was replaced still loads, with the remaining ranking defaults."""
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        "[search_ranking]\n"
+        "calibration_threshold = 0.05\n"
+        "calibration_steepness = 180.0\n",
+        encoding="utf-8",
+    )
+
+    config = load_config(config_path)
+
+    assert config.search_ranking.rrf_k == 60.0
 
 
 def test_load_config_reads_provider_routing_overrides(tmp_path: Path) -> None:

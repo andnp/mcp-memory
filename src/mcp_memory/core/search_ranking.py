@@ -127,8 +127,6 @@ class RankingExplanation(TypedDict):
 @dataclass(slots=True)
 class ScoringWeights:
     rrf_k: float = 60.0
-    calibration_threshold: float = 0.035
-    calibration_steepness: float = 150.0
     workspace_multiplier: float = WORKSPACE_BOOST
     semantic_only_abstain_threshold: float = 0.8
     semantic_only_keyword_penalty: float = 0.65
@@ -146,8 +144,6 @@ class ScoringWeights:
         ranking = config.search_ranking
         return cls(
             rrf_k=ranking.rrf_k,
-            calibration_threshold=ranking.calibration_threshold,
-            calibration_steepness=ranking.calibration_steepness,
             workspace_multiplier=ranking.workspace_multiplier,
             semantic_only_abstain_threshold=ranking.semantic_only_abstain_threshold,
             semantic_only_keyword_penalty=ranking.semantic_only_keyword_penalty,
@@ -162,10 +158,15 @@ class ScoringWeights:
         )
 
 
-def _calibrate_score(rrf_score: float, *, threshold: float, steepness: float) -> float:
-    """Map a fused RRF score onto a calibrated confidence in [0, 1]."""
-    exponent = max(-20.0, min(20.0, -steepness * (rrf_score - threshold)))
-    return max(0.0, min(1.0, 1.0 / (1.0 + math.exp(exponent))))
+def _calibrate_score(rrf_score: float, *, rrf_k: float) -> float:
+    """Map a fused RRF score onto [0, 1), tracking the fusion constant.
+
+    The midpoint is rank one in a single list, so one list's top hit reads as even odds.
+    """
+    if rrf_score <= 0.0:
+        return 0.0
+    midpoint = 1.0 / (rrf_k + 1.0)
+    return rrf_score / (rrf_score + midpoint)
 
 
 @dataclass(slots=True)
@@ -207,11 +208,7 @@ class RankingEngine:
         self._weights = weights or ScoringWeights.from_config(config)
 
     def calibrate_score(self, rrf_score: float) -> float:
-        return _calibrate_score(
-            rrf_score,
-            threshold=self._weights.calibration_threshold,
-            steepness=self._weights.calibration_steepness,
-        )
+        return _calibrate_score(rrf_score, rrf_k=self._weights.rrf_k)
 
     def type_aware_recency_bonus(self, record: MemoryRecord) -> float:
         try:

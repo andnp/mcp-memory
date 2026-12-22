@@ -123,7 +123,7 @@ def test_the_variant_calibration_is_active_during_replay() -> None:
 
     def search(query: str, workspace_id: str | None, limit: int) -> Sequence[str]:
         observed.append(
-            search_ranking._calibrate_score(0.02, threshold=0.035, steepness=150.0)
+            search_ranking._calibrate_score(0.02, rrf_k=60.0)
         )
         return ["a"]
 
