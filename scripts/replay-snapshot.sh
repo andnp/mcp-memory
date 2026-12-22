@@ -56,6 +56,10 @@ pg_restore \
   --exit-on-error \
   "${DUMP}"
 
+# Reads raise access_score, which feeds ranking, so every variant starts from zero here.
+echo "==> zeroing access scores in the snapshot"
+psql --dbname="${SNAPSHOT_DSN}" --quiet --command "UPDATE memories SET access_score = 0;"
+
 # The source database was created against a newer glibc than this image ships,
 # so text indexes were built under collation rules the container does not share.
 # Rebuilding them keeps keyword ordering faithful to the corpus being measured.

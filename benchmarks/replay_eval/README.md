@@ -18,6 +18,10 @@ touching production while a comparison runs.
    ./scripts/replay-snapshot.sh
    ```
 
+   Reading a memory raises its `access_score`, which feeds the ranking. The
+   snapshot therefore zeroes `access_score` in the snapshot copy only, so every
+   variant starts from the same scores. Never run against the source store.
+
 3. Run the comparison:
 
    ```
