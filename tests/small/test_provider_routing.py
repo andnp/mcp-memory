@@ -62,7 +62,7 @@ def test_provider_for_task_uses_fallback_route_when_first_provider_is_over_budge
     ctx = ApplicationContext(
         config=Config(
             provider_routing=ProviderRoutingConfig(
-                task_routes={"summarize-memory": ["copilot-mini", "gemini-cheap"]},
+                task_routes={"sweeper": ["copilot-mini", "gemini-cheap"]},
                 profiles={
                     "copilot-mini": AIConfig(provider="copilot-sdk", model="gpt-5-mini"),
                     "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
@@ -76,7 +76,7 @@ def test_provider_for_task_uses_fallback_route_when_first_provider_is_over_budge
     )
     task = TaskRecord(
         id="summary-task",
-        task_name="summarize-memory",
+        task_name="sweeper",
         data={"memory_id": "abc"},
         workspace_id="workspace-a",
         status="pending",
@@ -92,7 +92,7 @@ def test_provider_for_task_uses_fallback_route_when_first_provider_is_over_budge
         last_error=None,
     )
 
-    selected = _provider_for_task(ctx, None, None, "summarize-memory", task)
+    selected = _provider_for_task(ctx, None, None, "sweeper", task)
 
     assert selected is None
 
@@ -102,7 +102,7 @@ def test_provider_for_task_falls_back_to_legacy_default_when_routed_profile_is_u
     ctx = ApplicationContext(
         config=Config(
             provider_routing=ProviderRoutingConfig(
-                task_routes={"summarize-memory": ["copilot-mini"]},
+                task_routes={"sweeper": ["copilot-mini"]},
                 profiles={"copilot-mini": AIConfig(provider="copilot-sdk", model="gpt-5-mini")},
             ),
         ),
@@ -110,7 +110,7 @@ def test_provider_for_task_falls_back_to_legacy_default_when_routed_profile_is_u
     )
     task = TaskRecord(
         id="summary-task",
-        task_name="summarize-memory",
+        task_name="sweeper",
         data={"memory_id": "abc"},
         workspace_id="workspace-a",
         status="pending",
@@ -126,7 +126,7 @@ def test_provider_for_task_falls_back_to_legacy_default_when_routed_profile_is_u
         last_error=None,
     )
 
-    selected = _provider_for_task(ctx, default_provider, None, "summarize-memory", task)
+    selected = _provider_for_task(ctx, default_provider, None, "sweeper", task)
 
     assert selected is None
 
@@ -368,7 +368,7 @@ def test_provider_for_deterministic_task_never_selects_provider() -> None:
     )
     task = TaskRecord(
         id="summary-task",
-        task_name="summarize-memory",
+        task_name="sweeper",
         data={"memory_id": "abc"},
         workspace_id="workspace-a",
         status="pending",
@@ -384,7 +384,7 @@ def test_provider_for_deterministic_task_never_selects_provider() -> None:
         last_error=None,
     )
 
-    selected = _provider_for_task(ctx, default_provider, None, "summarize-memory", task)
+    selected = _provider_for_task(ctx, default_provider, None, "sweeper", task)
 
     assert selected is None
 

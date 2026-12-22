@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 import pytest
 
-from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ingest_claim_lifecycle import (
     _record_ingest_tool_invocation,
     _record_successful_ingest_entry_dispositions,
@@ -14,7 +13,6 @@ from mcp_memory.core.ingest_claim_lifecycle import (
     _reset_recorded_ingest_handled_entry_ids,
 )
 from mcp_memory.core.task_handlers import SYSTEM1_INGEST_TASK_NAME
-from mcp_memory.core.task_submission import enqueue_summary_refresh_task
 from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 
 pytestmark = pytest.mark.medium
@@ -36,36 +34,6 @@ def _start_running_ingest_task_on_queue(queue: PostgresTaskQueue, task_id: str, 
     assert task is not None
     assert task.id == task_id
     return task
-
-
-def test_enqueue_summary_refresh_task_dedupes_globally_across_workspace_contexts(postgres_manager) -> None:
-    queue = PostgresTaskQueue(postgres_manager)
-    ctx_a = ApplicationContext(workspace_id="workspace-a", task_queue=queue)
-    ctx_b = ApplicationContext(workspace_id="workspace-b", task_queue=queue)
-
-    first = enqueue_summary_refresh_task(ctx_a, memory_id="memory-shared")
-    second = enqueue_summary_refresh_task(ctx_b, memory_id="memory-shared")
-
-    assert first is not None
-    assert second is not None
-    assert first.id == second.id
-    assert first.workspace_id is None
-    assert second.workspace_id is None
-    assert first.data == {"memory_id": "memory-shared"}
-
-
-def test_enqueue_summary_refresh_task_accepts_queue_only_context(postgres_manager) -> None:
-    queue = PostgresTaskQueue(postgres_manager)
-    ctx = _TaskQueueOnlyContext(task_queue=queue)
-
-    first = enqueue_summary_refresh_task(ctx, memory_id="memory-shared")
-    second = enqueue_summary_refresh_task(ctx, memory_id="memory-shared")
-
-    assert first is not None
-    assert second is not None
-    assert first.id == second.id
-    assert first.workspace_id is None
-    assert first.data == {"memory_id": "memory-shared"}
 
 
 def test_ingest_task_data_helpers_accept_queue_only_context(postgres_manager) -> None:

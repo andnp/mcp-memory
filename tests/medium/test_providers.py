@@ -462,7 +462,7 @@ async def test_instrumented_provider_enforces_daily_budget_before_call() -> None
 
     repository = RecordingProviderUsage()
     repository.record_call(
-        task_name="summarize-memory",
+        task_name="sweeper",
         task_id="task-a",
         request_id="req-a",
         subprocess_pid=None,

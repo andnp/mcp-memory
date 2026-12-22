@@ -11,8 +11,6 @@ from mcp_memory.core.task_handlers.constants import (
     EMBEDDING_REPAIR_TASK_NAME,
     MAINTENANCE_TASK_NAMES,
     RECURRING_TASK_INTERVAL_SECONDS,
-    SUMMARIZE_MEMORY_PRIORITY,
-    SUMMARIZE_MEMORY_TASK_NAME,
     SWEEPER_TASK_NAME,
     SYSTEM1_AUTO_INGEST_RATE_LIMIT_SECONDS,
     SYSTEM1_INGEST_DEBOUNCE_SECONDS,
@@ -29,7 +27,6 @@ from mcp_memory.core.task_handlers.maintenance import (
     handle_memory_curator_task,
     handle_sweeper_task,
 )
-from mcp_memory.core.task_handlers.summarize import handle_summarize_memory_task
 
 __all__ = [
     "AUTONOMOUS_MAINTENANCE_IDLE_THRESHOLD_SECONDS",
@@ -44,8 +41,6 @@ __all__ = [
     "EMBEDDING_REPAIR_TASK_NAME",
     "MAINTENANCE_TASK_NAMES",
     "RECURRING_TASK_INTERVAL_SECONDS",
-    "SUMMARIZE_MEMORY_PRIORITY",
-    "SUMMARIZE_MEMORY_TASK_NAME",
     "SWEEPER_TASK_NAME",
     "SYSTEM1_AUTO_INGEST_RATE_LIMIT_SECONDS",
     "SYSTEM1_INGEST_DEBOUNCE_SECONDS",
@@ -57,7 +52,6 @@ __all__ = [
     "handle_embedding_repair_task",
     "handle_ingest_system1_task",
     "handle_memory_curator_task",
-    "handle_summarize_memory_task",
     "handle_sweeper_task",
     "task_priority",
 ]

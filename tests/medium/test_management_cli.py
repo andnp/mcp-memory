@@ -746,8 +746,8 @@ def test_stats_command_prints_memory_and_agent_metrics(monkeypatch, tmp_path: Pa
             available_at=0.0,
         )
         runtime.task_queue.enqueue(
-            "summarize-memory",
-            task_id="summary-deferred",
+            "sweeper",
+            task_id="sweeper-deferred",
             workspace_id=runtime.workspace_id,
             available_at=time.time() + 120.0,
         )
@@ -789,7 +789,7 @@ def test_stats_command_prints_memory_and_agent_metrics(monkeypatch, tmp_path: Pa
     assert "memory-curator" in result.output
     assert "lines_compressed=3" in result.output
     assert "strategy_used=cold-storage" in result.output
-    assert "summarize-memory" in result.output
+    assert "sweeper" in result.output
 
 
 def test_stats_command_default_output_is_more_compact(monkeypatch, tmp_path: Path) -> None:

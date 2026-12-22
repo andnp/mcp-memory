@@ -14,14 +14,12 @@ from mcp_memory.context import ApplicationContext
 from mcp_memory.core.agent_runtime import (
     AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS,
     CURATOR_TASK_NAME,
-    SUMMARIZE_MEMORY_TASK_NAME,
     SWEEPER_TASK_NAME,
     SYSTEM1_INGEST_TASK_NAME,
     _provider_for_task,
     bootstrap_background_tasks,
     build_runtime_task_worker,
     handle_ingest_system1_task,
-    handle_summarize_memory_task,
     handle_sweeper_task,
 )
 from mcp_memory.core.maintenance_schedule import RECURRING_TASK_INTERVAL_SECONDS
@@ -361,11 +359,6 @@ async def test_ingest_handler_creates_relational_memories_without_enqueueing_sum
         assert records[0].metadata["created_via_ingest"] is True
         assert records[0].metadata["source_entry_ids"] == result["claimed_entry_ids"]
         assert records[0].metadata["ingest_task_id"] == "ingest-test"
-        summary_task = runtime.task_queue.find_open_task(
-            SUMMARIZE_MEMORY_TASK_NAME,
-            runtime.workspace_id or "global",
-        )
-        assert summary_task is None
         assert records[0].summary
     finally:
         runtime.close()
@@ -2201,46 +2194,6 @@ async def test_ingest_handler_finalizes_ignored_entries_when_actions_are_ignore_
         assert runtime.journal.get_pending(workspace_id=runtime.workspace_id) == []
         assert runtime.journal.count_by_status() == {"recoverable": 1}
         assert runtime.repository.list_memories(workspace_id=runtime.workspace_id) == []
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_summarize_handler_uses_provider_and_falls_back(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(parents=True, exist_ok=True)
-    runtime = create_runtime(workspace_root_override=None, cwd=workspace)
-    assert runtime.repository is not None
-    assert runtime.task_queue is not None
-
-    try:
-        record = runtime.repository.create_memory(
-            title="Queue summary",
-            content="First sentence. Second sentence. Third sentence.",
-            workspace_ids=[runtime.workspace_id or "global"],
-            summary="stale",
-        )
-        assert record is not None
-        task = runtime.task_queue.enqueue(
-            SUMMARIZE_MEMORY_TASK_NAME,
-            data={"memory_id": record.id},
-            available_at=0.0,
-            task_id=f"summary:{record.id}",
-        )
-
-        provider = FakeAIProvider(responses=[{"summary": "Provider-generated summary."}])
-        provider_result = await handle_summarize_memory_task(runtime, task, provider)
-        updated = runtime.repository.get_memory(record.id)
-        assert provider_result["summary"] == "First sentence. Second sentence."
-        assert updated is not None
-        assert updated.summary == "First sentence. Second sentence."
-
-        failing_provider = FakeAIProvider(error=RuntimeError("offline"))
-        fallback_result = await handle_summarize_memory_task(runtime, task, failing_provider)
-        assert fallback_result["summary"] == "First sentence. Second sentence."
     finally:
         runtime.close()
 

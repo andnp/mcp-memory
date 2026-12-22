@@ -28,7 +28,7 @@ def test_load_config_prefers_created_default(tmp_path: Path) -> None:
     assert config.provider_routing.default_agentic_route == ["copilot-mini"]
     assert config.provider_routing.fallback_to_json_only is False
     assert config.provider_routing.task_classes["memory-curator"] == "premium_agentic"
-    assert config.provider_routing.task_classes["summarize-memory"] == "deterministic"
+    assert config.provider_routing.task_classes["sweeper"] == "deterministic"
     assert config.provider_routing.low_priority_task_names == []
     assert config.provider_routing.model_burst_call_limit == 2
     assert config.provider_routing.model_burst_window_seconds == 300.0
@@ -90,11 +90,11 @@ def test_load_config_reads_provider_routing_overrides(tmp_path: Path) -> None:
         "\n"
         "[provider_routing.task_routes]\n"
         'ingest-system1 = ["copilot-mini", "gemini-cheap"]\n'
-        'summarize-memory = ["copilot-mini"]\n'
+        'sweeper = ["copilot-mini"]\n'
         "\n"
         "[provider_routing.task_classes]\n"
         'ingest-system1 = "cheap_agentic"\n'
-        'summarize-memory = "deterministic"\n'
+        'sweeper = "deterministic"\n'
         "\n"
         "[provider_routing.profile_daily_call_limits]\n"
         'copilot-mini = 50\n'
@@ -122,7 +122,7 @@ def test_load_config_reads_provider_routing_overrides(tmp_path: Path) -> None:
     assert config.provider_routing.model_burst_window_seconds == 600.0
     assert config.provider_routing.task_routes["ingest-system1"] == ["copilot-mini", "gemini-cheap"]
     assert config.provider_routing.task_classes["ingest-system1"] == "cheap_agentic"
-    assert config.provider_routing.task_classes["summarize-memory"] == "deterministic"
+    assert config.provider_routing.task_classes["sweeper"] == "deterministic"
     assert config.provider_routing.profile_daily_call_limits["copilot-mini"] == 50
     assert config.provider_routing.profiles["copilot-mini"].provider == "copilot-sdk"
     assert config.provider_routing.profiles["copilot-mini"].model == "gpt-5-mini"

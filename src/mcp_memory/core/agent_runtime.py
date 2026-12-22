@@ -24,13 +24,11 @@ from mcp_memory.core.task_handlers import (
     AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS,
     CURATOR_TASK_NAME,
     EMBEDDING_REPAIR_TASK_NAME,
-    SUMMARIZE_MEMORY_TASK_NAME,
     SWEEPER_TASK_NAME,
     SYSTEM1_INGEST_TASK_NAME,
     handle_embedding_repair_task,
     handle_ingest_system1_task,
     handle_memory_curator_task,
-    handle_summarize_memory_task,
     handle_sweeper_task,
 )
 from mcp_memory.core.task_policy import DEFAULT_AGENTIC_TASK_NAMES
@@ -62,7 +60,6 @@ def build_runtime_task_worker(
     handlers = build_default_task_handlers(active_json_provider, active_agentic_provider, provider_selection_inputs=provider_selection_inputs)
     expected_handlers = {
         SYSTEM1_INGEST_TASK_NAME,
-        SUMMARIZE_MEMORY_TASK_NAME,
         EMBEDDING_REPAIR_TASK_NAME,
         CURATOR_TASK_NAME,
         SWEEPER_TASK_NAME,
@@ -123,7 +120,6 @@ def build_default_task_handlers(
 
     return {
         SYSTEM1_INGEST_TASK_NAME: lambda ctx, task: handle_ingest_system1_task(ctx, task, scoped(ctx, SYSTEM1_INGEST_TASK_NAME, task)),
-        SUMMARIZE_MEMORY_TASK_NAME: lambda ctx, task: handle_summarize_memory_task(ctx, task, scoped(ctx, SUMMARIZE_MEMORY_TASK_NAME, task)),
         EMBEDDING_REPAIR_TASK_NAME: handle_embedding_repair_task,
         CURATOR_TASK_NAME: lambda ctx, task: handle_memory_curator_task(ctx, task, scoped(ctx, CURATOR_TASK_NAME, task)),
         SWEEPER_TASK_NAME: handle_sweeper_task,
