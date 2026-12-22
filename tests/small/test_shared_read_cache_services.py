@@ -914,7 +914,7 @@ def test_read_memory_record_service_validator_failure_and_read_failure_serve_sta
     assert ctx.retrieval_telemetry.read_calls == []
 
 
-def test_read_memory_record_service_internal_calls_bypass_validated_cache_hit_path(tmp_path: Path) -> None:
+def test_read_memory_record_service_operator_calls_bypass_validated_cache_hit_path(tmp_path: Path) -> None:
     cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
     cache.store_read_response(
         "memory-1",
@@ -927,7 +927,7 @@ def test_read_memory_record_service_internal_calls_bypass_validated_cache_hit_pa
     )
     ctx = _build_context(read_cache=cache, relational_search=read_service)
 
-    response = read_memory_record_service(ctx, {"memory_id": "memory-1"}, caller_kind="internal")
+    response = read_memory_record_service(ctx, {"memory_id": "memory-1"}, caller_kind="operator")
 
     assert response["status"] == "ok"
     assert response["record"]["content"] == "Cached content"
@@ -936,7 +936,7 @@ def test_read_memory_record_service_internal_calls_bypass_validated_cache_hit_pa
     assert read_service.peek_calls == 1
 
 
-def test_read_memory_record_service_internal_calls_return_full_content(tmp_path: Path) -> None:
+def test_read_memory_record_service_operator_calls_return_full_content(tmp_path: Path) -> None:
     cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
     read_result = _build_read_result(summary="Fresh internal authoritative record")
     read_result.record.content = "A" * 1500
@@ -944,7 +944,7 @@ def test_read_memory_record_service_internal_calls_return_full_content(tmp_path:
     read_service = ConfigurableReadService(read_result=read_result)
     ctx = _build_context(read_cache=cache, relational_search=read_service)
 
-    response = read_memory_record_service(ctx, {"memory_id": "memory-1"}, caller_kind="internal")
+    response = read_memory_record_service(ctx, {"memory_id": "memory-1", "include_superseded": True}, caller_kind="operator")
 
     assert response["status"] == "ok"
     assert response["record"]["content"] == "A" * 1500
@@ -986,7 +986,7 @@ def test_search_memory_records_service_skips_cache_for_internal_calls(tmp_path: 
     ctx = _build_context(read_cache=cache, relational_search=FailingSearchService())
 
     with pytest.raises(TimeoutError):
-        search_memory_records_service(ctx, {"query": "warm cache"}, caller_kind="internal")
+        search_memory_records_service(ctx, {"query": "warm cache"}, caller_kind="operator")
 
 
 def test_search_memory_records_service_internal_call_does_not_warm_projection_rows(tmp_path: Path) -> None:
@@ -994,7 +994,7 @@ def test_search_memory_records_service_internal_call_does_not_warm_projection_ro
     search_service = ProjectionAwareSearchService(token_by_memory_id={"memory-1": "token-1"})
     ctx = _build_context(read_cache=cache, relational_search=search_service)
 
-    response = search_memory_records_service(ctx, {"query": "warm cache"}, caller_kind="internal")
+    response = search_memory_records_service(ctx, {"query": "warm cache"}, caller_kind="operator")
 
     assert response["status"] == "ok"
     assert search_service.validation_calls == []
@@ -1033,7 +1033,7 @@ def test_search_memory_records_service_debug_call_does_not_warm_projection_rows(
     search_service = ProjectionAwareSearchService(token_by_memory_id={"memory-1": "token-1"})
     ctx = _build_context(read_cache=cache, relational_search=search_service)
     response = search_memory_records_service(
-        ctx, {"query": "warm cache", "debug": True}, caller_kind="internal"
+        ctx, {"query": "warm cache", "debug": True}, caller_kind="operator"
     )
 
     assert response["status"] == "ok"
@@ -1199,11 +1199,11 @@ def test_search_memory_records_service_projection_fallback_is_disabled_for_inter
     ctx = _build_context(read_cache=cache, relational_search=FailingSearchService())
 
     with pytest.raises(TimeoutError, match="authoritative search timed out"):
-        search_memory_records_service(ctx, {"query": "warm cache"}, caller_kind="internal")
+        search_memory_records_service(ctx, {"query": "warm cache"}, caller_kind="operator")
 
     with pytest.raises(TimeoutError, match="authoritative search timed out"):
         search_memory_records_service(
-            ctx, {"query": "warm cache", "debug": True}, caller_kind="internal"
+            ctx, {"query": "warm cache", "debug": True}, caller_kind="operator"
         )
 
 

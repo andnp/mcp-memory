@@ -27,10 +27,10 @@ def test_public_read_and_search_parsers_reject_removed_controls() -> None:
 
 @pytest.mark.parametrize(
     ("caller_kind", "expected_debug"),
-    [("operator", True), ("internal", True), ("external", False)],
+    [("operator", True), ("external", False)],
 )
 def test_search_parser_honors_debug_for_trusted_callers(caller_kind: str, expected_debug: bool) -> None:
-    """Operator and internal callers can request diagnostics; external callers cannot."""
+    """Operator callers can request diagnostics; external callers cannot."""
     arguments = {"query": "memory"} if caller_kind == "external" else {"query": "memory", "debug": True}
 
     assert parse_search_arguments(arguments, caller_kind=caller_kind)["debug"] is expected_debug

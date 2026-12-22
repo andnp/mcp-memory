@@ -44,38 +44,23 @@ def parse_search_arguments(arguments: dict, *, caller_kind: str = "external") ->
         "adaptive_limit": "limit" not in arguments,
         "memory_type": optional_string(arguments, "memory_type"),
     }
-    if caller_kind == "internal":
-        parsed.update(
-            {
-                "workspace_id": optional_string(arguments, "workspace_id"),
-                "status": optional_string(arguments, "status"),
-                "tags": tuple(string_list(arguments, "tags")),
-                "include_superseded": optional_bool(arguments, "include_superseded", False),
-                "debug": optional_bool(arguments, "debug", False),
-            }
-        )
-    else:
-        parsed.update(
-            {
-                "workspace_id": None,
-                "status": None,
-                "tags": (),
-                "include_superseded": False,
-                "debug": caller_kind == "operator" and optional_bool(arguments, "debug", False),
-            }
-        )
+    parsed.update(
+        {
+            "workspace_id": None,
+            "status": None,
+            "tags": (),
+            "include_superseded": False,
+            "debug": caller_kind == "operator" and optional_bool(arguments, "debug", False),
+        }
+    )
     return parsed
 
 
-def parse_read_arguments(arguments: dict, *, caller_kind: str) -> dict:
+def parse_read_arguments(arguments: dict) -> dict:
     return {
         "memory_id": require_string(arguments, "memory_id"),
-        "include_relationships": optional_bool(
-            arguments, "include_relationships", caller_kind == "internal"
-        ),
-        "include_superseded": optional_bool(
-            arguments, "include_superseded", caller_kind == "internal"
-        ),
+        "include_relationships": optional_bool(arguments, "include_relationships", False),
+        "include_superseded": optional_bool(arguments, "include_superseded", False),
         "include_metadata": optional_bool(arguments, "include_metadata", False),
         "summary_only": optional_bool(arguments, "summary_only", False),
         "content_offset": optional_nonnegative_int(arguments, "content_offset", 0),
@@ -113,31 +98,12 @@ def parse_batch_read_arguments(arguments: dict, *, caller_kind: str) -> dict:
     maximum = 20 if caller_kind == "external" else 50
     if len(memory_ids) > maximum:
         raise ValueError(f"memory_ids must contain at most {maximum} identifiers")
-    parsed: dict[str, object] = {"memory_ids": memory_ids}
-    if caller_kind == "internal":
-        parsed.update(
-            {
-                "include_relationships": optional_bool(arguments, "include_relationships", True),
-                "include_superseded": optional_bool(arguments, "include_superseded", True),
-                "include_metadata": optional_bool(arguments, "include_metadata", False),
-                "summary_only": optional_bool(arguments, "summary_only", False),
-                "content_offset": optional_nonnegative_int(arguments, "content_offset", 0),
-                "content_limit": (
-                    optional_positive_int(arguments, "content_limit", 4_000)
-                    if arguments.get("content_limit") is not None
-                    else None
-                ),
-            }
-        )
-    else:
-        parsed.update(
-            {
-                "include_relationships": False,
-                "include_superseded": False,
-                "include_metadata": False,
-                "summary_only": False,
-                "content_offset": 0,
-                "content_limit": None,
-            }
-        )
-    return parsed
+    return {
+        "memory_ids": memory_ids,
+        "include_relationships": False,
+        "include_superseded": False,
+        "include_metadata": False,
+        "summary_only": False,
+        "content_offset": 0,
+        "content_limit": None,
+    }

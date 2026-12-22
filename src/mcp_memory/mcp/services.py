@@ -156,7 +156,7 @@ def read_memory_record_service(
     *,
     caller_kind: str = "external",
 ) -> dict:
-    parsed = parse_read_arguments(arguments, caller_kind=caller_kind)
+    parsed = parse_read_arguments(arguments)
     return ReadMemoryRecordUseCase(
         _memory_read_dependencies(ctx), _ContextBoundRetrievalTelemetry(ctx)
     ).execute(parsed, caller_kind=caller_kind)

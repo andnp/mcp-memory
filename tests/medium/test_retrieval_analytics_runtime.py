@@ -52,10 +52,10 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
         assert gamma is not None
 
         alpha_search = search_memory_records_service(runtime, {"query": "alpha phrase", "limit": 5, "memory_type": "fact"})
-        beta_search = search_memory_records_service(runtime, {"query": "beta phrase", "limit": 5, "status": "stale"}, caller_kind="internal")
+        beta_search = search_memory_records_service(runtime, {"query": "beta phrase", "limit": 5}, caller_kind="operator")
         gamma_search = search_memory_records_service(runtime, {"query": "gamma phrase", "limit": 5, "memory_type": "reflection"})
-        missing_search = search_memory_records_service(runtime, {"query": "alpha phrase", "limit": 5, "status": "archived", "memory_type": "fact"}, caller_kind="internal")
-        internal_beta_search = search_memory_records_service(runtime, {"query": "beta phrase", "limit": 5, "status": "stale"}, caller_kind="internal")
+        missing_search = search_memory_records_service(runtime, {"query": "alpha phrase", "limit": 5, "memory_type": "journal"}, caller_kind="operator")
+        operator_beta_search = search_memory_records_service(runtime, {"query": "beta phrase", "limit": 5}, caller_kind="operator")
         alpha_read = read_memory_record_service(runtime, {"memory_id": alpha.id})
         second_alpha_read = read_memory_record_service(runtime, {"memory_id": alpha.id})
         beta_read = read_memory_record_service(runtime, {"memory_id": beta.id})
@@ -64,7 +64,7 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
         assert beta_search["status"] == "ok"
         assert gamma_search["status"] == "ok"
         assert missing_search["status"] == "ok"
-        assert internal_beta_search["status"] == "ok"
+        assert operator_beta_search["status"] == "ok"
         assert alpha_read["status"] == "ok"
         assert second_alpha_read["status"] == "ok"
         assert beta_read["status"] == "ok"
@@ -80,7 +80,7 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
         beta_result_ids = resolved_result_ids(beta_search)
         gamma_result_ids = resolved_result_ids(gamma_search)
         missing_result_ids = resolved_result_ids(missing_search)
-        internal_beta_result_ids = resolved_result_ids(internal_beta_search)
+        operator_beta_result_ids = resolved_result_ids(operator_beta_search)
         expected_search_hits = sum(
             len(result_ids)
             for result_ids in (
@@ -88,7 +88,7 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
                 beta_result_ids,
                 gamma_result_ids,
                 missing_result_ids,
-                internal_beta_result_ids,
+                operator_beta_result_ids,
             )
         )
         expected_unique_search_memories = len(
@@ -96,7 +96,7 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
             | beta_result_ids
             | gamma_result_ids
             | missing_result_ids
-            | internal_beta_result_ids
+            | operator_beta_result_ids
         )
         expected_search_counts_by_memory = {
             memory_id: sum(
@@ -106,7 +106,7 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
                     beta_result_ids,
                     gamma_result_ids,
                     missing_result_ids,
-                    internal_beta_result_ids,
+                    operator_beta_result_ids,
                 )
                 if memory_id in result_ids
             )
@@ -115,7 +115,7 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
                 | beta_result_ids
                 | gamma_result_ids
                 | missing_result_ids
-                | internal_beta_result_ids
+                | operator_beta_result_ids
             )
         }
         converted_memory_ids = {alpha.id, beta.id}
@@ -131,7 +131,7 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
                 beta_result_ids,
                 gamma_result_ids,
                 missing_result_ids,
-                internal_beta_result_ids,
+                operator_beta_result_ids,
             )
         )
 
@@ -170,12 +170,12 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
         )
         assert caller_kind_counts["external"].read_events == 3
         assert caller_kind_counts["external"].zero_result_searches == 0
-        assert caller_kind_counts["internal"].search_invocations == 3
-        assert caller_kind_counts["internal"].search_hits == (
-            len(beta_result_ids) + len(missing_result_ids) + len(internal_beta_result_ids)
+        assert caller_kind_counts["operator"].search_invocations == 3
+        assert caller_kind_counts["operator"].search_hits == (
+            len(beta_result_ids) + len(missing_result_ids) + len(operator_beta_result_ids)
         )
-        assert caller_kind_counts["internal"].zero_result_searches == 1
-        assert caller_kind_counts["internal"].read_events == 0
+        assert caller_kind_counts["operator"].zero_result_searches == 1
+        assert caller_kind_counts["operator"].read_events == 0
 
         query_family_counts = {row.key: row for row in payload.retrieval.top_query_families}
         assert query_family_counts["alpha phrase"].search_invocations == 2
@@ -190,10 +190,10 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
             )
         )
         assert query_family_counts["beta phrase"].search_invocations == 2
-        assert query_family_counts["beta phrase"].search_hits == len(beta_result_ids) + len(internal_beta_result_ids)
+        assert query_family_counts["beta phrase"].search_hits == len(beta_result_ids) + len(operator_beta_result_ids)
         assert query_family_counts["beta phrase"].zero_result_searches == 0
-        assert query_family_counts["beta phrase"].unique_search_memories == len(beta_result_ids | internal_beta_result_ids)
-        assert query_family_counts["beta phrase"].converted_search_hits == len(beta_result_ids & converted_memory_ids) + len(internal_beta_result_ids & converted_memory_ids)
+        assert query_family_counts["beta phrase"].unique_search_memories == len(beta_result_ids | operator_beta_result_ids)
+        assert query_family_counts["beta phrase"].converted_search_hits == len(beta_result_ids & converted_memory_ids) + len(operator_beta_result_ids & converted_memory_ids)
         assert query_family_counts["beta phrase"].conversion_rate == pytest.approx(
             rounded_rate(
                 query_family_counts["beta phrase"].converted_search_hits,

@@ -127,8 +127,8 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         )
         assert primary is not None and superseded is not None
         seed_runtime.repository.add_link(primary.id, superseded.id, "SUPERSEDES", "Superseded during epic 6")
-        search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5, "status": "active"}, caller_kind="internal")
-        search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5, "status": "archived"}, caller_kind="internal")
+        search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5}, caller_kind="operator")
+        search_memory_records_service(seed_runtime, {"query": "runtime health", "limit": 5, "memory_type": "journal"}, caller_kind="operator")
         read_memory_record_service(seed_runtime, {"memory_id": primary.id})
         read_memory_record_service(seed_runtime, {"memory_id": primary.id})
         foreign_memory = seed_runtime.repository.create_memory(
