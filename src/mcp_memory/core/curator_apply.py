@@ -5,7 +5,13 @@ from dataclasses import dataclass
 from uuid import UUID, uuid5
 
 from mcp_memory.core.curation_models import CurationVerificationDescriptor, VerificationOperation
-from mcp_memory.core.curator_decision import ArchiveDecision, CuratorDecision, RewriteDecision
+from mcp_memory.core.curation_verifier import MERGE_LINK_CONTEXT
+from mcp_memory.core.curator_decision import (
+    ArchiveDecision,
+    CuratorDecision,
+    MergeDecision,
+    RewriteDecision,
+)
 from mcp_memory.core.curator_group import CuratorGroup
 from mcp_memory.curation_action_uow import (
     CurationActionStaleError,
@@ -38,6 +44,8 @@ def apply_decisions(context: CuratorWriteContext, decisions: Sequence[CuratorDec
             outcomes.append(_apply_rewrite(context, decision))
         elif isinstance(decision, ArchiveDecision):
             outcomes.append(_apply_archive(context, decision))
+        elif isinstance(decision, MergeDecision):
+            outcomes.append(_apply_merge(context, decision))
     return outcomes
 
 
@@ -68,6 +76,44 @@ def _apply_archive(context: CuratorWriteContext, decision: ArchiveDecision):
         return MutationResult("archive_memory", [decision.memory_id], descriptor)
 
     return _execute(context, "archive_memory", (decision.memory_id,), decision.reason, apply, guard_links=True)
+
+
+def _apply_merge(context: CuratorWriteContext, decision: MergeDecision):
+    memory_ids = (decision.canonical_id, *decision.source_ids)
+
+    def apply(transaction: CurationTransaction):
+        canonical = transaction.get_memory(decision.canonical_id)
+        sources = [transaction.get_memory(source_id) for source_id in decision.source_ids]
+        found = [source for source in sources if source is not None]
+        if canonical is None or len(found) != len(sources):
+            raise CurationActionStaleError("a merge target is missing")
+        merged = [canonical, *found]
+        previous = canonical.metadata.get("merged_source_ids")
+        known_sources = previous if isinstance(previous, list) else []
+        transaction.update_memory(
+            decision.canonical_id,
+            title=decision.text.title,
+            summary=decision.text.summary,
+            content=decision.text.content,
+            tags=sorted({*decision.text.tags, *(tag for memory in merged for tag in memory.tags)}),
+            workspace_ids=sorted({workspace for memory in merged for workspace in memory.workspace_ids}),
+            metadata={
+                **canonical.metadata,
+                "merged_source_ids": sorted({*map(str, known_sources), *decision.source_ids}),
+            },
+        )
+        for source_id in decision.source_ids:
+            transaction.add_link(decision.canonical_id, source_id, "SUPERSEDES", MERGE_LINK_CONTEXT)
+            transaction.update_memory(source_id, status="archived")
+        descriptor = CurationVerificationDescriptor(
+            operation="merge_memories",
+            target_ids=[UUID(value) for value in memory_ids],
+            canonical_id=UUID(decision.canonical_id),
+            source_ids=[UUID(value) for value in decision.source_ids],
+        )
+        return MutationResult("merge_memories", list(memory_ids), descriptor)
+
+    return _execute(context, "merge_memories", memory_ids, decision.reason, apply, guard_links=True)
 
 
 def _descriptor(operation: VerificationOperation, memory_id: str):
