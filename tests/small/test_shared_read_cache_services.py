@@ -20,7 +20,6 @@ from mcp_memory.mcp.services import read_memory_record_service, record_thought_s
 from mcp_memory.storage.shared_read_cache import (
     SharedReadCache,
     SharedReadCacheProjectionUpsert,
-    SharedReadCacheSearchPurgedError,
     SharedReadCacheSearchRequest,
 )
 from mcp_memory.utils.sqlite_timeouts import SQLITE_BUSY_TIMEOUT_MILLISECONDS
@@ -649,43 +648,6 @@ def test_shared_read_cache_invalidation_clears_affected_entries(tmp_path: Path) 
 
     assert cache.load_read_response("memory-1") is None
     assert cache.load_projection_entry("memory-1") is None
-
-
-def test_shared_read_cache_purge_cancels_inflight_response_before_rollback(
-    tmp_path: Path,
-) -> None:
-    """Purged leaders cannot replace a fresh in-flight response after a policy rollback."""
-    cache = SharedReadCache(tmp_path / "shared_read_cache.sqlite3")
-    request = SharedReadCacheSearchRequest(
-        query="rollback query",
-        workspace_id="workspace-123",
-        limit=5,
-        adaptive_limit=True,
-        memory_type=None,
-        status=None,
-        include_superseded=False,
-        policy_version="policy-v2",
-        feature_fingerprint="calibrated-fusion",
-    )
-    leader = cache.begin_inflight_search(request)
-    follower = cache.begin_inflight_search(request)
-
-    result = cache.purge_search_responses(
-        policy_version=request.policy_version,
-        feature_fingerprint=request.feature_fingerprint,
-    )
-
-    assert result.cancelled_inflight_searches == 1
-    with pytest.raises(SharedReadCacheSearchPurgedError):
-        cache.wait_for_inflight_search(follower)
-
-    replacement = cache.begin_inflight_search(request)
-    assert replacement.is_leader is True
-    fresh_payload = {"results": [{"memory_id": "fresh"}]}
-    cache.finish_inflight_search(replacement, payload=fresh_payload)
-    cache.finish_inflight_search(leader, payload={"results": [{"memory_id": "stale"}]})
-
-    assert cache.wait_for_inflight_search(replacement) == fresh_payload
 
 
 def test_record_thought_service_queues_writeback_entry_on_authoritative_failure(tmp_path: Path) -> None:

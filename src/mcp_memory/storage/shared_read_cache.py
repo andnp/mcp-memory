@@ -68,22 +68,10 @@ class SharedReadCacheRecordThoughtOutboxEntry:
 
 @dataclass
 class _SharedReadCacheInFlightSearchState:
-    policy_version: str
-    feature_fingerprint: str | None
     created_at: float = field(default_factory=time)
     completed: Event = field(default_factory=Event)
     payload: dict[str, Any] | None = None
     error: Exception | None = None
-    purged: bool = False
-
-
-class SharedReadCacheSearchPurgedError(RuntimeError):
-    """Raised when a coalesced search is cancelled by cache policy purge."""
-
-
-@dataclass(frozen=True)
-class SharedReadCacheSearchPurgeResult:
-    cancelled_inflight_searches: int = 0
 
 
 @dataclass(frozen=True)
@@ -211,10 +199,7 @@ class SharedReadCache:
         with self._inflight_searches_lock:
             state = self._inflight_searches.get(cache_key)
             if state is None:
-                state = _SharedReadCacheInFlightSearchState(
-                    policy_version=request.policy_version,
-                    feature_fingerprint=request.feature_fingerprint,
-                )
+                state = _SharedReadCacheInFlightSearchState()
                 self._inflight_searches[cache_key] = state
                 return SharedReadCacheInFlightSearch(cache_key=cache_key, is_leader=True, _state=state)
         return SharedReadCacheInFlightSearch(cache_key=cache_key, is_leader=False, _state=state)
@@ -247,53 +232,12 @@ class SharedReadCache:
         error: Exception | None = None,
     ) -> None:
         with self._inflight_searches_lock:
-            if not entry._state.purged:
-                entry._state.payload = payload
-                entry._state.error = error
-                entry._state.completed.set()
+            entry._state.payload = payload
+            entry._state.error = error
+            entry._state.completed.set()
             current = self._inflight_searches.get(entry.cache_key)
             if current is entry._state:
                 self._inflight_searches.pop(entry.cache_key, None)
-
-    def purge_search_responses(
-        self,
-        *,
-        policy_version: str | None = None,
-        feature_fingerprint: str | None = None,
-    ) -> SharedReadCacheSearchPurgeResult:
-        """Cancel in-flight searches that match a policy identity.
-
-        Omitting both identity fields cancels every in-flight search. Supplying a
-        policy version cancels that exact policy identity, including its optional
-        feature fingerprint. A fingerprint without a policy version is invalid.
-        """
-        if policy_version is None and feature_fingerprint is not None:
-            raise ValueError("feature_fingerprint requires policy_version")
-
-        cancelled_inflight_searches = 0
-        with self._inflight_searches_lock:
-            matching_keys = [
-                cache_key
-                for cache_key, state in self._inflight_searches.items()
-                if _search_policy_matches(
-                    policy_version=policy_version,
-                    feature_fingerprint=feature_fingerprint,
-                    state_policy_version=state.policy_version,
-                    state_feature_fingerprint=state.feature_fingerprint,
-                )
-            ]
-            for cache_key in matching_keys:
-                state = self._inflight_searches.pop(cache_key)
-                state.purged = True
-                state.error = SharedReadCacheSearchPurgedError(
-                    "In-flight shared read-cache search purged by policy change"
-                )
-                state.completed.set()
-                cancelled_inflight_searches += 1
-
-        return SharedReadCacheSearchPurgeResult(
-            cancelled_inflight_searches=cancelled_inflight_searches,
-        )
 
     def load_read_entry(self, memory_id: str) -> SharedReadCacheReadEntry | None:
         row = self._fetchone(
@@ -767,21 +711,6 @@ def _projection_query_tokens(query: str) -> list[str]:
         seen.add(token)
         tokens.append(token)
     return tokens
-
-
-def _search_policy_matches(
-    *,
-    policy_version: str | None,
-    feature_fingerprint: str | None,
-    state_policy_version: str,
-    state_feature_fingerprint: str | None,
-) -> bool:
-    if policy_version is None:
-        return True
-    return (
-        state_policy_version == policy_version
-        and state_feature_fingerprint == feature_fingerprint
-    )
 
 
 def _projection_matches_request(
