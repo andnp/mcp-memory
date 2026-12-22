@@ -104,7 +104,7 @@ Existing-memory curation has one production entrypoint: `memory-curator`. The sp
 
 Potential future addition: **The Metadata Hygienist**. This should be a bounded maintenance task, not an always-on request-path cleaner. It may normalize lineage metadata, prune obsolete bookkeeping keys, and compact oversized audit payloads when doing so improves retrieval/dashboard quality. It must preserve auditability for ingest, merge, split, and workspace-routing decisions.
 
-Trusted maintenance agents currently include fully agentic curator, deduplicator, and ingest workflows backed by the internal MCP maintenance surface.
+Trusted maintenance agents currently include fully agentic curator and ingest workflows backed by the internal MCP maintenance surface.
 
 ### 4.2.1 Agentic Mutation Guardrails
 - agentic maintenance prompts should optimize for small-to-medium focused memories rather than giant multi-topic records
@@ -123,6 +123,5 @@ Trusted maintenance agents currently include fully agentic curator, deduplicator
 ### 4.3 Current Maintenance Notes
 - current runtime is still mostly deterministic and recency-biased for candidate acquisition; full strategy roulette is planned but not yet broadly implemented
 - `memory-curator` currently adds limited anomaly pressure for oversized memories, including a periodic larger-memory pass keyed from task identity
-- deduplicator observation absorption now stays deterministic; provider-assisted rewriting is reserved for fact-to-fact merges
 - split maintenance preserves richer lineage structure through shared split-group metadata, part ordering, sibling ids, and original child-set metadata
 - sweeper diagnostics now surface lineage churn warning signs before metadata GC so operators can see whether oversized metadata or dense auto-linking may be driving token pressure

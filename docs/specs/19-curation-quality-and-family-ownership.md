@@ -166,16 +166,16 @@ The shared harness may execute actions for several families, but discovery and p
 | Work class | Primary family | Curator role |
 | --- | --- | --- |
 | System 1 promotion and source-entry handling | ingestor | none; preserve ingest claim/finalize semantics |
-| Routine summary generation | summarizer | route missing/stale summaries; rewrite only as part of a broader approved structural action |
+| Routine summary generation | none (summarizer retired) | rewrite summaries as part of an approved action |
 | Global tag ontology and synonym collapse | none (taxonomist retired) | use approved tags locally; no global renaming |
 | Ordinary semantic relationship discovery | none (graph linker retired) | create lineage links required by curator actions; route unrelated graph opportunities |
 | Contradictory durable claims | none (conflict detector retired) | retain evidence and route; do not resolve silently |
-| Exact/near duplicate fact consolidation | deduplicator | handle exceptional mixed structural cases only when dedup policy cannot |
+| Exact/near duplicate fact consolidation | curator | primary planner |
 | Journal/reflection consolidation | none (defragmenter retired) | no automatic consolidation |
 | Oversized or mixed-topic record decomposition | curator | primary planner |
 | Local title/summary/tag cleanup attached to curation | curator | primary planner within approved ontology and preservation rules |
-| Fact degradation based on external evidence | fact checker | preserve status and route; do not overwrite degradation without new evidence |
-| Plan aging and staleness | project manager | preserve lifecycle state and route |
+| Fact degradation based on external evidence | none (fact checker retired) | preserve status and route; do not overwrite degradation without new evidence |
+| Plan aging and staleness | none (project manager retired) | preserve lifecycle state and route |
 | Operational telemetry retention | sweeper | no memory-content role |
 | Memory archive/delete | curator plus operator policy | archive only under high-risk policy; delete disabled initially |
 

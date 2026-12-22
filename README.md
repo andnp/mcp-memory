@@ -134,7 +134,7 @@ For trusted maintenance agents, the repo also now includes a workspace-local int
 Current maintenance/runtime highlights:
 
 - Existing-memory cleanup and curation run through `memory-curator`; its policy covers normalization, linking, deduplication, decomposition, retention, and specialist review routing.
-- Historical cleanup names `deduplicator`, `fact-checker`, and `project-manager` redirect to `memory-curator` for manual triggers. The retired names `graph-linker`, `conflict-detector`, `defragmenter`, and `taxonomist` fail as `unknown_background_task`. `ingest-system1` remains a separate write-stream campaign.
+- The retired names `deduplicator`, `fact-checker`, `project-manager`, `graph-linker`, `conflict-detector`, `defragmenter`, and `taxonomist` fail as `unknown_background_task`. `ingest-system1` remains a separate write-stream campaign.
 - Agentic ingest prefers ingest-specific internal tools, preserving lineage in the tool layer rather than in prompt-only behavior.
 - Provider usage reporting in `admin overview` and the dashboard is task-attributed, so you can see which background task is actually consuming model time.
 - Internal search diagnostics expose graph/ranking fields useful for live tuning and dogfooding.
