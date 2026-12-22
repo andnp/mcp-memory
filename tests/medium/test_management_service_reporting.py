@@ -10,6 +10,8 @@ from typing import cast
 
 import pytest
 
+from mcp_memory.core.ports.journal import System1JournalPort
+from mcp_memory.core.task_handlers.constants import SYSTEM1_INGEST_TASK_NAME
 from mcp_memory.daemon_ports import ManagementControllerPort
 from mcp_memory.management.analytics_reporting import is_provenance_process_tag
 from mcp_memory.management.capabilities import ManagementCapabilities
@@ -2372,3 +2374,110 @@ def test_management_service_exposes_isolated_typed_capabilities(monkeypatch: pyt
     assert service.capabilities.mutation.list_mutation_history().events == []
     assert service.capabilities.runtime.list_logs().logs == []
     assert service.capabilities.memory.list_memories().records == []
+
+
+def _claim_and_release(journal: System1JournalPort, *, task_id: str, workspace_id: str | None, claims: int) -> None:
+    for claimed_at in range(1, claims + 1):
+        journal.claim_pending(task_id=task_id, limit=1, workspace_id=workspace_id, claimed_at=float(claimed_at))
+        journal.release_claims(task_id)
+
+
+def test_management_service_snapshot_alerts_thought_claimed_more_than_three_times(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A pending thought claimed four times is reported through the operator snapshot."""
+    runtime = _runtime(monkeypatch, tmp_path)
+    assert runtime.journal is not None
+    runtime.journal.record("thought stuck in a claim loop", workspace_id=runtime.workspace_id)
+    _claim_and_release(runtime.journal, task_id="loop-ingest", workspace_id=runtime.workspace_id, claims=4)
+
+    snapshot = ManagementService(runtime, _controller()).get_operator_health_snapshot()
+
+    assert "thought_claim_loop" in snapshot.alerts
+    assert snapshot.status == "warn"
+
+
+def test_management_service_snapshot_ignores_thoughts_claimed_three_times_or_consumed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Three claims are at the limit, and a consumed thought is not waiting, so neither raises the claim-loop alert."""
+    runtime = _runtime(monkeypatch, tmp_path)
+    assert runtime.journal is not None
+    runtime.journal.record("thought claimed at the limit", workspace_id="workspace-limit")
+    consumed = runtime.journal.record("thought claimed four times then processed", workspace_id="workspace-consumed")
+    _claim_and_release(runtime.journal, task_id="limit-ingest", workspace_id="workspace-limit", claims=3)
+    _claim_and_release(runtime.journal, task_id="consumed-ingest", workspace_id="workspace-consumed", claims=3)
+    runtime.journal.claim_pending(
+        task_id="consumed-ingest", limit=1, workspace_id="workspace-consumed", claimed_at=4.0
+    )
+    runtime.journal.mark_processed([consumed.id])
+
+    snapshot = ManagementService(runtime, _controller()).get_operator_health_snapshot()
+
+    assert "thought_claim_loop" not in snapshot.alerts
+
+
+def test_management_service_snapshot_alerts_recurring_curator_missing_past_grace(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A memory-curator run that ended over the grace period ago, with no successor, is reported as missing."""
+    runtime = _runtime(monkeypatch, tmp_path)
+    assert runtime.task_queue is not None
+    ended_at = time.time() - 2 * 3600
+    finished = runtime.task_queue.enqueue("memory-curator", available_at=0.0, task_id="curator-finished")
+    assert runtime.task_queue.claim_next(now=ended_at - 60) is not None
+    runtime.task_queue.complete(finished.id, completed_at=ended_at)
+
+    snapshot = ManagementService(runtime, _controller()).get_operator_health_snapshot()
+
+    assert "recurring_task_missing:memory-curator" in snapshot.alerts
+
+
+def test_management_service_snapshot_ingest_backlog_needs_pending_thoughts_past_grace(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A thought pending for hours with no ingest task is reported, but a run that ended a minute ago is not."""
+    runtime = _runtime(monkeypatch, tmp_path)
+    assert runtime.journal is not None
+    assert runtime.task_queue is not None
+    runtime.journal.record_with_timestamp(
+        "old backlog thought", workspace_id=runtime.workspace_id, timestamp=time.time() - 3 * 3600
+    )
+
+    stale = ManagementService(runtime, _controller()).get_operator_health_snapshot()
+
+    recent_run = runtime.task_queue.enqueue(SYSTEM1_INGEST_TASK_NAME, available_at=0.0, task_id="ingest-recent")
+    assert runtime.task_queue.claim_next(now=time.time() - 120) is not None
+    runtime.task_queue.complete(recent_run.id, completed_at=time.time() - 60)
+    recent = ManagementService(runtime, _controller()).get_operator_health_snapshot()
+
+    assert "ingest_backlog_unscheduled" in stale.alerts
+    assert "ingest_backlog_unscheduled" not in recent.alerts
+
+
+def test_management_service_snapshot_recurring_curator_with_successor_is_not_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A queued successor means the curator is not missing, even when its last run ended past the grace period."""
+    runtime = _runtime(monkeypatch, tmp_path)
+    assert runtime.task_queue is not None
+    ended_at = time.time() - 2 * 3600
+    finished = runtime.task_queue.enqueue("memory-curator", available_at=0.0, task_id="curator-finished")
+    assert runtime.task_queue.claim_next(now=ended_at - 60) is not None
+    runtime.task_queue.complete(finished.id, completed_at=ended_at)
+    runtime.task_queue.enqueue("memory-curator", available_at=time.time() + 600, task_id="curator-successor")
+
+    snapshot = ManagementService(runtime, _controller()).get_operator_health_snapshot()
+
+    assert "recurring_task_missing:memory-curator" not in snapshot.alerts
+
+
+def test_management_service_snapshot_ingest_is_quiet_without_pending_thoughts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With nothing pending, an absent ingest task is expected and not reported."""
+    runtime = _runtime(monkeypatch, tmp_path)
+
+    snapshot = ManagementService(runtime, _controller()).get_operator_health_snapshot()
+
+    assert "ingest_backlog_unscheduled" not in snapshot.alerts
