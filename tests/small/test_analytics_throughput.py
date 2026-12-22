@@ -20,7 +20,6 @@ def test_build_nerd_metrics_throughput_rollups_aggregates_buckets_and_premium_co
                     "claimed_work_item_count": 6,
                     "mutations": 4,
                     "tool_calls_executed": 3,
-                    "compatible_batch_calls": 1,
                 }),
             ),
             TaskRunRow(
@@ -32,7 +31,6 @@ def test_build_nerd_metrics_throughput_rollups_aggregates_buckets_and_premium_co
                     "claimed_work_item_count": 2,
                     "mutations": 1,
                     "tool_calls_executed": 5,
-                    "compatible_batch_calls": 2,
                 }),
             ),
             TaskRunRow(
@@ -95,7 +93,6 @@ def test_build_nerd_metrics_throughput_rollups_aggregates_buckets_and_premium_co
     assert rollups.provider_claimed_work_item_count == 8
     assert rollups.provider_mutations == 5
     assert rollups.provider_tool_calls == 8
-    assert rollups.compatible_batch_calls == 3
 
 
 def test_build_nerd_metrics_attributes_provider_rows_by_task_id() -> None:

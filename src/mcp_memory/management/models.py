@@ -361,19 +361,12 @@ class RunResultMetadataPayload(BaseModel):
     selector_feature_snapshot: SelectorFeatureSnapshotPayload = Field(default_factory=SelectorFeatureSnapshotPayload)
     candidate_count: int | None = None
     sampled_memory_ids: list[str] = Field(default_factory=list)
-    compatibility_group: str | None = None
     claimed_work_item_count: int | None = None
     provider_calls_used: int | None = None
     tool_calls_executed: int | None = None
     mutations: int | None = None
     mutation_outcome: MutationOutcomePayload = Field(default_factory=MutationOutcomePayload)
-    work_item_batch_limit: int | None = None
     max_batches_per_run: int | None = None
-    campaign_key: str | None = None
-    campaign_origin_family: str | None = None
-    campaign_family_keys: list[str] = Field(default_factory=list)
-    campaign_continuation_supported: bool | None = None
-    compatible_batch_calls: int | None = None
     provider_call_count: int | None = None
     work_items_per_provider_call: float | None = None
     mutations_per_provider_call: float | None = None

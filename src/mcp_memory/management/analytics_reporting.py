@@ -369,7 +369,6 @@ def build_nerd_metrics(
             value=float(total_tokens_last_day),
             unit="tokens",
         ),
-        NerdStatPayload(key="compatible_batch_calls", label="Compatible batch calls", value=float(throughput_rollups.compatible_batch_calls), unit="calls"),
         NerdStatPayload(
             key="work_items_per_provider_call",
             label="Work items per provider call",

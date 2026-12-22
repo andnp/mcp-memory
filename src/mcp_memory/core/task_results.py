@@ -34,18 +34,11 @@ _PREFERRED_SUMMARY_KEYS: tuple[str, ...] = (
     "strategy_fallback_reason",
     "candidate_count",
     "sampled_memory_ids",
-    "compatibility_group",
     "claimed_work_item_count",
     "provider_calls_used",
     "tool_calls_executed",
     "mutations",
-    "work_item_batch_limit",
     "max_batches_per_run",
-    "campaign_key",
-    "campaign_origin_family",
-    "campaign_family_keys",
-    "campaign_continuation_supported",
-    "compatible_batch_calls",
 )
 
 

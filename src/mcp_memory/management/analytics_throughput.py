@@ -37,7 +37,6 @@ class NerdMetricsThroughputRollups:
     provider_claimed_work_item_count: int = 0
     provider_mutations: int = 0
     provider_tool_calls: int = 0
-    compatible_batch_calls: int = 0
 
 
 def build_nerd_metrics_throughput_rollups(
@@ -80,7 +79,6 @@ def build_nerd_metrics_throughput_rollups(
     provider_claimed_work_item_count = 0
     provider_mutations = 0
     provider_tool_calls = 0
-    compatible_batch_calls = 0
 
     task_ids = {row.task_id for row in task_rows if row.task_id is not None}
     provider_rows_have_task_ids = any(row.task_id is not None for row in provider_rows)
@@ -93,7 +91,6 @@ def build_nerd_metrics_throughput_rollups(
             provider_claimed_work_item_count += result_metadata.claimed_work_item_count or 0
             provider_mutations += result_metadata.mutations or 0
             provider_tool_calls += result_metadata.tool_calls_executed or 0
-        compatible_batch_calls += result_metadata.compatible_batch_calls or 0
 
     for row in provider_rows:
         status = row.status
@@ -149,5 +146,4 @@ def build_nerd_metrics_throughput_rollups(
         provider_claimed_work_item_count=provider_claimed_work_item_count,
         provider_mutations=provider_mutations,
         provider_tool_calls=provider_tool_calls,
-        compatible_batch_calls=compatible_batch_calls,
     )

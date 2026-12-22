@@ -186,15 +186,10 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
             completed_at=base_time + 15.0,
             run_result={
                 "updated": 3,
-                "campaign_key": "lightweight_review",
-                "campaign_origin_family": "memory_tagging",
-                "campaign_family_keys": ["memory_tagging", "graph_link_review", "conflict_review"],
-                "campaign_continuation_supported": True,
                 "provider_calls_used": 1,
                 "claimed_work_item_count": 3,
                 "tool_calls_executed": 6,
                 "mutations": 4,
-                "compatible_batch_calls": 1,
             },
         )
     finally:
@@ -359,7 +354,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert any(stat["key"] == "running_attempt_count" for stat in nerd_metrics["stats"])
         assert any(stat["key"] == "stale_attempt_count" for stat in nerd_metrics["stats"])
         assert any(stat["key"] == "provider_call_count" and stat["value"] == 1.0 for stat in nerd_metrics["stats"])
-        assert any(stat["key"] == "compatible_batch_calls" and stat["value"] == 1.0 for stat in nerd_metrics["stats"])
         assert any(stat["key"] == "work_items_per_provider_call" and stat["value"] == 3.0 for stat in nerd_metrics["stats"])
         assert any(stat["key"] == "mutations_per_provider_call" and stat["value"] == 4.0 for stat in nerd_metrics["stats"])
         assert any(stat["key"] == "tool_calls_per_provider_call" and stat["value"] == 6.0 for stat in nerd_metrics["stats"])
@@ -434,14 +428,11 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert prune_logs["deleted"] == 0
         assert repair_search["rebuilt"] is True
         sample_run = next(agent for agent in overview["agent_runs"] if agent["task_name"] == "memory-curator")
-        assert sample_run["last_result_metadata"]["campaign_key"] == "lightweight_review"
         assert sample_run["last_result_metadata"]["provider_call_count"] == 1
-        assert sample_run["last_result_metadata"]["compatible_batch_calls"] == 1
         assert sample_run["last_result_metadata"]["work_items_per_provider_call"] == 3.0
         assert sample_run["last_result_metadata"]["mutations_per_provider_call"] == 4.0
         assert sample_run["last_result_metadata"]["tool_calls_per_provider_call"] == 6.0
         assert overview["recent_agent_runs"]
-        assert any(run["result_metadata"]["campaign_key"] == "lightweight_review" for run in overview["recent_agent_runs"])
         assert tasks["tasks"][0]["last_error"] == "missing ext link"
         assert {record["id"] for record in memories["records"]} == {primary.id, superseded.id}
         assert detail["record"]["id"] == primary.id
