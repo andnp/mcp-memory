@@ -982,7 +982,6 @@ def filter_curator_candidates(
     now: datetime | None = None,
     suppress_destructive_actions: bool = True,
     preserve_memory_ids: set[str] | frozenset[str] = frozenset(),
-    allow_quality_feedback: bool = False,
 ) -> list[Any]:
     """Apply persisted no-op cooldown and edit stabilization to a candidate pool."""
     curation = getattr(ctx, "curation", None)
@@ -1007,14 +1006,10 @@ def filter_curator_candidates(
                 "cooldown_until": None,
                 "consecutive_no_op_count": 0,
             }
-            if not (
-                state.disposition is CandidateDisposition.ESCALATED
-                and state.last_disposition_reason in _CURATOR_QUALITY_FEEDBACK_REASONS
-            ):
-                update.update(
-                    disposition=CandidateDisposition.PENDING,
-                    last_disposition_reason="candidate_revision_or_adjacency_changed",
-                )
+            update.update(
+                disposition=CandidateDisposition.PENDING,
+                last_disposition_reason="candidate_revision_or_adjacency_changed",
+            )
             updated = state.model_copy(update=update)
             if callable(compare_and_set_state):
                 persisted = cast(
@@ -1030,16 +1025,10 @@ def filter_curator_candidates(
         if record.id in preserve_memory_ids:
             eligible.append(record)
             continue
-        quality_feedback_cooldown = (
-            state is not None
-            and state.disposition is CandidateDisposition.ESCALATED
-            and state.last_disposition_reason in _CURATOR_QUALITY_FEEDBACK_REASONS
-        )
         if (
             state is not None
             and state.cooldown_until is not None
             and state.cooldown_until > current_time
-            and not (allow_quality_feedback and quality_feedback_cooldown)
         ):
             continue
         if suppress_destructive_actions and _has_recent_stabilizing_edit(ctx, memory_id, current_time):
@@ -1069,12 +1058,6 @@ def record_curator_no_op_dispositions(
         identity = curator_candidate_revision_token(ctx, record)
         previous = cast(CurationCandidateState | None, get_state(memory_id))
         if previous is not None and previous.last_observed_revision_token != identity:
-            continue
-        if (
-            previous is not None
-            and previous.disposition is CandidateDisposition.ESCALATED
-            and previous.last_disposition_reason in _CURATOR_QUALITY_FEEDBACK_REASONS
-        ):
             continue
         no_op_count = 1 if previous is None else previous.consecutive_no_op_count + 1
         cooldown = min(
@@ -1195,19 +1178,6 @@ def _query_curator_backend_candidates(
         )
         for record in records:
             candidates_by_id[record.id] = record
-    list_candidate_states = getattr(getattr(ctx, "curation", None), "list_candidate_states", None)
-    if callable(list_candidate_states):
-        escalated_states = cast(
-            list[CurationCandidateState],
-            list_candidate_states(
-                disposition=CandidateDisposition.ESCALATED,
-                limit=CURATOR_MAX_BATCH_RECORDS,
-            ),
-        )
-        for state in escalated_states:
-            record = ctx.repository.get_memory(str(state.memory_id))
-            if record is not None and record.status == "active":
-                candidates_by_id[record.id] = record
 
     telemetry = getattr(ctx, "retrieval_telemetry", None)
     engagement_stats: Callable[[list[str]], dict[str, dict[str, int]]] | None = getattr(
@@ -1231,11 +1201,7 @@ def _query_curator_backend_candidates(
                 "converted_search_count": engagement["converted_search_count"],
             }
 
-    return filter_curator_candidates(
-        ctx,
-        list(candidates_by_id.values()),
-        allow_quality_feedback=requested_sampling_strategy(task) == QUALITY_SIGNAL_STRATEGY,
-    )
+    return filter_curator_candidates(ctx, list(candidates_by_id.values()))
 
 
 def _is_explicit_campaign_hypothesis(hypothesis: CampaignHypothesis | None) -> bool:

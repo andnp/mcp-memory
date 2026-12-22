@@ -182,7 +182,8 @@ def test_candidate_cas_loss_uses_authoritative_winner(curation_store, monkeypatc
     assert filter_curator_candidates(ctx, [record], now=now) == []
 
 
-def test_quality_feedback_escalation_survives_revision_change(curation_store) -> None:
+def test_escalated_row_becomes_pending_when_its_revision_changes(curation_store) -> None:
+    """Escalations carry no special status: a revision change makes them ordinary candidates again."""
     repository = _Repository()
     record = _record(uuid4())
     ctx = _context(curation_store, repository)
@@ -198,8 +199,8 @@ def test_quality_feedback_escalation_survives_revision_change(curation_store) ->
     assert filter_curator_candidates(ctx, [record]) == [record]
     updated = ctx.curation.get_candidate_state(UUID(record.id))
     assert updated is not None
-    assert updated.disposition is CandidateDisposition.ESCALATED
-    assert updated.last_disposition_reason == "retrieval_regression"
+    assert updated.disposition is CandidateDisposition.PENDING
+    assert updated.last_disposition_reason == "candidate_revision_or_adjacency_changed"
     assert updated.last_observed_revision_token == curator_candidate_revision_token(ctx, record)
 
 
@@ -224,7 +225,7 @@ def test_quality_feedback_candidates_are_prioritized(curation_store) -> None:
     assert feedback["escalation_count"] == 2
 
 
-def test_failed_quality_repairs_cool_down_until_quality_route(curation_store) -> None:
+def test_escalated_row_in_cooldown_is_excluded_until_expiry(curation_store) -> None:
     repository = _Repository()
     record = _record(uuid4())
     ctx = _context(curation_store, repository)
@@ -240,12 +241,7 @@ def test_failed_quality_repairs_cool_down_until_quality_route(curation_store) ->
     )
 
     assert filter_curator_candidates(ctx, [record], now=now) == []
-    assert filter_curator_candidates(
-        ctx,
-        [record],
-        now=now,
-        allow_quality_feedback=True,
-    ) == [record]
+    assert filter_curator_candidates(ctx, [record], now=now + timedelta(hours=6)) == [record]
 
 
 def test_acceptance_failure_is_quality_feedback_for_retry(curation_store) -> None:

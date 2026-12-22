@@ -34,7 +34,8 @@ def curation(postgres_storage_config: PostgresStorageConfig) -> Generator[Postgr
         manager.close()
 
 
-def test_quality_signal_route_can_revisit_cooled_failed_repair(curation) -> None:
+def test_escalated_row_in_cooldown_is_excluded_from_every_route(curation) -> None:
+    """Escalation no longer exempts a row from cooldown on the quality-signal route."""
     candidate_id = str(uuid4())
     record = make_record(candidate_id, updated_at="2020-01-01T00:00:00+00:00")
     repository = BackendRepository({
@@ -67,7 +68,7 @@ def test_quality_signal_route_can_revisit_cooled_failed_repair(curation) -> None
     assert select_curator_seed_batch(ctx, make_task("semantic"), seed_limit=1).records == []
     quality_batch = select_curator_seed_batch(ctx, make_task("quality-signal"), seed_limit=1)
 
-    assert [item.id for item in quality_batch.records] == [candidate_id]
+    assert quality_batch.records == []
 
 
 def test_explicit_goal_anchors_survive_suppression_into_planner_batch(curation) -> None:
