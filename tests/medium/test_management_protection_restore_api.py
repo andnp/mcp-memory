@@ -11,6 +11,7 @@ import pytest
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curation_identity import record_token
 from mcp_memory.core.curation_models import ActionPreconditions, NormalizeMemoryAction
+from mcp_memory.curation_action_uow import MutationResult
 from mcp_memory.curation_records import CurationRun, CurationRunState
 from mcp_memory.daemon_dispatch import dispatch_management_request
 from mcp_memory.daemon_ports import ManagementControllerPort
@@ -206,3 +207,44 @@ def test_management_restore_api_returns_current_token_conflict_and_requires_conf
     assert blocked.status == "rejected"
     assert blocked.conflict_details["code"] == "confirmation_required"
     assert confirmed.status == "applied"
+
+
+def test_management_restore_removes_a_link_that_is_still_present(stores, tmp_path) -> None:
+    """A link-creating event is eligible while its edge is unchanged and restore removes the edge."""
+    source_id, target_id = str(uuid4()), str(uuid4())
+    for memory_id in (source_id, target_id):
+        stores.repository.create_memory("Title", "Content", ["workspace"], memory_id=memory_id)
+    run = CurationRun(
+        run_id=uuid4(),
+        frontier_key="management-restore-link",
+        context_fingerprint="management-link-context",
+        state=CurationRunState.EXECUTING,
+    )
+    stores.curation.create_run(run)
+
+    def apply(transaction):
+        transaction.add_link(source_id, target_id, "SUPPORTS", "why")
+        return MutationResult("create_link", [source_id, target_id])
+
+    receipt = stores.action_store.execute_action(
+        run_id=run.run_id,
+        action_id=uuid4(),
+        target_ids=[source_id, target_id],
+        expected_tokens={},
+        apply=apply,
+        operation="create_link",
+    )
+    service = _service(stores, tmp_path)
+
+    eligibility = service.get_restore_eligibility(str(receipt.mutation_event_id))
+    restored = service.request_restore(
+        event_id=str(receipt.mutation_event_id),
+        expected_record_tokens=eligibility.current_record_tokens,
+        expected_link_tokens=eligibility.current_link_tokens,
+        reason="remove the edge",
+        idempotency_key="management-restore-link",
+    )
+
+    assert eligibility.eligible is True
+    assert restored.status == "applied"
+    assert stores.repository.get_links(source_id) == []

@@ -412,7 +412,7 @@ class MutationHistoryService:
                 None if current is None else current.context,
                 exists=current is not None,
             )
-            if change.exists != (current is not None) or (current is not None and current.context != change.context):
+            if change.exists == (current is not None) or (current is not None and current.context != change.context):
                 return _RestoreAnalysis(
                     event, inverse, None, current_record_tokens, current_link_tokens, protections,
                     RestoreConflictCode.STALE_STATE.value, f"current link state is stale for {key}",
