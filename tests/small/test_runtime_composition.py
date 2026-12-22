@@ -102,7 +102,6 @@ def test_create_runtime_composition_exposes_grouped_resources(monkeypatch, tmp_p
         provider_policy_events=object(),
         embedding_integrity_events=object(),
         task_execution_attempts=object(),
-        work_items=object(),
         embedding_repair_queue=object(),
         vector_store=object(),
     )
@@ -154,7 +153,6 @@ def test_runtime_resources_close_order_is_idempotent_and_skips_missing_close_met
         provider_policy_events=object(),
         embedding_integrity_events=_Closeable("integrity", calls),
         task_execution_attempts=object(),
-        work_items=object(),
         embedding_repair_queue=object(),
         vector_store=object(),
     )
@@ -185,7 +183,6 @@ def test_runtime_resources_do_not_close_aliased_storage_resources_twice() -> Non
         provider_policy_events=object(),
         embedding_integrity_events=shared_logs,
         task_execution_attempts=object(),
-        work_items=object(),
         embedding_repair_queue=object(),
         vector_store=object(),
     )

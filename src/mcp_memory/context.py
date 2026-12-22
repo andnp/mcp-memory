@@ -20,7 +20,6 @@ from mcp_memory.core.ports.providers import (
     TaskExecutionAttemptPort,
 )
 from mcp_memory.core.ports.tasks import TaskQueue
-from mcp_memory.core.ports.work_items import WorkItemRepository
 from mcp_memory.core.providers.interfaces import JSONTaskProvider
 
 TaskQueueProtocol = TaskQueue
@@ -69,7 +68,6 @@ class TaskRuntimeContext(MemoryPipelineContext, Protocol):
     provider_usage: Any
     provider_policy_events: Any
     task_execution_attempts: Any
-    work_items: Any
     embedding_repair_queue: Any
 
 
@@ -201,7 +199,6 @@ class TaskRuntimeCapabilities:
     mutation: MutationCapabilities
     provider: ProviderCapabilities
     session_id: str | None = None
-    work_items: WorkItemRepository | None = None
     embedding_repair_queue: object | None = None
     housekeeping: MaintenanceHousekeepingPort | None = None
 
@@ -212,7 +209,6 @@ class TaskRuntimeCapabilities:
             mutation=MutationCapabilities.from_context(ctx),
             provider=ProviderCapabilities.from_context(ctx),
             session_id=ctx.session_id,
-            work_items=ctx.work_items,
             embedding_repair_queue=getattr(ctx, "embedding_repair_queue", None),
             housekeeping=getattr(ctx, "housekeeping", None),
         )
@@ -243,7 +239,6 @@ class TaskRuntimeCapabilities:
             provider_usage=self.provider.provider_usage,
             provider_policy_events=self.provider.provider_policy_events,
             task_execution_attempts=self.provider.task_execution_attempts,
-            work_items=self.work_items,
             embedding_repair_queue=self.embedding_repair_queue,
             housekeeping=self.housekeeping,
         ))
@@ -296,7 +291,6 @@ class _TaskRuntimeContextAdapter:
     provider_usage: ProviderUsagePort | None
     provider_policy_events: ProviderPolicyEventPort | None
     task_execution_attempts: TaskExecutionAttemptPort | None
-    work_items: WorkItemRepository | None
     embedding_repair_queue: object | None
     housekeeping: MaintenanceHousekeepingPort | None
 
@@ -374,7 +368,6 @@ _TASK_RUNTIME_FIELDS = _MEMORY_PIPELINE_FIELDS | frozenset(
         "provider_usage",
         "provider_policy_events",
         "task_execution_attempts",
-        "work_items",
         "embedding_repair_queue",
         "direct_mutation_evidence",
         "housekeeping",
@@ -426,7 +419,6 @@ class ApplicationContext:
     provider_policy_events: Any = None
     embedding_integrity_events: Any = None
     task_execution_attempts: Any = None
-    work_items: Any = None
     embedding_repair_queue: Any = None
     embedder: Any = None
     vector_store: Any = None

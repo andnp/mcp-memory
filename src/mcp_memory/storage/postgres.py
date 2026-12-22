@@ -31,7 +31,6 @@ from mcp_memory.storage.postgres_runtime_log_store import PostgresRuntimeLogRepo
 from mcp_memory.storage.postgres_task_execution_store import PostgresTaskExecutionAttemptRepository
 from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 from mcp_memory.storage.postgres_vector_store import PostgresVectorStore
-from mcp_memory.storage.postgres_work_item_store import PostgresWorkItemRepository
 from mcp_memory.storage.session import CursorLike
 from mcp_memory.storage.shared_read_cache import SharedReadCache
 from mcp_memory.storage.types import PostgresBackendNotImplementedError, StorageBackendResources, StorageBootstrapSpec
@@ -183,7 +182,6 @@ def build_postgres_runtime_components(
         config=spec.config.logging,
     )
     task_execution_attempts = PostgresTaskExecutionAttemptRepository(connection_manager, workspace_id=spec.workspace_id)
-    work_items = PostgresWorkItemRepository(connection_manager)
     embedding_repair_queue = PostgresEmbeddingRepairQueue(connection_manager)
     query_embedding_cache = QueryEmbeddingCache()
     mutation_history = PostgresMutationHistoryStore(connection_manager)
@@ -236,7 +234,6 @@ def build_postgres_runtime_components(
         provider_policy_events=provider_policy_events,
         embedding_integrity_events=embedding_integrity_events,
         task_execution_attempts=task_execution_attempts,
-        work_items=work_items,
         embedding_repair_queue=embedding_repair_queue,
         vector_store=vector_store,
         mutation_history=mutation_history,

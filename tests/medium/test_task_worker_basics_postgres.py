@@ -48,7 +48,6 @@ class _TaskRuntimeContextStub:
     provider_usage: object = None
     provider_policy_events: object = None
     task_execution_attempts: object = None
-    work_items: object = None
     embedding_repair_queue: object = None
 
 

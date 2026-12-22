@@ -25,7 +25,6 @@ from mcp_memory.storage.postgres_embedding_repair_store import PostgresEmbedding
 from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
 from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 from mcp_memory.storage.postgres_vector_store import PostgresVectorStore
-from mcp_memory.storage.postgres_work_item_store import PostgresWorkItemRepository
 
 pytestmark = pytest.mark.medium
 
@@ -161,7 +160,6 @@ class _IntegrityScanVectorStore:
 async def test_search_can_wait_for_queue_backed_embedding_repairs(postgres_manager: PostgresConnectionManager) -> None:
     repository = PostgresRelationalMemoryRepository(postgres_manager)
     task_queue = PostgresTaskQueue(postgres_manager)
-    work_items = PostgresWorkItemRepository(postgres_manager)
     embedding_repair_queue = PostgresEmbeddingRepairQueue(postgres_manager)
     vector_store = PostgresVectorStore(postgres_manager)
     service = RelationalMemorySearchService(
@@ -178,7 +176,6 @@ async def test_search_can_wait_for_queue_backed_embedding_repairs(postgres_manag
         db_manager=postgres_manager,
         repository=repository,
         task_queue=task_queue,
-        work_items=work_items,
         embedding_repair_queue=embedding_repair_queue,
         embedder=service._embedder,
         vector_store=vector_store,

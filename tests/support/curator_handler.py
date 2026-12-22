@@ -53,7 +53,6 @@ def curator_context(stores: SimpleNamespace, **overrides: object) -> SimpleNames
         "curation": stores.curation,
         "curation_action_store": stores.actions,
         "mutation_history": stores.history,
-        "work_items": None,
         "db_manager": stores.manager,
         "workspace_id": None,
         "config": None,
