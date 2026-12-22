@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -87,6 +88,62 @@ class IngestRejection:
 class IngestDecisionSet:
     decisions: tuple[IngestDecision, ...]
     rejections: tuple[IngestRejection, ...]
+
+
+def parse_decision_set(
+    payload: Mapping[str, object],
+    *,
+    thoughts: Sequence[IngestThought],
+    candidates: Sequence[IngestCandidate],
+):
+    items = payload.get("decisions")
+    if not isinstance(items, list):
+        raise ValueError("provider response has no decisions list")
+    claimed = [(item, _entry_ids(item)) for item in items if isinstance(item, dict)]
+    thoughts_by_id = {thought.entry_id: thought for thought in thoughts}
+    counts = Counter(entry_id for _, entry_ids in claimed for entry_id in entry_ids)
+    offered = {key: item for item in candidates for key in (item.ref, item.memory_id)}
+
+    decisions: list[IngestDecision] = []
+    rejections: list[IngestRejection] = []
+    for item, entry_ids in claimed:
+        known = tuple(entry_id for entry_id in entry_ids if entry_id in thoughts_by_id)
+        if not entry_ids or any(type(value) is not int for value in item["entry_ids"]):
+            rejections.append(IngestRejection(known, "entry_ids must be a non-empty list of integers"))
+            continue
+        if known != entry_ids:
+            rejections.append(IngestRejection(known, "decision names an unclaimed entry id"))
+            continue
+        if any(counts[entry_id] > 1 for entry_id in entry_ids):
+            rejections.append(IngestRejection(known, "entry id decided more than once"))
+            continue
+        try:
+            sources = tuple(thoughts_by_id[entry_id] for entry_id in entry_ids)
+            decisions.append(parse_decision(item, thoughts=sources, offered=offered))
+        except ValueError as error:
+            rejections.append(IngestRejection(known, str(error)))
+
+    missing = tuple(entry_id for entry_id in thoughts_by_id if not counts[entry_id])
+    if missing:
+        rejections.append(IngestRejection(missing, "no decision returned"))
+    return IngestDecisionSet(tuple(decisions), _release_once(rejections))
+
+
+def _release_once(rejections: Sequence[IngestRejection]):
+    released: set[int] = set()
+    unique: list[IngestRejection] = []
+    for rejection in rejections:
+        entry_ids = tuple(entry_id for entry_id in rejection.entry_ids if entry_id not in released)
+        released.update(entry_ids)
+        unique.append(IngestRejection(entry_ids, rejection.reason))
+    return tuple(unique)
+
+
+def _entry_ids(item: Mapping[str, object]):
+    values = item.get("entry_ids")
+    if not isinstance(values, list):
+        return ()
+    return tuple(dict.fromkeys(value for value in values if type(value) is int))
 
 
 def parse_decision(
