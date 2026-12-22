@@ -4,7 +4,6 @@ from typing import Any, cast
 from uuid import uuid4
 
 from mcp_memory.context import ApplicationContext
-from mcp_memory.core.ingest_claim_lifecycle import _record_ingest_tool_invocation, _record_touched_memory_ids
 from mcp_memory.core.memory_content import append_content
 from mcp_memory.mcp.internal_service_support import (
     _memory_write_quality_error,
@@ -20,25 +19,6 @@ from mcp_memory.toolkit.arg_validation import (
     require_string,
     string_list,
 )
-
-
-def _maybe_record_ingest_tool_invocation(ctx: ApplicationContext, arguments: dict[str, Any], *, tool_name: str) -> None:
-    task_id = optional_string(arguments, "task_id")
-    if task_id is None:
-        return
-    _record_ingest_tool_invocation(ctx, task_id=task_id, tool_name=tool_name, mutation=True)
-
-
-def _maybe_record_ingest_touched_memory_ids(
-    ctx: ApplicationContext,
-    arguments: dict[str, Any],
-    *,
-    memory_ids: list[str],
-) -> None:
-    task_id = optional_string(arguments, "task_id")
-    if task_id is None:
-        return
-    _record_touched_memory_ids(ctx, task_id=task_id, memory_ids=memory_ids)
 
 
 def internal_append_memory_content_service(ctx: ApplicationContext, arguments: dict) -> dict:
@@ -83,8 +63,6 @@ def internal_append_memory_content_service(ctx: ApplicationContext, arguments: d
     )
     if updated is None:
         return {"status": "error", "error": "memory_not_found"}
-    _maybe_record_ingest_tool_invocation(ctx, arguments, tool_name="internal_append_memory_content")
-    _maybe_record_ingest_touched_memory_ids(ctx, arguments, memory_ids=[updated.id])
     payload: dict[str, Any] = {"status": "ok", "record": internal_mutation_record_payload(updated)}
     if warnings:
         payload["warnings"] = warnings
@@ -99,8 +77,6 @@ def internal_archive_memory_record_service(ctx: ApplicationContext, arguments: d
     updated = ctx.repository.update_memory(memory_id, status="archived")
     if updated is None:
         return {"status": "error", "error": "memory_not_found"}
-    _maybe_record_ingest_tool_invocation(ctx, arguments, tool_name="internal_archive_memory_record")
-    _maybe_record_ingest_touched_memory_ids(ctx, arguments, memory_ids=[updated.id])
     return {"status": "ok", "record": internal_mutation_record_payload(updated)}
 
 
@@ -146,12 +122,6 @@ def internal_merge_memory_into_canonical_service(ctx: ApplicationContext, argume
         optional_string(arguments, "link_context") or "Merged into canonical memory by internal maintenance tools.",
     )
     archived = ctx.repository.update_memory(source.id, status="archived")
-    _maybe_record_ingest_tool_invocation(ctx, arguments, tool_name="internal_merge_memory_into_canonical")
-    _maybe_record_ingest_touched_memory_ids(
-        ctx,
-        arguments,
-        memory_ids=[updated.id, source.id],
-    )
     return {
         "status": "ok",
         "canonical": internal_mutation_record_payload(updated),
@@ -264,12 +234,6 @@ def internal_split_memory_record_service(ctx: ApplicationContext, arguments: dic
     else:
         refreshed_original = ctx.repository.update_memory(original.id, metadata=original_metadata)
 
-    _maybe_record_ingest_tool_invocation(ctx, arguments, tool_name="internal_split_memory_record")
-    _maybe_record_ingest_touched_memory_ids(
-        ctx,
-        arguments,
-        memory_ids=[original.id, *child_memory_ids],
-    )
 
     return {
         "status": "ok",
@@ -305,8 +269,6 @@ def internal_create_memory_record_service(ctx: ApplicationContext, arguments: di
         metadata=optional_object(arguments, "metadata"),
     )
     assert record is not None
-    _maybe_record_ingest_tool_invocation(ctx, arguments, tool_name="internal_create_memory_record")
-    _maybe_record_ingest_touched_memory_ids(ctx, arguments, memory_ids=[record.id])
     payload: dict[str, Any] = {"status": "ok", "record": internal_mutation_record_payload(record)}
     if warnings:
         payload["warnings"] = warnings
@@ -368,8 +330,6 @@ def internal_update_memory_record_service(ctx: ApplicationContext, arguments: di
     )
     if updated is None:
         return {"status": "error", "error": "memory_not_found"}
-    _maybe_record_ingest_tool_invocation(ctx, arguments, tool_name="internal_update_memory_record")
-    _maybe_record_ingest_touched_memory_ids(ctx, arguments, memory_ids=[updated.id])
     payload: dict[str, Any] = {"status": "ok", "record": internal_mutation_record_payload(updated)}
     if warnings:
         payload["warnings"] = warnings
@@ -395,8 +355,6 @@ def internal_delete_memory_record_service(ctx: ApplicationContext, arguments: di
     deleted = ctx.repository.delete_memory(memory_id)
     if deleted is None:
         return {"status": "error", "error": "memory_not_found"}
-    _maybe_record_ingest_tool_invocation(ctx, arguments, tool_name="internal_delete_memory_record")
-    _maybe_record_ingest_touched_memory_ids(ctx, arguments, memory_ids=[deleted.id])
     return {"status": "ok", "deleted": internal_mutation_record_payload(deleted)}
 
 
@@ -414,12 +372,6 @@ def internal_create_memory_link_service(ctx: ApplicationContext, arguments: dict
     if source is None or (target is None and not target_id.startswith("ext:")):
         return {"status": "error", "error": "memory_not_found"}
     link = ctx.repository.add_link(source_id, target_id, link_type, context)
-    _maybe_record_ingest_tool_invocation(ctx, arguments, tool_name="internal_create_memory_link")
-    _maybe_record_ingest_touched_memory_ids(
-        ctx,
-        arguments,
-        memory_ids=[source_id, *( [] if target_id.startswith("ext:") else [target_id])],
-    )
     return {
         "status": "ok",
         "link": {
@@ -443,13 +395,4 @@ def internal_delete_memory_link_service(ctx: ApplicationContext, arguments: dict
     )
     if not deleted:
         return {"status": "error", "error": "link_not_found"}
-    _maybe_record_ingest_tool_invocation(ctx, arguments, tool_name="internal_delete_memory_link")
-    _maybe_record_ingest_touched_memory_ids(
-        ctx,
-        arguments,
-        memory_ids=[
-            require_string(arguments, "source_id"),
-            *([] if require_string(arguments, "target_id").startswith("ext:") else [require_string(arguments, "target_id")]),
-        ],
-    )
     return {"status": "ok"}
