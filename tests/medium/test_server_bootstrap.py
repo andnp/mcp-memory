@@ -1,7 +1,6 @@
 import asyncio
 import json
 import threading
-from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -88,15 +87,12 @@ def test_get_internal_maintenance_tools_returns_expected_names() -> None:
         "task_complete",
         "internal_task_complete",
         "internal_get_next_curator_batch",
-        "internal_get_next_ingest_batch",
         "internal_get_work_batch",
         "internal_get_compatible_work_batch",
         "internal_heartbeat_work_item",
         "internal_complete_work_item",
         "internal_defer_work_item",
         "internal_release_work_item",
-        "internal_ingest_append_memory",
-        "internal_ingest_create_memory",
         "internal_append_memory_content",
         "internal_archive_memory_record",
         "internal_merge_memory_into_canonical",
@@ -1065,31 +1061,6 @@ async def test_call_internal_memory_tool_can_append_and_archive(monkeypatch, tmp
 
 
 @pytest.mark.asyncio
-async def test_call_internal_memory_tool_rejects_invalid_ingest_mutations(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    runtime = create_runtime(workspace_root_override=None, cwd=tmp_path / "workspace")
-    try:
-        create_result = await call_internal_memory_tool(
-            runtime,
-            "internal_ingest_create_memory",
-            {
-                "task_id": "ingest-invalid",
-                "entry_ids": [],
-                "title": "Marker",
-                "content": "marker",
-            },
-        )
-
-        create_payload = json.loads(create_result[0].text)
-        assert create_payload["status"] == "error"
-        assert create_payload["error"] == "invalid_ingest_payload"
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
 async def test_call_internal_memory_tool_can_append_workspace_ids_and_metadata(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -1133,7 +1104,7 @@ async def test_call_internal_memory_tool_can_append_workspace_ids_and_metadata(m
 
 
 @pytest.mark.asyncio
-async def test_call_internal_memory_tool_can_fetch_curator_and_ingest_batches(monkeypatch, tmp_path: Path) -> None:
+async def test_call_internal_memory_tool_can_fetch_curator_batches(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
@@ -1155,8 +1126,6 @@ async def test_call_internal_memory_tool_can_fetch_curator_and_ingest_batches(mo
             memory_type="observation",
             tags=["auth"],
         )
-        runtime.journal.record("JWT rollout note one", workspace_id=runtime.workspace_id)
-        runtime.journal.record("JWT rollout note two", workspace_id=runtime.workspace_id)
         assert fact is not None and observation is not None
 
         curator_result = await call_internal_memory_tool(
@@ -1164,14 +1133,7 @@ async def test_call_internal_memory_tool_can_fetch_curator_and_ingest_batches(mo
             "internal_get_next_curator_batch",
             {"task_id": "curator-batch-test", "limit": 5, "exclude_memory_ids": [fact.id]},
         )
-        ingest_result = await call_internal_memory_tool(
-            runtime,
-            "internal_get_next_ingest_batch",
-            {"task_id": "agentic-ingest-batch", "batch_size": 10, "grouping_strategy": "fifo"},
-        )
-
         curator_payload = json.loads(curator_result[0].text)
-        ingest_payload = json.loads(ingest_result[0].text)
 
         assert curator_payload["status"] == "ok"
         assert curator_payload["requested_strategy"] is None
@@ -1186,148 +1148,6 @@ async def test_call_internal_memory_tool_can_fetch_curator_and_ingest_batches(mo
         assert all(record["id"] != fact.id for record in curator_payload["records"])
         assert curator_payload["sampled_memory_ids"]
 
-        assert ingest_payload["status"] == "ok"
-        assert ingest_payload["task_id"] == "agentic-ingest-batch"
-        assert ingest_payload["requested_grouping_strategy"] == "fifo"
-        assert ingest_payload["grouping_strategy_used"] == "fifo"
-        assert ingest_payload["grouping_fallback_reason"] is None
-        assert len(ingest_payload["claimed_entry_ids"]) == 2
-        assert ingest_payload["group_count"] >= 1
-        assert ingest_payload["groups"]
-        assert ingest_payload["groups"][0]["entries"]
-        assert ingest_payload["groups"][0]["entries"][0]["status"] == "claimed"
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_call_internal_ingest_batch_claims_pending_entries_across_workspaces_by_default(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    runtime = create_runtime(workspace_root_override=None, cwd=tmp_path / "workspace")
-    try:
-        assert runtime.journal is not None
-        runtime.journal.record("cross-workspace pending note one", workspace_id=runtime.workspace_id)
-        runtime.journal.record("cross-workspace pending note two", workspace_id=runtime.workspace_id)
-
-        mismatched_runtime = replace(runtime, workspace_id="workspace-other")
-        ingest_result = await call_internal_memory_tool(
-            mismatched_runtime,
-            "internal_get_next_ingest_batch",
-            {"task_id": "cross-workspace-ingest", "batch_size": 10, "grouping_strategy": "fifo"},
-        )
-
-        ingest_payload = json.loads(ingest_result[0].text)
-
-        assert ingest_payload["status"] == "ok"
-        assert ingest_payload["task_id"] == "cross-workspace-ingest"
-        assert len(ingest_payload["claimed_entry_ids"]) == 2
-        assert ingest_payload["groups"]
-        assert ingest_payload["groups"][0]["entries"][0]["status"] == "claimed"
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_call_internal_ingest_batch_falls_back_from_unknown_workspace_to_global_pending(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    runtime = create_runtime(workspace_root_override=None, cwd=tmp_path / "workspace")
-    try:
-        assert runtime.journal is not None
-        runtime.journal.record("global fallback pending note one", workspace_id=runtime.workspace_id)
-        runtime.journal.record("global fallback pending note two", workspace_id=runtime.workspace_id)
-
-        mismatched_runtime = replace(runtime, workspace_id="workspace-other")
-        ingest_result = await call_internal_memory_tool(
-            mismatched_runtime,
-            "internal_get_next_ingest_batch",
-            {
-                "task_id": "workspace-unknown-ingest",
-                "batch_size": 10,
-                "grouping_strategy": "fifo",
-                "workspace_id": "workspace-unknown",
-            },
-        )
-
-        ingest_payload = json.loads(ingest_result[0].text)
-
-        assert ingest_payload["status"] == "ok"
-        assert ingest_payload["task_id"] == "workspace-unknown-ingest"
-        assert len(ingest_payload["claimed_entry_ids"]) == 2
-        assert ingest_payload["groups"]
-        assert ingest_payload["groups"][0]["entries"][0]["status"] == "claimed"
-    finally:
-        runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_call_internal_ingest_tools_preserve_ingest_invariants(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-
-    runtime = create_runtime(workspace_root_override=None, cwd=tmp_path / "workspace")
-    try:
-        assert runtime.repository is not None
-        assert runtime.task_queue is not None
-        existing = runtime.repository.create_memory(
-            title="Testing preferences",
-            content="Prefer pytest.",
-            workspace_ids=[runtime.workspace_id or "global"],
-            memory_type="fact",
-            tags=["testing"],
-            metadata={"appended_entry_ids": [1]},
-        )
-        assert existing is not None
-
-        append_result = await call_internal_memory_tool(
-            runtime,
-            "internal_append_to_existing_memory_for_ingest",
-            {
-                "memory_id": existing.id,
-                "content": "Prefer deterministic fixtures.",
-                "task_id": "ingest-maintenance-task",
-                "entry_ids": [2],
-                "workspace_ids": ["workspace-b"],
-                "tags": ["testing"],
-            },
-        )
-        create_result = await call_internal_memory_tool(
-            runtime,
-            "internal_create_memory_record_for_ingest",
-            {
-                "title": "Pytest fixture policy",
-                "content": "- [2026-03-16 12:00] Prefer deterministic fixtures.",
-                "task_id": "ingest-maintenance-task",
-                "entry_ids": [3, "4"],
-                "workspace_ids": [runtime.workspace_id, "workspace-b"],
-                "tags": ["pytest"],
-            },
-        )
-
-        append_payload = json.loads(append_result[0].text)
-        create_payload = json.loads(create_result[0].text)
-        appended = runtime.repository.get_memory(existing.id)
-        created = runtime.repository.get_memory(create_payload["record"]["id"])
-        assert appended is not None and created is not None
-        assert append_payload["status"] == "ok"
-        assert "deterministic fixtures" in appended.content
-        assert set(append_payload["record"]["workspace_ids"]) == {runtime.workspace_id, "workspace-b"}
-        assert append_payload["handled_entry_ids"] == [2]
-        assert appended.metadata["appended_entry_ids"] == [1, 2]
-        assert appended.metadata["appended_via_ingest"] is True
-        assert appended.metadata["ingest_task_id"] == "ingest-maintenance-task"
-        assert append_payload["record"]["tags"] == ["testing"]
-
-        assert create_payload["status"] == "ok"
-        assert create_payload["handled_entry_ids"] == [3, 4]
-        assert created.metadata["created_via_ingest"] is True
-        assert created.metadata["source_entry_ids"] == [3, 4]
-        assert created.metadata["ingest_task_id"] == "ingest-maintenance-task"
-        assert create_payload["record"]["tags"] == ["pytest"]
-        assert create_payload["record"]["summary"]
     finally:
         runtime.close()
 

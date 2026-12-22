@@ -206,20 +206,6 @@ def get_internal_maintenance_tools() -> list[Tool]:
             },
         ),
         Tool(
-            name="internal_get_next_ingest_batch",
-            description="Claim the next pending System 1 journal entries for one task and return grouped ingest batches.",
-            input_schema={
-                "type": "object",
-                "properties": {
-                    "task_id": {"type": "string"},
-                    "workspace_id": {"type": "string"},
-                    "batch_size": {"type": "integer", "minimum": 1},
-                    "grouping_strategy": {"type": "string"},
-                },
-                "required": ["task_id"],
-            },
-        ),
-        Tool(
             name="internal_get_work_batch",
             description="Claim the next durable work-item batch for one family and execution lane. Call it repeatedly within one run to safely process more queued work from that same family.",
             input_schema={
@@ -298,48 +284,6 @@ def get_internal_maintenance_tools() -> list[Tool]:
                     "work_item_id": {"type": "string"},
                 },
                 "required": ["work_item_id"],
-            },
-        ),
-        Tool(
-            name="internal_ingest_append_memory",
-            description="Append ingest content into an existing active memory while preserving ingest lineage metadata, workspace_ids, and system1-appended tagging.",
-            input_schema={
-                "type": "object",
-                "properties": {
-                    "memory_id": {"type": "string"},
-                    "content": {"type": "string"},
-                    "summary": {"type": "string"},
-                    "task_id": {"type": "string"},
-                    "entry_ids": {"type": "array", "minItems": 1, "items": {"type": ["integer", "string"]}},
-                    "workspace_ids": {"type": "array", "items": {"type": "string"}},
-                    "tags": {"type": "array", "items": {"type": "string"}},
-                    "metadata": {"type": "object"},
-                },
-                "required": ["memory_id", "content", "task_id", "entry_ids"],
-            },
-        ),
-        Tool(
-            name="internal_ingest_create_memory",
-            description=(
-                "Create a new durable memory record for ingest while preserving source_entry_ids, ingest_task_id, "
-                "default ingest tags, workspace_ids, and summary-task enqueueing. Do not use this for routine "
-                "status or completion markers."
-            ),
-            input_schema={
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string"},
-                    "content": {"type": "string"},
-                    "task_id": {"type": "string"},
-                    "entry_ids": {"type": "array", "minItems": 1, "items": {"type": ["integer", "string"]}},
-                    "summary": {"type": "string"},
-                    "memory_type": {"type": "string"},
-                    "status": {"type": "string"},
-                    "workspace_ids": {"type": "array", "items": {"type": "string"}},
-                    "tags": {"type": "array", "items": {"type": "string"}},
-                    "metadata": {"type": "object"},
-                },
-                "required": ["title", "content", "task_id", "entry_ids"],
             },
         ),
         Tool(

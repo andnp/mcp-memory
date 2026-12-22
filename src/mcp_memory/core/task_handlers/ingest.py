@@ -19,10 +19,6 @@ from mcp_memory.core.ingest_claim_lifecycle import (
     _finalize_claimed_ingest_entries as _finalize_claimed_ingest_entries,
 )
 from mcp_memory.core.ingest_claim_lifecycle import (
-    _journal_entry_payload,
-    _record_ingest_tool_invocation,
-)
-from mcp_memory.core.ingest_claim_lifecycle import (
     _recorded_ingest_entry_dispositions as _recorded_ingest_entry_dispositions,
 )
 from mcp_memory.core.ingest_claim_lifecycle import (
@@ -364,7 +360,7 @@ def _format_entries(entries) -> str:
     return "\n".join(lines)
 
 # ---------------------------------------------------------------------------
-# ingest_claim_batch_support: grouping strategy resolution and batch payload
+# ingest_grouping_strategy_support: grouping strategy resolution
 # ---------------------------------------------------------------------------
 
 SEMANTIC_SEEDED_GROUPING_STRATEGY = "semantic-seeded"
@@ -403,65 +399,6 @@ def _resolve_grouping_strategy(
         return LEXICAL_SEEDED_GROUPING_STRATEGY, "semantic_grouping_unavailable"
     return requested_strategy, None
 
-
-def build_next_ingest_batch_payload(ctx: ApplicationContext, arguments: dict[str, Any]) -> dict[str, Any]:
-    if ctx.journal is None:
-        return {"status": "error", "error": "journal_not_initialized"}
-
-    from mcp_memory.toolkit.arg_validation import optional_positive_int, optional_string, require_string
-
-    task_id = require_string(arguments, "task_id")
-    requested_workspace_id = optional_string(arguments, "workspace_id")
-    journal_workspace_id = resolve_pending_workspace_id(
-        ctx.journal,
-        requested_workspace_id,
-    )
-    workspace_id = requested_workspace_id or ctx.workspace_id or "workspace-unknown"
-    batch_size = optional_positive_int(arguments, "batch_size", DEFAULT_INGEST_BATCH_SIZE)
-    grouping_strategy_requested = optional_string(arguments, "grouping_strategy")
-    grouping_strategy_used, grouping_fallback_reason = _resolve_grouping_strategy(
-        ctx,
-        requested_strategy=grouping_strategy_requested,
-    )
-
-    entries = ctx.journal.claim_pending(
-        task_id=task_id,
-        limit=batch_size,
-        workspace_id=journal_workspace_id,
-    )
-    groups = build_ingest_groups(
-        ctx,
-        entries,
-        workspace_id,
-        task_id=task_id,
-        grouping_strategy=grouping_strategy_used,
-    )
-    pending_remaining = ctx.journal.count_by_status(workspace_id=journal_workspace_id).get("pending", 0)
-    _record_ingest_tool_invocation(
-        ctx,
-        task_id=task_id,
-        tool_name="internal_get_next_ingest_batch",
-        mutation=False,
-    )
-    payload = {
-        "status": "ok",
-        "task_id": task_id,
-        "requested_grouping_strategy": grouping_strategy_requested,
-        "grouping_strategy_used": grouping_strategy_used,
-        "grouping_fallback_reason": grouping_fallback_reason,
-        "claimed_entry_ids": [entry.id for entry in entries],
-        "pending_remaining": pending_remaining,
-        "has_more": pending_remaining > 0,
-        "group_count": len(groups),
-        "groups": [
-            {
-                "group_index": index,
-                "entries": [_journal_entry_payload(entry) for entry in group],
-            }
-            for index, group in enumerate(groups)
-        ],
-    }
-    return payload
 
 # ---------------------------------------------------------------------------
 # ingest_run_support: run accumulator
