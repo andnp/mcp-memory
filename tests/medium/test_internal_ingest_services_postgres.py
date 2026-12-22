@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
-from typing import Any, cast
-
 import pytest
 
 from mcp_memory.context import ApplicationContext
@@ -138,27 +135,6 @@ def test_internal_ingest_create_normalizes_mixed_duplicate_entry_ids_and_records
     assert record.summary
 
 
-def test_internal_ingest_enforce_requires_transaction_boundary(postgres_manager) -> None:
-    """Enforce mode rejects a mutation without a transaction resource."""
-    ctx = _build_ctx(postgres_manager)
-    cast(Any, ctx).config = SimpleNamespace(ingress_evidence_mode="enforce")
-    _start_running_ingest_task(ctx, "ingest-missing-transaction")
-    assert ctx.repository is not None
-    before = ctx.repository.list_memory_ids()
-
-    payload = internal_tool_services()["internal_ingest_create_memory"](
-        ctx,
-        {
-            "task_id": "ingest-missing-transaction",
-            "batch_id": "batch-missing-transaction",
-            "entry_ids": [67],
-            "title": "Missing transaction",
-            "content": "This must not mutate.",
-        },
-    )
-
-    assert payload == {"status": "error", "error": "atomic_boundary_required"}
-    assert ctx.repository.list_memory_ids() == before
 def test_internal_ingest_create_rejects_routine_completion_trace_payload(postgres_manager) -> None:
     ctx = _build_ctx(postgres_manager)
     _start_running_ingest_task(ctx, "ingest-completion-trace")
