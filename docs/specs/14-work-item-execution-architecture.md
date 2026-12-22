@@ -79,13 +79,12 @@ Examples of likely first-class families:
 
 - `journal_ingest`
 - `memory_curation_review`
-- `memory_dedup_review`
 - `memory_embedding_repair`
 - `operator_review`
 
 The internal batch tools should evolve toward shapes like:
 
-- `get_work_batch(family="memory_dedup_review", limit=20)`
+- `get_work_batch(family="memory_embedding_repair", limit=20)`
 - `heartbeat_work_batch(batch_id=...)`
 - `complete_work_batch(batch_id=..., results=...)`
 - `defer_work_batch(batch_id=..., reason=...)`
@@ -193,7 +192,6 @@ This ADR does **not** require the initial implementation to:
 
 Start with families that are easier to batch safely and have lower crash-safety complexity:
 
-- `memory_dedup_review`
 - `memory_embedding_repair`
 
 The tagging, graph-linking and conflict-review families were retired with their agents.
