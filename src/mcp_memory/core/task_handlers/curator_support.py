@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Callable, cast
 from uuid import UUID
@@ -127,20 +126,6 @@ _CURATOR_BACKEND_STRATEGIES = (
 
 
 
-@dataclass(frozen=True)
-class CuratorSizePolicy:
-    target_max_chars: int
-    acceptable_max_chars: int
-    split_threshold_chars: int
-
-
-CURATOR_SIZE_POLICY = CuratorSizePolicy(
-    target_max_chars=1600,
-    acceptable_max_chars=CURATOR_MAX_MEMORY_CHARS,
-    split_threshold_chars=CURATOR_MAX_MEMORY_CHARS,
-)
-
-
 def is_cold_retirable(record: Any, cutoff: str) -> bool:
     return record.created_at < cutoff and all(
         timestamp is None or timestamp < cutoff for timestamp in (record.last_accessed_at, record.last_surfaced_at)
@@ -193,7 +178,7 @@ def review_sampling_batch(payload: dict[str, Any], seed_records: list[Any]) -> S
 
 
 def is_oversized_curator_memory(record) -> bool:
-    return len(record.content.strip()) > CURATOR_SIZE_POLICY.split_threshold_chars
+    return len(record.content.strip()) > CURATOR_MAX_MEMORY_CHARS
 
 
 def retrieval_friction_flags(record) -> list[str]:

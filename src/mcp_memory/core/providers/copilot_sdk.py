@@ -431,13 +431,3 @@ def _extract_json_object(text: str) -> dict[str, Any] | None:
     if isinstance(parsed, dict):
         return parsed
     return None
-
-
-def _extract_summary(parsed: dict[str, Any] | None) -> str | None:
-    if not isinstance(parsed, dict):
-        return None
-    for key in ("summary", "result", "response"):
-        value = parsed.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None

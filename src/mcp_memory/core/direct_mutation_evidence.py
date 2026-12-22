@@ -139,10 +139,6 @@ def reconcile_direct_mutation_evidence(
     )
 
 
-def productive_mutation_count(evidence: Iterable[DirectMutationEvidence]) -> int:
-    return sum(item.outcome == DirectMutationOutcome.APPLIED_VERIFIED for item in evidence)
-
-
 def entity_deltas_for_payload(
     payload: dict[str, Any],
     arguments: dict[str, Any],
