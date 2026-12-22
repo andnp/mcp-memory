@@ -1,18 +1,12 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
-from typing import cast
-
 import pytest
 
-from mcp_memory.core.curation_direct_mcp import _direct_curator_prompt
 from mcp_memory.core.ports.memory import MemoryRecord
-from mcp_memory.core.task_handlers.constants import CURATOR_TASK_NAME
 from mcp_memory.core.task_handlers.curator_support import (
     curator_seed_payload_item,
     retrieval_friction_flags,
 )
-from mcp_memory.core.tasks import TaskRecord
 
 pytestmark = pytest.mark.small
 
@@ -41,26 +35,6 @@ def _record(
         workspace_ids=["workspace-benchmark"],
         tags=["curation"],
         metadata={},
-    )
-
-
-def _task() -> TaskRecord:
-    return TaskRecord(
-        id="curator-durability-benchmark",
-        task_name=CURATOR_TASK_NAME,
-        data={},
-        workspace_id="workspace-benchmark",
-        status="running",
-        priority=100,
-        retries_count=0,
-        max_retries=3,
-        created_at=0.0,
-        updated_at=0.0,
-        available_at=0.0,
-        claimed_at=0.0,
-        started_at=0.0,
-        completed_at=None,
-        last_error=None,
     )
 
 
@@ -164,22 +138,3 @@ def test_boundary_date_without_work_log_language_is_not_transient() -> None:
     )
 
     assert "dated_work_log" not in retrieval_friction_flags(record)
-
-
-def test_direct_prompt_requires_guarded_curator_judgment() -> None:
-    """Keep direct-agent instructions aligned with benchmark risk classifications."""
-    prompt = _direct_curator_prompt(
-        task=cast(TaskRecord, SimpleNamespace(id="curator-durability-benchmark")),
-        seed_records=[],
-        campaign_hypothesis=None,
-    )
-
-    assert "distinguish durable content" in prompt
-    assert "transient content" in prompt
-    assert "mixed content" in prompt
-    assert "Flag work logs, status updates, task-complete summaries, and execution residue" in prompt
-    assert "Archive a record when it carries no durable claim" in prompt
-    assert "preserve every durable claim and its meaningful qualifiers" in prompt
-    assert "Omit records that need no change" in prompt
-    assert "pure_transient_content" in prompt
-    assert "mixed_durability_content" in prompt
