@@ -32,17 +32,27 @@ class LinkedRepository(BackendRepository):
         return len(self.get_links(_memory_id, direction="incoming"))
 
 
-class RankedSearch:
-    def __init__(self, memory_ids: list[str], scores: dict[str, float] | None = None) -> None:
+class SimilarityIndex:
+    """Answer nearest-neighbour queries best first, as the vector store does, from fixed similarities."""
+
+    def __init__(self, memory_ids: list[str], *, embedded_ids: set[str]) -> None:
         self.memory_ids = memory_ids
-        self.scores = scores or {}
+        self.embedded_ids = embedded_ids
+        self.scores: dict[str, float] = {}
         self.requests: list[dict[str, object]] = []
 
-    def search_memories(self, query: str, **options: object) -> list[SimpleNamespace]:
-        self.requests.append({"query": query, **options})
-        return [
-            SimpleNamespace(memory_id=memory_id, score=self.scores.get(memory_id, 0.5)) for memory_id in self.memory_ids
-        ]
+    def get(self, *, source_kind: str, source_id: str, model_name: str) -> SimpleNamespace | None:
+        return SimpleNamespace(embedding=[1.0, 0.0]) if source_id in self.embedded_ids else None
+
+    def search(
+        self, *, source_kind: str, model_name: str, query_embedding: list[float], limit: int
+    ) -> list[tuple[str, float]]:
+        self.requests.append({"model_name": model_name, "query_embedding": query_embedding})
+        ranked = sorted(
+            ((memory_id, self.scores.get(memory_id, 0.9)) for memory_id in self.memory_ids),
+            key=lambda pair: -pair[1],
+        )
+        return ranked[:limit]
 
 
 def _record(number: int, *, title: str | None = None, summary: str | None = None) -> MemoryRecord:
@@ -50,11 +60,13 @@ def _record(number: int, *, title: str | None = None, summary: str | None = None
     return make_record(memory_id, updated_at="2026-01-01T00:00:00+00:00", title=title, summary=summary)
 
 
-def _context(records: list[MemoryRecord], *, hits=(), links=(), **stores: object) -> SimpleNamespace:
+def _context(records: list[MemoryRecord], *, hits=(), links=(), embedded=True, **stores: object) -> SimpleNamespace:
     stores.setdefault("mutation_history", ProtectionHistory())
+    embedded_ids = {records[0].id} if embedded and records else set()
     return SimpleNamespace(
         repository=LinkedRepository(records, list(links)),
-        relational_search=RankedSearch([record.id for record in hits]),
+        embedder=SimpleNamespace(model_name="test-model"),
+        vector_store=SimilarityIndex([record.id for record in hits], embedded_ids=embedded_ids),
         db_manager=None,
         workspace_id=None,
         **stores,
@@ -68,13 +80,14 @@ def _gather(ctx: SimpleNamespace, anchor: MemoryRecord) -> list[str]:
 
 
 class TestNeighbours:
-    def test_members_follow_search_order_and_carry_their_links(self) -> None:
+    def test_members_follow_similarity_order_and_carry_their_links(self) -> None:
         """
         A link alone brings no memory in, but links between members are reported.
         """
         anchor, first, second, unfound = _record(1), _record(2), _record(3), _record(4)
         links = [MemoryLink(first.id, anchor.id, "SUPPORTS", "why"), MemoryLink(unfound.id, anchor.id, "SUPPORTS", "")]
-        ctx = _context([anchor, first, second, unfound], hits=[second, anchor, first], links=links)
+        ctx = _context([anchor, first, second, unfound], hits=[first, second, anchor], links=links)
+        ctx.vector_store.scores = {second.id: 0.95, first.id: 0.85}
 
         group = gather_curator_group(cast(ApplicationContext, ctx), make_task(), [anchor])
 
@@ -82,35 +95,37 @@ class TestNeighbours:
         assert [memory.memory_id for memory in group.memories] == [anchor.id, second.id, first.id]
         assert [(found.source_ref, found.target_ref) for found in group.links] == [(first.id, anchor.id)]
 
-    @pytest.mark.parametrize(("score", "joins"), [(0.17, True), (0.169, False)])
-    def test_a_weak_search_hit_does_not_fill_the_group(self, score: float, joins: bool) -> None:
+    @pytest.mark.parametrize(("similarity", "joins"), [(0.75, True), (0.749, False)])
+    def test_a_neighbour_below_the_similarity_floor_does_not_join(self, similarity: float, joins: bool) -> None:
         """
-        An anchor with no related memory is judged alone instead of beside unrelated ones.
+        A memory that is not similar enough is judged alone instead of beside unrelated ones.
         """
         anchor, other = _record(1), _record(2)
         ctx = _context([anchor, other], hits=[other])
-        ctx.relational_search.scores = {other.id: score}
+        ctx.vector_store.scores = {other.id: similarity}
 
         assert _gather(ctx, anchor) == ([anchor.id, other.id] if joins else [anchor.id])
 
-    def test_search_asks_about_the_anchor_without_recording_a_surfacing(self) -> None:
+    def test_similarity_is_searched_with_the_anchors_stored_embedding(self) -> None:
         """
-        Curation must not inflate the retrieval signals it later reads.
+        The anchor's own vector is the query, so neighbours depend on stored content rather than a fresh text search.
         """
-        anchor = _record(1, title="Queue backlog", summary="Retries stall it.")
-        ctx = _context([anchor])
+        anchor, other = _record(1, title="Queue backlog", summary="Retries stall it."), _record(2)
+        ctx = _context([anchor, other], hits=[other])
 
         _gather(ctx, anchor)
 
-        assert ctx.relational_search.requests == [
-            {
-                "query": "Queue backlog\nRetries stall it.",
-                "limit": 8,
-                "ranking_workspace_id": "workspace-other",
-                "status": "active",
-                "side_effect_free": True,
-            }
-        ]
+        assert ctx.vector_store.requests == [{"model_name": "test-model", "query_embedding": [1.0, 0.0]}]
+
+    def test_an_anchor_without_a_stored_embedding_has_no_neighbours(self) -> None:
+        """
+        Without a vector there is nothing to compare, so the anchor is judged alone.
+        """
+        anchor, other = _record(1), _record(2)
+        ctx = _context([anchor, other], hits=[other], embedded=False)
+
+        assert _gather(ctx, anchor) == [anchor.id]
+        assert ctx.vector_store.requests == []
 
     def test_the_group_never_exceeds_five_memories(self) -> None:
         """

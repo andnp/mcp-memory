@@ -35,21 +35,27 @@ def keep_all(offered: dict[str, dict[str, Any]]) -> list[dict[str, object]]:
     return [{"action": "keep", "memory_ref": memory["memory_ref"], "reason": "focused"} for memory in offered.values()]
 
 
-class AllActiveSearch:
-    """Score every active memory as related, so the group does not depend on ranking."""
+class AllActiveVectors:
+    """Give every memory an embedding and rate every active memory as similar, so the group ignores geometry."""
 
     def __init__(self, repository: Any) -> None:
         self.repository = repository
 
-    def search_memories(self, _query: str, **_options: object) -> list[SimpleNamespace]:
+    def get(self, *, source_kind: str, source_id: str, model_name: str) -> SimpleNamespace:
+        return SimpleNamespace(embedding=[1.0])
+
+    def search(
+        self, *, source_kind: str, model_name: str, query_embedding: list[float], limit: int
+    ) -> list[tuple[str, float]]:
         records = self.repository.list_memories(status="active", limit=50)
-        return [SimpleNamespace(memory_id=record.id, score=1.0) for record in records]
+        return [(record.id, 1.0) for record in records][:limit]
 
 
 def curator_context(stores: SimpleNamespace, **overrides: object) -> SimpleNamespace:
     fields: dict[str, object] = {
         "repository": stores.repository,
-        "relational_search": AllActiveSearch(stores.repository),
+        "embedder": SimpleNamespace(model_name="test-model"),
+        "vector_store": AllActiveVectors(stores.repository),
         "curation": stores.curation,
         "curation_action_store": stores.actions,
         "mutation_history": stores.history,

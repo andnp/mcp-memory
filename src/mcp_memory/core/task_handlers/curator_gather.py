@@ -4,14 +4,13 @@ import hashlib
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Protocol, cast
+from typing import Protocol
 from uuid import UUID
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curation_identity import graph_token, record_token
 from mcp_memory.core.curator_group import CuratorGroup, CuratorLink, CuratorMemory
 from mcp_memory.core.ports.memory import MemoryRecord, format_memory_ref
-from mcp_memory.core.retrieval import MAX_RETRIEVAL_QUERY_LENGTH
 from mcp_memory.core.sampling import COLD_STORAGE_STRATEGY
 from mcp_memory.core.task_handlers import curator_support
 from mcp_memory.core.task_handlers.maintenance_framework import sample_maintenance_candidates
@@ -19,8 +18,10 @@ from mcp_memory.core.tasks import TaskRecord
 
 MAX_GROUP_SIZE = 5
 NEIGHBOUR_SEARCH_LIMIT = 8
-# The score is calibrated rank fusion: unrelated keyword-only hits sit near 0.1, known duplicates from 0.19.
-MIN_NEIGHBOUR_SCORE = 0.17
+# 99.9% of unrelated pairs score below 0.65, and three quarters of past merges score above 0.75.
+NEIGHBOUR_SIMILARITY_FLOOR = 0.75
+# Archived memories keep their embeddings and the index cannot filter them by status, so search wider than the answer.
+NEIGHBOUR_CANDIDATE_POOL = 4 * NEIGHBOUR_SEARCH_LIMIT
 
 
 class SearchHit(Protocol):
@@ -76,7 +77,7 @@ def select_curator_anchor(ctx: ApplicationContext, task: TaskRecord):
 
 def gather_curator_group(ctx: ApplicationContext, task: TaskRecord, anchors: list[MemoryRecord]):
     """Complete the anchors with related memories, up to the group limit."""
-    if ctx.repository is None or ctx.relational_search is None or not anchors:
+    if ctx.repository is None or not anchors:
         return None
     records = anchors[:MAX_GROUP_SIZE]
     chosen_ids = {record.id for record in records}
@@ -90,19 +91,31 @@ def gather_curator_group(ctx: ApplicationContext, task: TaskRecord, anchors: lis
 
 
 def _neighbours(ctx: ApplicationContext, anchor: MemoryRecord):
-    """Yield the related search hits for what the anchor is about, best first."""
-    assert ctx.repository is not None and ctx.relational_search is not None
-    hits = cast(NeighbourSearch, ctx.relational_search).search_memories(
-        f"{anchor.title}\n{anchor.summary or ''}"[:MAX_RETRIEVAL_QUERY_LENGTH],
-        limit=NEIGHBOUR_SEARCH_LIMIT,
-        ranking_workspace_id=next(iter(anchor.workspace_ids), None),
-        status="active",
-        side_effect_free=True,
+    """Yield the active memories whose stored embeddings sit closest to the anchor's, best first."""
+    assert ctx.repository is not None
+    if ctx.embedder is None or ctx.vector_store is None:
+        return
+    model_name = ctx.embedder.model_name
+    stored = ctx.vector_store.get(source_kind="memory", source_id=anchor.id, model_name=model_name)
+    if stored is None:
+        return
+    hits = ctx.vector_store.search(
+        source_kind="memory",
+        model_name=model_name,
+        query_embedding=stored.embedding,
+        limit=NEIGHBOUR_CANDIDATE_POOL,
     )
-    for hit in hits:
-        record = ctx.repository.get_memory(hit.memory_id) if hit.score >= MIN_NEIGHBOUR_SCORE else None
-        if record is not None:
-            yield record
+    yielded = 0
+    for memory_id, similarity in hits:
+        if similarity < NEIGHBOUR_SIMILARITY_FLOOR:
+            break
+        record = ctx.repository.get_memory(memory_id)
+        if memory_id == anchor.id or record is None or record.status != "active":
+            continue
+        yield record
+        yielded += 1
+        if yielded == NEIGHBOUR_SEARCH_LIMIT:
+            break
 
 
 def _may_join(ctx: ApplicationContext, record: MemoryRecord):

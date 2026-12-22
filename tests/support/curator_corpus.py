@@ -68,7 +68,8 @@ def decide_and_apply(
         ApplicationContext,
         SimpleNamespace(
             repository=stores.repository,
-            relational_search=SimpleNamespace(search_memories=lambda *_args, **_options: []),
+            embedder=None,
+            vector_store=None,
             db_manager=None,
             workspace_id=None,
             config=None,
