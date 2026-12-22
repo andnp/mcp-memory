@@ -9,6 +9,7 @@ from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.ports.tasks import TaskQueue, TaskRecord, TaskReportingPort
 
 _ALL_WORKSPACES_WIRE = "*"
+_BACKLOG_CONTINUATION_TRIGGER = "system1_backlog_continuation"
 
 
 @dataclass(slots=True)
@@ -35,6 +36,18 @@ def schedule_system1_ingest(
     )
 
     scheduled_at = time.time() if now is None else now
+    existing = task_queue.find_open_task_any_workspace(SYSTEM1_INGEST_TASK_NAME)
+    if existing is not None and _is_pending_continuation(existing):
+        # A new thought must not put a backlog that is already due behind the debounce or rate limit.
+        return _schedule_backlog_continuation(
+            task_queue,
+            journal,
+            workspace_id,
+            scheduled_at=scheduled_at,
+            available_at=existing.available_at,
+            suppression_config=suppression_config,
+        )
+
     scheduling_context = _build_ingest_scheduling_context(
         journal,
         scheduled_at=scheduled_at,
@@ -88,6 +101,25 @@ def schedule_system1_ingest_continuation(
     suppression_config=None,
 ):
     scheduled_at = time.time() if now is None else now
+    return _schedule_backlog_continuation(
+        task_queue,
+        journal,
+        workspace_id,
+        scheduled_at=scheduled_at,
+        available_at=scheduled_at,
+        suppression_config=suppression_config,
+    )
+
+
+def _schedule_backlog_continuation(
+    task_queue: TaskQueue,
+    journal: System1JournalPort,
+    workspace_id: str | None,
+    *,
+    scheduled_at: float,
+    available_at: float,
+    suppression_config,
+):
     scheduling_context = _build_ingest_scheduling_context(
         journal,
         scheduled_at=scheduled_at,
@@ -96,8 +128,7 @@ def schedule_system1_ingest_continuation(
     if scheduling_context is None:
         return None
 
-    trigger = "system1_backlog_continuation"
-    available_at = scheduled_at
+    trigger = _BACKLOG_CONTINUATION_TRIGGER
     suppressed_until = _resolve_ingest_suppression_until(scheduled_at, suppression_config)
     if suppressed_until is not None and available_at < suppressed_until:
         available_at = suppressed_until
@@ -278,6 +309,10 @@ def _resolve_auto_ingest_rate_limit_until(
     if latest_completed_at is None:
         return None
     return latest_completed_at + cooldown_seconds
+
+
+def _is_pending_continuation(task: TaskRecord):
+    return task.status == "pending" and str(task.data.get("trigger")).startswith(_BACKLOG_CONTINUATION_TRIGGER)
 
 
 def _is_auto_scheduled_ingest_task(task: TaskRecord) -> bool:

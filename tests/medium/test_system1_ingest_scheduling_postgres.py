@@ -291,3 +291,63 @@ def test_schedule_system1_ingest_continuation_bypasses_slow_auto_gates_and_reuse
     assert continued.task.data["trigger"] == "system1_backlog_continuation"
     assert queue.count_by_status() == {"completed": 1, "pending": 1}
 
+
+def _continuation_after_a_successful_run(queue: PostgresTaskQueue, journal: PostgresSystem1Journal, *, now: float):
+    finished = queue.enqueue(
+        SYSTEM1_INGEST_TASK_NAME, workspace_id=None, data={}, available_at=0.0, task_id="finished-ingest"
+    )
+    assert queue.claim_next(now=now) is not None
+    journal.record("backlog thought", workspace_id="workspace-a")
+    assert schedule_system1_ingest(queue, journal, "workspace-a", now=now) is not None
+    queue.complete(finished.id, completed_at=now)
+    continued = schedule_system1_ingest_continuation(queue, journal, "workspace-a", now=now)
+    assert continued is not None
+    return continued
+
+
+def test_a_recorded_thought_does_not_postpone_a_pending_backlog_continuation(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """
+    The backlog stays due now, whether the thought arrived during the last run or after it.
+    """
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+    continued = _continuation_after_a_successful_run(queue, journal, now=1000.0)
+    assert continued.task.available_at == pytest.approx(1000.0)
+
+    for later in (1001.0, 1002.0):
+        journal.record("newer thought", workspace_id="workspace-a")
+        scheduled = schedule_system1_ingest(queue, journal, "workspace-a", now=later)
+
+        assert scheduled is not None
+        assert scheduled.task.id == continued.task.id
+        assert scheduled.task.available_at == pytest.approx(1000.0)
+        assert scheduled.task.data["trigger"] == "system1_backlog_continuation"
+
+
+def test_a_suppression_window_still_holds_back_a_pending_continuation(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """
+    A thought recorded in quiet hours moves the continuation to the end of the window.
+    """
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+    evening = datetime(2026, 3, 17, 21, 59).astimezone().timestamp()
+    quiet = datetime(2026, 3, 17, 22, 15).astimezone().timestamp()
+    _continuation_after_a_successful_run(queue, journal, now=evening)
+
+    scheduled = schedule_system1_ingest(
+        queue,
+        journal,
+        "workspace-a",
+        now=quiet,
+        suppression_config=IngestSuppressionConfig(
+            enabled=True, windows=[IngestSuppressionWindow(start_hour=22, end_hour=6)]
+        ),
+    )
+
+    assert scheduled is not None
+    assert scheduled.task.available_at == pytest.approx(datetime(2026, 3, 18, 6, 0).astimezone().timestamp())
+    assert scheduled.task.data["trigger"] == "system1_backlog_continuation_suppressed"
