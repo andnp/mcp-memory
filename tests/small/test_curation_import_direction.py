@@ -30,9 +30,6 @@ def test_curation_application_imports_use_ports():
     paths = (
         list(ROOT.glob("curation*.py"))
         + list((ROOT / "task_handlers").glob("curator*.py"))
-        + [
-            ROOT / "task_handlers" / "campaigns.py",
-        ]
         + list((ROOT / "ports").glob("*.py"))
     )
     for path in paths:

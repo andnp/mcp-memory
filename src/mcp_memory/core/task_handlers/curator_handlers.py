@@ -15,14 +15,8 @@ from mcp_memory.core.curator_group import CuratorGroup
 from mcp_memory.core.curator_prompt import decide_curator_group, fit_group_to_budget
 from mcp_memory.core.ports.memory import MemoryRecord
 from mcp_memory.core.ports.tasks import TaskRecord
-from mcp_memory.core.ports.work_items import (
-    COMPATIBILITY_GROUP_STRUCTURAL_REVIEW,
-    EXECUTION_LANE_AGENTIC,
-    WORK_FAMILY_MEMORY_CURATION_REVIEW,
-)
 from mcp_memory.core.sampling import SamplingBatch
 from mcp_memory.core.task_handlers import curator_support
-from mcp_memory.core.task_handlers.campaigns import campaign_metadata
 from mcp_memory.core.task_handlers.curator_gather import gather_curator_group, select_curator_anchor
 from mcp_memory.core.task_handlers.maintenance_framework import sampling_payload
 from mcp_memory.curation_records import CurationRun, CurationRunState
@@ -95,14 +89,8 @@ def _select(ctx: ApplicationContext, task: TaskRecord):
     if group is not None:
         group = fit_group_to_budget(group)
     metadata = {
-        "work_item_family": WORK_FAMILY_MEMORY_CURATION_REVIEW,
         "seed_source": "direct_sampling",
         "seed_record_count": 0 if group is None else len(group.memories),
-        **campaign_metadata(
-            compatibility_group=COMPATIBILITY_GROUP_STRUCTURAL_REVIEW,
-            origin_family=WORK_FAMILY_MEMORY_CURATION_REVIEW,
-            execution_lane=EXECUTION_LANE_AGENTIC,
-        ),
     }
     return _CuratorSelection(batch, anchors, group, metadata)
 

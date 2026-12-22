@@ -158,23 +158,16 @@ class TestTerminalRuns:
     @pytest.mark.asyncio
     async def test_a_sampled_run_reports_how_it_was_selected(self, stores) -> None:
         """
-        Reporting reads the selection and campaign fields of every run.
+        Reporting reads the selection fields of every run.
         """
         seed_memories(stores, 2)
 
         result = await run_curator(curator_context(stores), FakeProvider(keep_all))
 
         reported = {
-            "work_item_family": "memory_curation_review",
-            "work_item_execution_lane": "agentic",
             "seed_source": "direct_sampling",
             "seed_record_count": 2,
             "claimed_work_item_count": 0,
-            "campaign_key": "structural_review",
-            "campaign_origin_family": "memory_curation_review",
-            "campaign_family_keys": ["memory_curation_review"],
-            "campaign_continuation_supported": True,
-            "compatibility_group": "structural_review",
         }
         assert {key: result[key] for key in reported} == reported
         assert result["sampled_memory_ids"] and result["strategy_used"]
