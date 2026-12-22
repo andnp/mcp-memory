@@ -56,7 +56,6 @@ if TYPE_CHECKING:
         TaskRunSummary,
         TaskSubmissionPort,
     )
-    from .work_items import WorkItemRecord, WorkItemRecordLike, WorkItemRepository
 
 _EXPORTS = {
     "CurationActionStore": ("curation", "CurationActionStore"),
@@ -94,9 +93,6 @@ _EXPORTS = {
     "TaskDataMutationPort": ("tasks", "TaskDataMutationPort"),
     "TaskLifecyclePort": ("tasks", "TaskLifecyclePort"),
     "TaskProcessSupervisionPort": ("tasks", "TaskProcessSupervisionPort"),
-    "WorkItemRecordLike": ("work_items", "WorkItemRecordLike"),
-    "WorkItemRecord": ("work_items", "WorkItemRecord"),
-    "WorkItemRepository": ("work_items", "WorkItemRepository"),
     "TaskQueue": ("tasks", "TaskQueue"),
     "TaskRecord": ("tasks", "TaskRecord"),
     "TaskReportingPort": ("tasks", "TaskReportingPort"),
@@ -147,9 +143,6 @@ __all__ = (
     "TaskRunRecord",
     "TaskRunSummary",
     "TaskSubmissionPort",
-    "WorkItemRecord",
-    "WorkItemRecordLike",
-    "WorkItemRepository",
 )
 
 

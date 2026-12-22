@@ -7,7 +7,6 @@ import pytest
 from searchkernel.utils.similarity import cosine_similarity_lists
 
 from mcp_memory.core.journal_entries import ALL_WORKSPACES
-from mcp_memory.core.ports.work_items import EXECUTION_LANE_DETERMINISTIC
 from mcp_memory.operational_store_rows import (
     EMBEDDING_INTEGRITY_EVENT_KIND_BLOCKED_FALLBACK_WRITE,
     EMBEDDING_INTEGRITY_EVENT_KIND_SCAN_SUMMARY,
@@ -16,13 +15,6 @@ from mcp_memory.storage.postgres_embedding_integrity_event_store import Postgres
 from mcp_memory.storage.postgres_embedding_repair_store import PostgresEmbeddingRepairQueue
 from mcp_memory.storage.postgres_journal import PostgresSystem1Journal
 from mcp_memory.storage.postgres_vector_store import PostgresVectorStore
-from mcp_memory.storage.postgres_work_item_store import PostgresWorkItemRepository
-from tests.small.work_item_repository_contract import (
-    assert_claim_batch_orders_ready_items,
-    assert_enqueue_unique_deduplicates_idempotency_keys,
-    assert_heartbeat_extends_leases_and_allows_expired_reclaim,
-    assert_release_defer_and_complete_items,
-)
 
 pytestmark = pytest.mark.small
 
@@ -72,7 +64,6 @@ class FakePrimitiveState:
     def __init__(self) -> None:
         self.system1_journal: list[dict[str, object]] = []
         self.next_journal_id = 1
-        self.work_items: list[dict[str, object]] = []
         self.embedding_repair_queue: list[dict[str, object]] = []
         self.embedding_integrity_events: list[dict[str, object]] = []
         self.next_embedding_integrity_event_id = 1
@@ -196,117 +187,6 @@ class FakePrimitiveCursor:
                     row["claim_task_id"] = None
                     row["claimed_at"] = None
                     row["recoverable_until"] = recoverable_until
-            return
-        if normalized.startswith("INSERT INTO work_items"):
-            idempotency_key = arguments[10]
-            if idempotency_key is not None and any(row["idempotency_key"] == idempotency_key for row in self._state.work_items):
-                self.rowcount = 0
-                return
-            row = {
-                "id": str(arguments[0]),
-                "family_key": str(arguments[1]),
-                "execution_lane": str(arguments[2]),
-                "workspace_id": arguments[3],
-                "payload_json": arguments[4],
-                "status": str(arguments[5]),
-                "priority": _as_int(arguments[6]),
-                "attempt_count": 0,
-                "available_at": _as_float(arguments[7]),
-                "created_at": _as_float(arguments[8]),
-                "updated_at": _as_float(arguments[9]),
-                "claimed_at": None,
-                "completed_at": None,
-                "lease_owner": None,
-                "lease_expires_at": None,
-                "idempotency_key": idempotency_key,
-                "last_error": None,
-            }
-            self._state.work_items.append(row)
-            self.rowcount = 1
-            return
-        if normalized.startswith("SELECT id FROM work_items WHERE"):
-            rows = self._filter_work_items_for_claim(normalized, arguments)
-            limit = _as_int(arguments[-1])
-            self._result = [(row["id"],) for row in rows[:limit]]
-            return
-        if normalized.startswith("UPDATE work_items SET status = %s, attempt_count = attempt_count + 1"):
-            item_ids = {str(value) for value in arguments[5:]}
-            for row in self._state.work_items:
-                if str(row["id"]) in item_ids:
-                    row["status"] = str(arguments[0])
-                    row["attempt_count"] = _as_int(row["attempt_count"]) + 1
-                    row["updated_at"] = _as_float(arguments[1])
-                    row["claimed_at"] = _as_float(arguments[2])
-                    row["lease_owner"] = str(arguments[3])
-                    row["lease_expires_at"] = _as_float(arguments[4])
-                    row["last_error"] = None
-            return
-        if normalized.startswith("SELECT id, family_key, execution_lane, workspace_id, payload_json, status") and "FROM work_items WHERE id IN (" in normalized:
-            item_ids = {str(value) for value in arguments}
-            rows = [row for row in self._state.work_items if str(row["id"]) in item_ids]
-            rows.sort(key=lambda row: (_as_int(row["priority"]), _as_float(row["created_at"])))
-            self._result = [self._work_item_row(row) for row in rows]
-            return
-        if normalized.startswith("SELECT id, family_key, execution_lane, workspace_id, payload_json, status") and "FROM work_items WHERE id = %s" in normalized:
-            item_id = str(arguments[0])
-            row = next((row for row in self._state.work_items if str(row["id"]) == item_id), None)
-            self._result = [] if row is None else [self._work_item_row(row)]
-            return
-        if normalized.startswith("SELECT id, family_key, execution_lane, workspace_id, payload_json, status") and "FROM work_items WHERE idempotency_key = %s" in normalized:
-            key = arguments[0]
-            row = next((row for row in self._state.work_items if row["idempotency_key"] == key), None)
-            self._result = [] if row is None else [self._work_item_row(row)]
-            return
-        if normalized.startswith("UPDATE work_items SET updated_at = %s, lease_expires_at = %s"):
-            item_id = str(arguments[2])
-            lease_owner = str(arguments[4])
-            updated = 0
-            for row in self._state.work_items:
-                if str(row["id"]) == item_id and str(row["status"]) == str(arguments[3]) and str(row["lease_owner"]) == lease_owner:
-                    row["updated_at"] = _as_float(arguments[0])
-                    row["lease_expires_at"] = _as_float(arguments[1])
-                    updated = 1
-            self.rowcount = updated
-            return
-        if normalized.startswith("UPDATE work_items SET status = %s, updated_at = %s, completed_at = %s"):
-            item_id = str(arguments[3])
-            updated = 0
-            for row in self._state.work_items:
-                if str(row["id"]) == item_id and str(row["status"]) == str(arguments[4]):
-                    row["status"] = str(arguments[0])
-                    row["updated_at"] = _as_float(arguments[1])
-                    row["completed_at"] = _as_float(arguments[2])
-                    row["lease_owner"] = None
-                    row["lease_expires_at"] = None
-                    row["last_error"] = None
-                    updated = 1
-            self.rowcount = updated
-            return
-        if normalized.startswith("UPDATE work_items SET status = %s, updated_at = %s, available_at = %s"):
-            item_id = str(arguments[4])
-            updated = 0
-            for row in self._state.work_items:
-                if str(row["id"]) == item_id and str(row["status"]) == str(arguments[5]):
-                    row["status"] = str(arguments[0])
-                    row["updated_at"] = _as_float(arguments[1])
-                    row["available_at"] = _as_float(arguments[2])
-                    row["lease_owner"] = None
-                    row["lease_expires_at"] = None
-                    row["last_error"] = None if arguments[3] is None else str(arguments[3])
-                    updated = 1
-            self.rowcount = updated
-            return
-        if normalized.startswith("UPDATE work_items SET status = %s, updated_at = %s, lease_owner = NULL, lease_expires_at = NULL"):
-            item_id = str(arguments[2])
-            updated = 0
-            for row in self._state.work_items:
-                if str(row["id"]) == item_id and str(row["status"]) == str(arguments[3]):
-                    row["status"] = str(arguments[0])
-                    row["updated_at"] = _as_float(arguments[1])
-                    row["lease_owner"] = None
-                    row["lease_expires_at"] = None
-                    updated = 1
-            self.rowcount = updated
             return
         if normalized.startswith("INSERT INTO embedding_repair_queue"):
             duplicate = next(
@@ -679,35 +559,6 @@ class FakePrimitiveCursor:
                 rows = [row for row in rows if row["workspace_id"] is None]
         return rows
 
-    def _filter_work_items_for_claim(self, normalized: str, arguments: tuple[object, ...]) -> list[dict[str, object]]:
-        rows = list(self._state.work_items)
-        params = list(arguments[:-1])
-        family_token = params.pop(0)
-        if "family_key IN (" in normalized:
-            family_count = normalized.split("family_key IN (", 1)[1].split(")", 1)[0].count("%s")
-            family_keys = [family_token, *[params.pop(0) for _ in range(family_count - 1)]]
-            rows = [row for row in rows if str(row["family_key"]) in {str(value) for value in family_keys}]
-        else:
-            rows = [row for row in rows if str(row["family_key"]) == str(family_token)]
-        execution_lane = params.pop(0)
-        now_pending = _as_float(params.pop(0))
-        now_running = _as_float(params.pop(0))
-        rows = [
-            row for row in rows
-            if str(row["execution_lane"]) == str(execution_lane)
-            and (
-                (str(row["status"]) in {"pending", "deferred"} and _as_float(row["available_at"]) <= now_pending)
-                or (str(row["status"]) == "running" and row["lease_expires_at"] is not None and _as_float(row["lease_expires_at"]) <= now_running)
-            )
-        ]
-        if "workspace_id IS NULL" in normalized:
-            rows = [row for row in rows if row["workspace_id"] is None]
-        elif "workspace_id = %s" in normalized:
-            workspace_id = params.pop(0)
-            rows = [row for row in rows if row["workspace_id"] == workspace_id]
-        rows.sort(key=lambda row: (_as_int(row["priority"]), _as_float(row["created_at"])))
-        return rows
-
     def _filter_repairs_for_claim(self, normalized: str, arguments: tuple[object, ...]) -> list[dict[str, object]]:
         rows = list(self._state.embedding_repair_queue)
         now_pending = _as_float(arguments[0])
@@ -726,27 +577,6 @@ class FakePrimitiveCursor:
             rows = [row for row in rows if row["workspace_id"] == workspace_id]
         rows.sort(key=lambda row: _as_float(row["created_at"]))
         return rows
-
-    def _work_item_row(self, row: dict[str, object]) -> tuple[object, ...]:
-        return (
-            row["id"],
-            row["family_key"],
-            row["execution_lane"],
-            row["workspace_id"],
-            row["payload_json"],
-            row["status"],
-            row["priority"],
-            row["attempt_count"],
-            row["available_at"],
-            row["created_at"],
-            row["updated_at"],
-            row["claimed_at"],
-            row["completed_at"],
-            row["lease_owner"],
-            row["lease_expires_at"],
-            row["idempotency_key"],
-            row["last_error"],
-        )
 
     def _repair_row(self, row: dict[str, object]) -> tuple[object, ...]:
         return (
@@ -852,69 +682,6 @@ def test_postgres_system1_journal_records_and_moves_claims_to_recoverable() -> N
     assert journal.get_oldest_pending_timestamp(workspace_id="workspace-a") is None
     assert journal.get_recent(limit=2)[0].id == entry_two.id
     assert journal.get_latest_thought_timestamp(ALL_WORKSPACES) == pytest.approx(entry_two.timestamp)
-
-
-def test_postgres_work_item_repository_deduplicates_idempotency_keys() -> None:
-    assert_enqueue_unique_deduplicates_idempotency_keys(
-        lambda: PostgresWorkItemRepository(FakePrimitiveSessionManager())
-    )
-
-
-def test_postgres_work_item_repository_claim_batch_orders_ready_items() -> None:
-    assert_claim_batch_orders_ready_items(
-        lambda: PostgresWorkItemRepository(FakePrimitiveSessionManager())
-    )
-
-
-def test_postgres_work_item_repository_heartbeat_and_reclaim_share_backend_contract() -> None:
-    assert_heartbeat_extends_leases_and_allows_expired_reclaim(
-        lambda: PostgresWorkItemRepository(FakePrimitiveSessionManager())
-    )
-
-
-def test_postgres_work_item_repository_release_defer_and_complete_share_backend_contract() -> None:
-    assert_release_defer_and_complete_items(
-        lambda: PostgresWorkItemRepository(FakePrimitiveSessionManager())
-    )
-
-
-def test_postgres_work_item_repository_claims_compatible_batches_across_families() -> None:
-    session_manager = FakePrimitiveSessionManager()
-    repository = PostgresWorkItemRepository(session_manager)
-
-    first, created = repository.enqueue_unique(
-        family_key="memory_tagging",
-        execution_lane=EXECUTION_LANE_DETERMINISTIC,
-        payload={"memory_id": "m-1"},
-        workspace_id="workspace-a",
-        priority=10,
-        available_at=5.0,
-        idempotency_key="compatible-1",
-    )
-    second, second_created = repository.enqueue_unique(
-        family_key="graph_link_review",
-        execution_lane=EXECUTION_LANE_DETERMINISTIC,
-        payload={"memory_id": "m-2"},
-        workspace_id="workspace-a",
-        priority=20,
-        available_at=5.0,
-        idempotency_key="compatible-2",
-    )
-
-    claimed = repository.claim_compatible_batch(
-        family_keys=["memory_tagging", "graph_link_review"],
-        execution_lane=EXECUTION_LANE_DETERMINISTIC,
-        lease_owner="worker-a",
-        limit=10,
-        workspace_id="workspace-a",
-        now=10.0,
-    )
-
-    assert created is True
-    assert second_created is True
-    assert [item.id for item in claimed] == [first.id, second.id]
-    assert [item.status for item in claimed] == ["running", "running"]
-    assert [item.lease_owner for item in claimed] == ["worker-a", "worker-a"]
 
 
 def test_postgres_embedding_repair_queue_tracks_backlog_and_prunes_completed_items() -> None:

@@ -17,7 +17,6 @@ from mcp_memory.core.agent_runtime import (
     handle_sweeper_task,
 )
 from mcp_memory.core.direct_mutation_evidence import DirectMutationEntityDelta, DirectMutationEvidence
-from mcp_memory.core.ports.work_items import EXECUTION_LANE_DETERMINISTIC
 from mcp_memory.core.providers.interfaces import ProviderTokenUsage
 from mcp_memory.core.task_handlers import (
     CURATOR_TASK_NAME,
@@ -43,13 +42,6 @@ from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepos
 from mcp_memory.storage.postgres_task_execution_store import PostgresTaskExecutionAttemptRepository
 from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 from mcp_memory.storage.postgres_vector_store import PostgresVectorStore
-from mcp_memory.storage.postgres_work_item_store import PostgresWorkItemRepository
-from tests.small.work_item_repository_contract import (
-    assert_claim_batch_orders_ready_items,
-    assert_enqueue_unique_deduplicates_idempotency_keys,
-    assert_heartbeat_extends_leases_and_allows_expired_reclaim,
-    assert_release_defer_and_complete_items,
-)
 from tests.support.postgres_queries import query_postgres
 
 pytestmark = pytest.mark.medium
@@ -111,10 +103,6 @@ def test_postgres_integration_bootstraps_schema_and_exercises_runtime_primitives
     state = ensure_postgres_schema(postgres_storage_config)
     entry = None
     pending: list[Any] = []
-    created = False
-    work_item = None
-    claimed_items: list[Any] = []
-    completed_item = None
     repair_created = False
     repair_item = None
     claimed_repairs: list[Any] = []
@@ -126,31 +114,11 @@ def test_postgres_integration_bootstraps_schema_and_exercises_runtime_primitives
 
     with PostgresConnectionManager(postgres_storage_config) as manager:
         journal = PostgresSystem1Journal(manager)
-        work_items = PostgresWorkItemRepository(manager)
         repair_queue = PostgresEmbeddingRepairQueue(manager)
         vector_store = PostgresVectorStore(manager)
 
         entry = journal.record("hello from postgres", workspace_id="workspace-a")
         pending = journal.get_pending(workspace_id="workspace-a")
-
-        work_item, created = work_items.enqueue_unique(
-            family_key="memory_tagging",
-            execution_lane=EXECUTION_LANE_DETERMINISTIC,
-            payload={"memory_id": "memory-1"},
-            workspace_id="workspace-a",
-            priority=10,
-            available_at=5.0,
-            idempotency_key="memory-tagging:memory-1",
-        )
-        claimed_items = work_items.claim_batch(
-            family_key="memory_tagging",
-            execution_lane=EXECUTION_LANE_DETERMINISTIC,
-            lease_owner="worker-a",
-            limit=10,
-            workspace_id="workspace-a",
-            now=10.0,
-        )
-        completed_item = work_items.complete_item(work_item.id, completed_at=20.0)
 
         repair_item, repair_created = repair_queue.enqueue_unique(
             memory_id="memory-1",
@@ -190,15 +158,10 @@ def test_postgres_integration_bootstraps_schema_and_exercises_runtime_primitives
         )
 
     assert entry is not None
-    assert work_item is not None
-    assert completed_item is not None
     assert repair_item is not None
     assert completed_repair is not None
     assert entry.content == "hello from postgres"
     assert [item.content for item in pending] == ["hello from postgres"]
-    assert created is True
-    assert [item.id for item in claimed_items] == [work_item.id]
-    assert completed_item.status == "completed"
     assert repair_created is True
     assert [item.id for item in claimed_repairs] == [repair_item.id]
     assert completed_repair.status == "completed"
@@ -254,19 +217,6 @@ def test_postgres_direct_evidence_append_returns_winner_of_idempotency_race(post
 
         assert RacingStore(manager).append(loser) == winner
         assert PostgresDirectMutationEvidenceStore(manager).get(loser.evidence_id) is None
-
-
-def test_postgres_integration_work_item_repository_matches_shared_contract(postgres_storage_config) -> None:
-    ensure_postgres_schema(postgres_storage_config)
-
-    with PostgresConnectionManager(postgres_storage_config) as manager:
-        def make_repository() -> PostgresWorkItemRepository:
-            return PostgresWorkItemRepository(manager)
-
-        assert_enqueue_unique_deduplicates_idempotency_keys(make_repository)
-        assert_claim_batch_orders_ready_items(make_repository)
-        assert_heartbeat_extends_leases_and_allows_expired_reclaim(make_repository)
-        assert_release_defer_and_complete_items(make_repository)
 
 
 def test_postgres_search_projection_updates_with_memory_changes(postgres_storage_config) -> None:

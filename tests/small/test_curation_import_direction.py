@@ -17,7 +17,6 @@ ROOT = Path(__file__).parents[2] / "src/mcp_memory/core"
 COMPATIBILITY_ROOTS = {
     ROOT / "ports" / "curation.py",
     ROOT / "ports" / "maintenance.py",
-    ROOT / "ports" / "work_items.py",
 }
 
 ALLOWED_COMPATIBILITY_IMPORTS = {
@@ -113,8 +112,8 @@ import sys
 
 import mcp_memory.core.ports as ports
 
-assert "mcp_memory.core.ports.work_items" not in sys.modules
-assert ports.WorkItemRepository is not None
+assert "mcp_memory.core.ports.tasks" not in sys.modules
+assert ports.TaskQueue is not None
 """,
         ],
         check=True,
