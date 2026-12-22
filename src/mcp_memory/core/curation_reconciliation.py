@@ -195,12 +195,27 @@ class CurationReconciler:
 
         outcomes: list[CurationReconciliationOutcome] = []
         for run in runs:
-            if run.state is CurationRunState.TERMINAL:
+            if run.state is CurationRunState.TERMINAL or self._owner_is_running(run):
                 continue
             outcome = self.reconcile_run(run)
             if outcome is not None:
                 outcomes.append(outcome)
         return outcomes
+
+    def _owner_is_running(self, run: CurationRun):
+        """A handler still writing actions must be the one to close its run."""
+        task_queue = self._task_queue
+        if task_queue is None or run.task_id is None:
+            return False
+        try:
+            task = self._with_lock_retries(lambda: task_queue.get_task(str(run.task_id)))
+        except (KeyError, ValueError):
+            return False
+        except psycopg.Error as exc:
+            if is_lock_contention(exc):
+                return True
+            raise
+        return task is not None and task.status == "running"
 
     def reconcile_run(self, run: CurationRun) -> CurationReconciliationOutcome | None:
         try:

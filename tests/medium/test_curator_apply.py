@@ -11,6 +11,7 @@ from mcp_memory.core.curation_reconciliation import CurationReconciler
 from mcp_memory.core.mutation_restore import RestoreExecutor
 from mcp_memory.curation_records import CurationReceiptState, CurationRunOutcome
 from mcp_memory.mutation_history import Protection, ProtectionMode, RestoreRequest, RestoreResultStatus
+from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
 from tests.support.curator_corpus import curator_stores, decide_and_apply, new_text, seed_memories
 
 pytestmark = pytest.mark.medium
@@ -130,3 +131,23 @@ def test_protection_does_not_stop_a_curator_write(stores) -> None:
     _run, _decision_set, outcomes = decide_and_apply(stores, records, [*ARCHIVE, _keep(1)])
 
     assert [outcome.applied for outcome in outcomes] == [True]
+
+
+def test_the_sweep_leaves_a_running_tasks_run_to_its_handler(stores) -> None:
+    """Closing a run mid-write would make the handler's next action fail."""
+    records = seed_memories(stores, 1)
+    queue = PostgresTaskQueue(stores.manager)
+    queued = queue.enqueue("memory-curator", task_id=str(uuid4()))
+    claimed = queue.claim_next()
+    assert claimed is not None
+    run, _decision_set, _outcomes = decide_and_apply(stores, records, REWRITE, task_id=queued.id)
+    reconciler = CurationReconciler(stores.curation, stores.repository, task_queue=queue)
+
+    assert reconciler.reconcile() == []
+    [receipt] = stores.curation.list_receipts(run.run_id)
+    assert receipt.status is CurationReceiptState.APPLIED_UNVERIFIED
+
+    queue.complete(queued.id, execution_epoch=claimed.execution_epoch)
+    reconciler.reconcile()
+    closed = stores.curation.get_run(run.run_id)
+    assert closed is not None and closed.outcome is CurationRunOutcome.APPLIED
