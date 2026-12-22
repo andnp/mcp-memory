@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from mcp_memory.utils.migration_runner import Migration, apply_migrations
 
-POSTGRES_SCHEMA_VERSION = 39
+POSTGRES_SCHEMA_VERSION = 40
 
 PostgresMigration = Migration
 
@@ -1094,6 +1094,11 @@ POSTGRES_MIGRATIONS = (
             )
             """,
         ),
+    ),
+    PostgresMigration(
+        version=40,
+        name="drop_work_items",
+        statements=("DROP TABLE IF EXISTS work_items",),
     ),
 )
 
