@@ -78,7 +78,7 @@ def test_link_inverse_reverses_transition_without_execution() -> None:
 
 def test_malformed_and_unsupported_history_fail_closed() -> None:
     malformed = build_inverse(_event("normalize_memory"), [])
-    unsupported = build_inverse(_event("merge_memories"))
+    unsupported = build_inverse(_event("delete_memory"))
     assert isinstance(malformed, RestoreConflict) and malformed.code is RestoreConflictCode.INCOMPLETE_HISTORY
     assert isinstance(unsupported, RestoreConflict) and unsupported.code is RestoreConflictCode.UNSUPPORTED_OPERATION
 

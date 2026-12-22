@@ -89,11 +89,16 @@ class _RestoreAnalysis:
     conflict_reason: str | None = None
 
 
+_CONFIRMED_RESTORE_OPERATIONS = frozenset({"merge_memories"})
+
+
 def _restore_risk(operation: str) -> str:
     if operation in {"normalize_memory", "rewrite_memory", "archive_memory"}:
         return "low"
     if operation == "create_link":
         return "moderate"
+    if operation in _CONFIRMED_RESTORE_OPERATIONS:
+        return "high"
     return "unsupported"
 
 
@@ -421,7 +426,7 @@ class MutationHistoryService:
 
     @staticmethod
     def _restore_requires_confirmation(analysis: _RestoreAnalysis) -> bool:
-        return any(
+        return analysis.event.operation in _CONFIRMED_RESTORE_OPERATIONS or any(
             ProtectionMode.MANUAL_REVIEW_REQUIRED in {protection.mode for protection in protections}
             for protections in analysis.protections.values()
         )

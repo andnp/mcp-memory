@@ -4,14 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from types import SimpleNamespace
+from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
 
+from mcp_memory.context import ApplicationContext
 from mcp_memory.core.curation_identity import record_token
 from mcp_memory.core.mutation_restore import RestoreExecutor
 from mcp_memory.curation_action_uow import CurationTransaction, MutationResult
 from mcp_memory.curation_records import CurationRun, CurationRunState
+from mcp_memory.daemon_ports import ManagementControllerPort
+from mcp_memory.management.service import ManagementService
 from mcp_memory.mutation_history import RestoreRequest, RestoreResult, RestoreResultStatus
 from mcp_memory.storage.postgres import ensure_postgres_schema
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
@@ -89,7 +93,7 @@ def _restore(stores: SimpleNamespace, event_id: UUID) -> RestoreResult:
             target_event_id=event_id,
             expected_record_tokens=tokens,
             reason="undo the curator action",
-            idempotency_key=f"restore-{event_id}",
+            idempotency_key=f"restore-{uuid4()}",
         )
     )
 
@@ -127,7 +131,27 @@ def _archive(stores: SimpleNamespace):
     return _apply(stores, "archive_memory", [record.id], apply), [record]
 
 
-OPERATIONS = {"rewrite": _rewrite, "archive": _archive}
+def _merge(stores: SimpleNamespace):
+    canonical = _memory(stores, "canonical")
+    source = _memory(stores, "source")
+
+    def apply(transaction: CurationTransaction) -> MutationResult:
+        transaction.update_memory(
+            canonical.id,
+            title="Merged title",
+            content="Merged content",
+            tags=["canonical", "source"],
+            metadata={**canonical.metadata, "merged_source_ids": [source.id]},
+        )
+        transaction.add_link(canonical.id, source.id, "SUPERSEDES", "merged")
+        transaction.update_memory(source.id, status="archived")
+        return MutationResult("merge_memories", [canonical.id, source.id])
+
+    return _apply(stores, "merge_memories", [canonical.id, source.id], apply), [canonical, source]
+
+
+OPERATIONS = {"rewrite": _rewrite, "archive": _archive, "merge": _merge}
+LINKING_OPERATIONS = {"merge": _merge}
 
 
 @pytest.mark.parametrize("operation", OPERATIONS)
@@ -168,3 +192,56 @@ def test_restore_of_an_archive_clears_the_retention_clock(stores) -> None:
 
     rows = query_postgres(stores.manager, "SELECT archived_at FROM memories WHERE id = %s", (original.id,))
     assert rows[0][0] is None
+
+
+@pytest.mark.parametrize("operation", LINKING_OPERATIONS)
+@pytest.mark.parametrize("change", ["removed", "reworded"])
+def test_restore_refuses_after_any_affected_link_changes(stores, operation: str, change: str) -> None:
+    """A removed or reworded edge from the event refuses the whole restore and writes nothing."""
+    event_id, _originals = LINKING_OPERATIONS[operation](stores)
+    for revision in stores.history.get_link_revisions(event_id):
+        source_id, target_id = str(revision.source_id), str(revision.target_id)
+        stores.repository.remove_link(source_id, target_id, revision.link_type)
+        if change == "reworded":
+            stores.repository.add_link(source_id, target_id, revision.link_type, "a later reason")
+        edited = _state(stores, event_id)
+
+        result = _restore(stores, event_id)
+
+        assert result.status is RestoreResultStatus.CONFLICT
+        assert _state(stores, event_id) == edited
+        stores.repository.add_link(source_id, target_id, revision.link_type, revision.context)
+
+
+def test_management_restore_of_a_merge_requires_confirmation(stores, tmp_path) -> None:
+    """Compound restores are offered only once an operator confirms them."""
+    event_id, (canonical, source) = _merge(stores)
+    service = ManagementService(
+        ApplicationContext(
+            db_manager=None,
+            memory_path=tmp_path,
+            repository=stores.repository,
+            mutation_history=stores.history,
+            curation=stores.curation,
+            curation_action_store=stores.actions,
+        ).management_view(),
+        cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)),
+    )
+    eligibility = service.get_restore_eligibility(str(event_id))
+    tokens = {
+        "expected_record_tokens": eligibility.current_record_tokens,
+        "expected_link_tokens": eligibility.current_link_tokens,
+        "reason": "undo the merge",
+    }
+
+    unconfirmed = service.request_restore(event_id=str(event_id), idempotency_key="unconfirmed", **tokens)
+    confirmed = service.request_restore(
+        event_id=str(event_id), idempotency_key="confirmed", confirmation=True, **tokens
+    )
+
+    assert eligibility.requires_confirmation is True
+    assert eligibility.risk == "high"
+    assert unconfirmed.status == "rejected"
+    assert confirmed.status == "applied"
+    assert record_token(stores.repository.get_memory(source.id)) == record_token(source)
+    assert record_token(stores.repository.get_memory(canonical.id)) == record_token(canonical)

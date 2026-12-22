@@ -76,7 +76,6 @@ class InverseDescription(BaseModel):
 
 _UNSUPPORTED = {
     "remove_link",
-    "merge_memories",
     "split_memory",
     "delete_memory",
     "delete",
@@ -132,15 +131,7 @@ def build_inverse(
         return InverseDescription(
             source_operation=operation,
             inverse_operation="restore_record",
-            record_changes=[
-                InverseRecordChange(
-                    memory_id=revision.memory_id,
-                    exists=revision.before_exists,
-                    snapshot=_semantic_snapshot(revision.before_snapshot),
-                    expected_current_token=revision.after_token,
-                    resulting_token=revision.before_token,
-                )
-            ],
+            record_changes=[_record_restore(revision)],
         )
 
     if operation == "create_link":
@@ -167,7 +158,58 @@ def build_inverse(
             ],
         )
 
+    if operation == "merge_memories":
+        return _compound_inverse(event, records, links, inverse_operation="restore_merge")
+
     return _conflict(RestoreConflictCode.UNSUPPORTED_OPERATION, operation, "operation has no safe inverse")
+
+
+def _compound_inverse(
+    event: MutationEvent,
+    records: list[RecordRevision],
+    links: list[LinkRevision],
+    *,
+    inverse_operation: str,
+) -> InverseDescription | RestoreConflict:
+    operation = event.operation
+    if not records:
+        return _conflict(RestoreConflictCode.INCOMPLETE_HISTORY, operation, "record revisions are required")
+    for revision in records:
+        snapshot_conflict = _record_conflict(event, revision)
+        if snapshot_conflict is not None:
+            return snapshot_conflict
+    if any(revision.before_snapshot is None or revision.after_snapshot is None for revision in records):
+        return _conflict(RestoreConflictCode.INCOMPLETE_HISTORY, operation, "record snapshots are required")
+    # History keeps no prior context, so only edges the event added can be undone.
+    if any(link.event_id != event.id or link.before_exists or not link.after_exists for link in links):
+        return _conflict(RestoreConflictCode.INCOMPLETE_HISTORY, operation, "an existing edge was changed")
+
+    return InverseDescription(
+        source_operation=operation,
+        inverse_operation=inverse_operation,
+        record_changes=[_record_restore(revision) for revision in records],
+        link_changes=[
+            InverseLinkChange(
+                source_id=link.source_id,
+                target_id=link.target_id,
+                link_type=link.link_type,
+                context=link.context,
+                exists=False,
+            )
+            for link in links
+        ],
+    )
+
+
+def _record_restore(revision: RecordRevision) -> InverseRecordChange:
+    assert revision.before_snapshot is not None
+    return InverseRecordChange(
+        memory_id=revision.memory_id,
+        exists=revision.before_exists,
+        snapshot=_semantic_snapshot(revision.before_snapshot),
+        expected_current_token=revision.after_token,
+        resulting_token=revision.before_token,
+    )
 
 
 def _record_conflict(event: MutationEvent, revision: RecordRevision) -> RestoreConflict | None:
