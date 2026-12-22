@@ -65,7 +65,6 @@ class TaskRuntimeContext(MemoryPipelineContext, Protocol):
     session_id: str | None
     curation: Any
     curation_action_store: Any
-    curation_quality: Any
     direct_mutation_evidence: Any
     ai_json_provider: Any
     ai_agent_provider: Any
@@ -139,7 +138,6 @@ class MutationCapabilities:
     curation: object | None = None
     mutation_history: object | None = None
     curation_action_store: object | None = None
-    curation_quality: object | None = None
     direct_mutation_evidence: object | None = None
 
     @classmethod
@@ -153,7 +151,6 @@ class MutationCapabilities:
             curation=getattr(ctx, "curation", None),
             mutation_history=getattr(ctx, "mutation_history", None),
             curation_action_store=getattr(ctx, "curation_action_store", None),
-            curation_quality=getattr(ctx, "curation_quality", None),
             direct_mutation_evidence=getattr(ctx, "direct_mutation_evidence", None),
         )
 
@@ -249,7 +246,6 @@ class TaskRuntimeCapabilities:
             task_queue=self.mutation.task_queue,
             curation=self.mutation.curation,
             curation_action_store=self.mutation.curation_action_store,
-            curation_quality=self.mutation.curation_quality,
             direct_mutation_evidence=self.mutation.direct_mutation_evidence,
             mutation_history=self.mutation.mutation_history,
             ai_json_provider=self.provider.ai_json_provider,
@@ -306,7 +302,6 @@ class _TaskRuntimeContextAdapter:
     task_queue: object | None
     curation: object | None
     curation_action_store: object | None
-    curation_quality: object | None
     direct_mutation_evidence: object | None
     mutation_history: object | None
     ai_json_provider: JSONTaskProvider | None
@@ -401,7 +396,6 @@ _TASK_RUNTIME_FIELDS = _MEMORY_PIPELINE_FIELDS | frozenset(
         "embedding_repair_queue",
         "internal_tool_call_tracker",
         "tool_dispatch",
-        "curation_quality",
         "direct_mutation_evidence",
         "housekeeping",
     }
@@ -458,7 +452,6 @@ class ApplicationContext:
     embedder: Any = None
     vector_store: Any = None
     curation_action_store: Any = None
-    curation_quality: Any = None
     direct_mutation_evidence: Any = None
     internal_tool_call_tracker: Any = None
     tool_dispatch: ToolDispatchPort[ApplicationContext] | None = None

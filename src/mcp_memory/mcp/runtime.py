@@ -37,7 +37,6 @@ from mcp_memory.core.ports.tool_dispatch import (
 from mcp_memory.core.providers import build_agentic_ai_provider, build_json_ai_provider
 from mcp_memory.core.providers.instrumented import InstrumentedAIProvider
 from mcp_memory.core.storage import ensure_memory_dirs
-from mcp_memory.curation_quality_store import PostgresCurationQualityStore
 from mcp_memory.daemon_ports import WritebackDependencies
 from mcp_memory.embeddings import build_embedder
 from mcp_memory.internal_tool_call_tracking import InternalToolCallTracker
@@ -285,7 +284,6 @@ def create_runtime_composition(
         task_queue=storage.task_queue,
         curation=storage.curation,
         curation_action_store=storage.curation_action_store,
-        curation_quality=_build_curation_quality_store(storage),
         direct_mutation_evidence=storage.direct_mutation_evidence,
         mutation_history=storage.mutation_history,
         ai_json_provider=ai_json_provider,
@@ -386,10 +384,6 @@ def _daemon_writeback_dependencies(
         writeback_cache=cast(SharedReadCache, cache_state.writeback_cache),
         suppression_config=None if memory.config is None else memory.config.ingest_suppression,
     )
-
-
-def _build_curation_quality_store(storage: StorageBackendResources) -> object:
-    return PostgresCurationQualityStore(storage.db_manager)
 
 
 def _close_resource_once(resource: object, closed_resource_ids: set[int]) -> None:

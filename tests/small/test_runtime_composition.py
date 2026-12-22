@@ -16,7 +16,6 @@ from mcp_memory.context import (
     ProviderCapabilities,
     TaskRuntimeCapabilities,
 )
-from mcp_memory.curation_quality_store import PostgresCurationQualityStore
 from mcp_memory.daemon_lifecycle import FilesystemLock
 from mcp_memory.daemon_runtime import DaemonRuntimeSession
 from mcp_memory.internal_tool_call_tracking import InternalToolCallTracker
@@ -134,7 +133,6 @@ def test_create_runtime_composition_exposes_grouped_resources(monkeypatch, tmp_p
     assert resources is not None
     assert resources.storage is storage
     assert composition.context.relational_search is search_port
-    assert isinstance(composition.context.curation_quality, PostgresCurationQualityStore)
     assert resources.embedder is embedder
     assert resources.provider_registry is provider_registry
     assert resources.internal_tool_call_tracker is composition.context.internal_tool_call_tracker
