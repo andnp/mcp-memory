@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from mcp_memory.core.ports.journal import RepeatedClaimSummary
 from mcp_memory.storage.postgres_connection import PostgresConnectionManager
 from mcp_memory.storage.postgres_journal import PostgresSystem1Journal
 from mcp_memory.storage.postgres_task_queue import PostgresTaskQueue
@@ -52,3 +53,33 @@ def test_system1_journal_counts_each_claim_across_releases(
             cursor.execute("SELECT claim_count FROM system1_journal WHERE id = %s", (entry.id,))
             rows = cursor.fetchall()
     assert rows == [(2,)]
+
+
+def test_system1_journal_summarizes_only_pending_thoughts_claimed_past_limit(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """Only pending thoughts claimed more than the limit count; a thought at the limit or already consumed does not."""
+    journal = PostgresSystem1Journal(postgres_manager)
+    looping = journal.record("claimed four times and returned", workspace_id="workspace-loop")
+    at_limit = journal.record("claimed three times and returned", workspace_id="workspace-limit")
+    consumed = journal.record("claimed four times then processed", workspace_id="workspace-consumed")
+
+    for claimed_at in (1.0, 2.0, 3.0, 4.0):
+        journal.claim_pending(task_id="loop-ingest", limit=1, workspace_id="workspace-loop", claimed_at=claimed_at)
+        journal.release_claims("loop-ingest")
+    for claimed_at in (1.0, 2.0, 3.0):
+        journal.claim_pending(task_id="limit-ingest", limit=1, workspace_id="workspace-limit", claimed_at=claimed_at)
+        journal.release_claims("limit-ingest")
+    for claimed_at in (1.0, 2.0, 3.0):
+        journal.claim_pending(
+            task_id="consumed-ingest", limit=1, workspace_id="workspace-consumed", claimed_at=claimed_at
+        )
+        journal.release_claims("consumed-ingest")
+    journal.claim_pending(task_id="consumed-ingest", limit=1, workspace_id="workspace-consumed", claimed_at=4.0)
+    journal.mark_processed([consumed.id])
+
+    summary = journal.summarize_repeated_claims(min_claim_count=3)
+
+    assert summary == RepeatedClaimSummary(count=1, highest_claim_count=4)
+    assert [entry.id for entry in journal.get_pending(workspace_id="workspace-loop")] == [looping.id]
+    assert [entry.id for entry in journal.get_pending(workspace_id="workspace-limit")] == [at_limit.id]
