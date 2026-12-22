@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -9,6 +10,9 @@ from mcp_memory.core.ports.memory import parse_memory_ref
 from mcp_memory.core.write_quality import memory_write_quality_error
 
 MIN_CONTENT_RATIO = 0.6
+MIN_MERGE_OVERLAP = 0.2
+SPLIT_PART_COUNTS = range(2, 5)
+_WORD_PATTERN = re.compile(r"[a-z0-9_]{4,}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,7 +93,7 @@ def parse_decision_set(payload: Mapping[str, object], *, group: CuratorGroup):
             rejections.append(CuratorRejection(known_ids, "memory decided more than once"))
             continue
         try:
-            decisions.append(parse_decision(item, targets=known, offered=offered))
+            decisions.append(parse_decision(item, targets=known, offered=offered, anchor=group.memories[0]))
         except ValueError as error:
             rejections.append(CuratorRejection(known_ids, str(error)))
 
@@ -110,9 +114,11 @@ def parse_decision(
     *,
     targets: Sequence[CuratorMemory],
     offered: Mapping[str, CuratorMemory],
+    anchor: CuratorMemory,
 ):
     target = targets[0]
     action = item.get("action")
+    _require_cooling_respected(action, targets, anchor)
     if action == "keep":
         return KeepDecision(target.memory_id, _required_text(item, "reason"))
     if action == "archive":
@@ -121,7 +127,28 @@ def parse_decision(
         text = _memory_text(item)
         _require_content_floor(text, targets)
         return RewriteDecision(target.memory_id, text, _required_text(item, "reason"))
+    if action == "merge":
+        _require_mergeable(targets)
+        text = _memory_text(item)
+        _require_content_floor(text, targets)
+        source_ids = tuple(memory.memory_id for memory in targets[1:])
+        return MergeDecision(target.memory_id, source_ids, text, _required_text(item, "reason"))
+    if action == "split":
+        parts = item.get("parts")
+        if not isinstance(parts, list) or len(parts) not in SPLIT_PART_COUNTS:
+            raise ValueError("split needs 2 to 4 parts")
+        texts = tuple(_memory_text(part) for part in parts if isinstance(part, dict))
+        if len(texts) != len(parts):
+            raise ValueError("every split part must be an object")
+        return SplitDecision(target.memory_id, texts, _required_text(item, "reason"))
     raise ValueError(f"unknown action: {action}")
+
+
+def _require_cooling_respected(action: object, targets: Sequence[CuratorMemory], anchor: CuratorMemory):
+    cooling = next((memory for memory in targets if memory.cooling), None)
+    if cooling is None or action == "keep" or (action == "merge" and anchor in targets):
+        return
+    raise ValueError(f"{cooling.ref} is cooling down: it may only be merged with the anchor")
 
 
 def _replacement(item: Mapping[str, object], offered: Mapping[str, CuratorMemory]):
@@ -195,3 +222,23 @@ def _require_content_floor(text: MemoryText, targets: Sequence[CuratorMemory]):
     longest = max(len(memory.content.strip()) for memory in targets)
     if len(text.content) < MIN_CONTENT_RATIO * longest:
         raise ValueError(f"content is shorter than {MIN_CONTENT_RATIO:.0%} of the longest text it replaces")
+
+
+def merge_overlap(first: CuratorMemory, second: CuratorMemory):
+    words = [set(_WORD_PATTERN.findall(f"{m.title} {m.summary} {m.content}".lower())) for m in (first, second)]
+    smallest = min(len(found) for found in words)
+    return len(words[0] & words[1]) / smallest if smallest else 0.0
+
+
+def _require_mergeable(targets: Sequence[CuratorMemory]):
+    canonical, *sources = targets
+    if not sources:
+        raise ValueError("merge needs at least one source memory")
+    if any(memory.memory_type == "journal" for memory in targets):
+        raise ValueError("journal memories are never merged")
+    if any(source.memory_type != canonical.memory_type for source in sources):
+        raise ValueError("merge needs memories of one type")
+    for source in sources:
+        overlap = merge_overlap(canonical, source)
+        if overlap < MIN_MERGE_OVERLAP:
+            raise ValueError(f"{source.ref} shares too little text with {canonical.ref}: {overlap:.2f}")
