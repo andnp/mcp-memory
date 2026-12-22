@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from mcp_memory.core.curator_group import CuratorGroup, CuratorMemory
+from mcp_memory.core.curator_preservation import missing_anchors
 from mcp_memory.core.ports.memory import parse_memory_ref
 from mcp_memory.core.write_quality import memory_write_quality_error
 
@@ -126,11 +127,13 @@ def parse_decision(
     if action == "rewrite":
         text = _memory_text(item)
         _require_content_floor(text, targets)
+        _require_preserved(targets, (text,))
         return RewriteDecision(target.memory_id, text, _required_text(item, "reason"))
     if action == "merge":
         _require_mergeable(targets)
         text = _memory_text(item)
         _require_content_floor(text, targets)
+        _require_preserved(targets, (text,))
         source_ids = tuple(memory.memory_id for memory in targets[1:])
         return MergeDecision(target.memory_id, source_ids, text, _required_text(item, "reason"))
     if action == "split":
@@ -140,6 +143,7 @@ def parse_decision(
         texts = tuple(_memory_text(part) for part in parts if isinstance(part, dict))
         if len(texts) != len(parts):
             raise ValueError("every split part must be an object")
+        _require_preserved(targets, texts)
         return SplitDecision(target.memory_id, texts, _required_text(item, "reason"))
     raise ValueError(f"unknown action: {action}")
 
@@ -222,6 +226,15 @@ def _require_content_floor(text: MemoryText, targets: Sequence[CuratorMemory]):
     longest = max(len(memory.content.strip()) for memory in targets)
     if len(text.content) < MIN_CONTENT_RATIO * longest:
         raise ValueError(f"content is shorter than {MIN_CONTENT_RATIO:.0%} of the longest text it replaces")
+
+
+def _require_preserved(targets: Sequence[CuratorMemory], texts: Sequence[MemoryText]):
+    missing = missing_anchors(
+        [part for memory in targets for part in (memory.title, memory.summary, memory.content)],
+        [part for text in texts for part in (text.title, text.summary, text.content)],
+    )
+    if missing:
+        raise ValueError(f"new text drops: {', '.join(missing)}")
 
 
 def merge_overlap(first: CuratorMemory, second: CuratorMemory):
