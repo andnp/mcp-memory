@@ -18,6 +18,7 @@ from mcp_memory.core.curation_reconciliation import (
 )
 from mcp_memory.core.maintenance_idle import (
     build_idle_pause_result,
+    ensure_recurring_task_scheduled,
     should_pause_autonomous_recurring_maintenance,
 )
 from mcp_memory.core.ports.providers import (
@@ -449,6 +450,16 @@ class RuntimeTaskWorker:
             released_claim_ids: list[int] = []
             if journal is not None:
                 released_claim_ids = await asyncio.to_thread(journal.release_orphaned_claims)
+
+            for task_name, interval_seconds in AUTONOMOUS_RECURRING_TASK_INTERVAL_SECONDS.items():
+                await asyncio.to_thread(
+                    ensure_recurring_task_scheduled,
+                    task_queue,
+                    journal=journal,
+                    task_name=task_name,
+                    workspace_id=None,
+                    interval_seconds=interval_seconds,
+                )
 
             pending_tasks = await asyncio.to_thread(task_queue.list_tasks, "pending", None, 200)
             overdue_pending = sorted(
