@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from mcp_memory.utils.migration_runner import Migration, apply_migrations
 
-POSTGRES_SCHEMA_VERSION = 38
+POSTGRES_SCHEMA_VERSION = 39
 
 PostgresMigration = Migration
 
@@ -1081,6 +1081,18 @@ POSTGRES_MIGRATIONS = (
         name="add_system1_journal_claim_count",
         statements=(
             "ALTER TABLE system1_journal ADD COLUMN IF NOT EXISTS claim_count INTEGER NOT NULL DEFAULT 0",
+        ),
+    ),
+    PostgresMigration(
+        version=39,
+        name="add_paused_agents",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS paused_agents (
+                task_name TEXT PRIMARY KEY,
+                paused_at DOUBLE PRECISION NOT NULL
+            )
+            """,
         ),
     ),
 )
