@@ -117,6 +117,31 @@ def test_repository_keyword_candidates_normalize_punctuation(postgres_manager) -
     assert ids[0] == record.id
 
 
+@pytest.mark.parametrize(
+    ("query", "expected_order"),
+    [("alpha beta beta", ["beta", "alpha"]), ("alpha alpha beta", ["alpha", "beta"])],
+)
+def test_repository_keyword_rank_counts_each_repeated_token(postgres_manager, query, expected_order) -> None:
+    """
+    A token written twice in the query weighs twice in the ranking.
+    """
+    repository = PostgresRelationalMemoryRepository(postgres_manager)
+    ids_by_word = {}
+    for word in ("alpha", "beta"):
+        record = repository.create_memory(
+            title=word,
+            content=f"{word} note",
+            memory_type="fact",
+            workspace_ids=["workspace-alpha"],
+        )
+        assert record is not None
+        ids_by_word[word] = record.id
+
+    ids = repository.search_keyword_memory_ids(query, limit=10)
+
+    assert ids == [ids_by_word[word] for word in expected_order]
+
+
 def test_service_search_filters_archived_records_by_default(postgres_manager) -> None:
     repository = PostgresRelationalMemoryRepository(postgres_manager)
     service = RelationalMemorySearchService(repository, Config())
