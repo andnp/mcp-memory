@@ -29,7 +29,7 @@ In shared mode, Postgres stores the authoritative task queue and task-run record
 
 ### 3.1.1 Ingest Claim Semantics
 - the ingest handler atomically claims a batch of pending `system1_journal` rows for one task before analysis
-- a claimed row is terminal (`recoverable`) when a recorded mutation handled it, or when the model gave it an `ignored`, `no_mutation` or `matched_existing` verdict; a `created` or `appended` verdict counts only when a tool call recorded that write
+- a claimed row is terminal (`recoverable`) when a recorded mutation handled it, or when the model gave it an `ignored` verdict or a `matched_existing` verdict that names a `memory_id`; a `no_mutation` verdict never consumes a row because it can also mean the model could not read its batch; a `created` or `appended` verdict counts only when a tool call recorded that write
 - a claimed row with no terminal evidence, or that fails before completion, is released back to `pending`
 - a recorded write always takes precedence over a conflicting verdict; verdicts for rows the task did not claim are ignored
 - backlog continuation runs while pending rows remain and the run consumed at least one entry

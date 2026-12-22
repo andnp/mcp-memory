@@ -290,7 +290,12 @@ def _memory_ids_from_entry_outcomes(
 
 
 # Non-writing verdicts need no tool evidence; write verdicts do, so they are excluded here.
-_TERMINAL_VERDICT_DISPOSITIONS = frozenset({"ignored", "no_mutation", "matched_existing"})
+# no_mutation is not terminal: it also means the model could not read its batch.
+def _is_terminal_verdict(outcome: dict[str, Any]) -> bool:
+    disposition = outcome.get("disposition")
+    if disposition == "ignored":
+        return True
+    return disposition == "matched_existing" and bool(outcome.get("memory_id"))
 
 
 def _terminal_verdict_dispositions(
@@ -302,7 +307,7 @@ def _terminal_verdict_dispositions(
     return [
         outcome
         for outcome in entry_outcomes
-        if outcome.get("disposition") in _TERMINAL_VERDICT_DISPOSITIONS
+        if _is_terminal_verdict(outcome)
         and outcome.get("entry_id") in claimed_entry_ids
         and outcome.get("entry_id") not in handled_entry_ids
     ]
