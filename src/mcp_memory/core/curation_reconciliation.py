@@ -217,7 +217,13 @@ class CurationReconciler:
             raise
         return task is not None and task.status == "running"
 
-    def reconcile_run(self, run: CurationRun) -> CurationReconciliationOutcome | None:
+    def reconcile_run(
+        self,
+        run: CurationRun,
+        *,
+        applied_outcome: CurationRunOutcome = CurationRunOutcome.APPLIED,
+    ) -> CurationReconciliationOutcome | None:
+        """Verify the run's receipts and close it, as `applied_outcome` when they all hold."""
         try:
             receipts = self._with_lock_retries(lambda: self._curation_store.list_receipts(run.run_id))
         except CurationReceiptHydrationError:
@@ -233,7 +239,9 @@ class CurationReconciler:
             if receipt.status is CurationReceiptState.APPLIED_UNVERIFIED
         ]
         if not pending:
-            return self._finalize_if_possible(run, receipts, verified_receipt_count=0)
+            return self._finalize_if_possible(
+                run, receipts, verified_receipt_count=0, applied_outcome=applied_outcome
+            )
 
         verified_count = 0
         for receipt in pending:
@@ -277,7 +285,9 @@ class CurationReconciler:
             if is_lock_contention(exc):
                 return _defer(run, "storage_locked")
             return _block(run, "receipt_read_failed")
-        return self._finalize_if_possible(run, final_receipts, verified_receipt_count=verified_count)
+        return self._finalize_if_possible(
+            run, final_receipts, verified_receipt_count=verified_count, applied_outcome=applied_outcome
+        )
 
     def before_curator_work(self) -> CurationReconciliationOutcome:
         """Return the strongest typed gate result before a curator handler runs."""
@@ -302,13 +312,14 @@ class CurationReconciler:
         receipts: Sequence[CurationActionReceipt],
         *,
         verified_receipt_count: int,
+        applied_outcome: CurationRunOutcome,
     ) -> CurationReconciliationOutcome | None:
         if not receipts:
             return self._reconcile_empty_run(run)
         if any(receipt.status is CurationReceiptState.APPLIED_UNVERIFIED for receipt in receipts):
             return _defer(run, "receipt_unresolved")
         failed = any(receipt.status is not CurationReceiptState.VERIFIED for receipt in receipts)
-        outcome = CurationRunOutcome.VERIFICATION_FAILED if failed else CurationRunOutcome.APPLIED
+        outcome = CurationRunOutcome.VERIFICATION_FAILED if failed else applied_outcome
         try:
             terminal = self._with_lock_retries(
                 lambda: self._curation_store.terminalize_run(run.run_id, run.state, outcome)

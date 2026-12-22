@@ -151,3 +151,16 @@ def test_the_sweep_leaves_a_running_tasks_run_to_its_handler(stores) -> None:
     reconciler.reconcile()
     closed = stores.curation.get_run(run.run_id)
     assert closed is not None and closed.outcome is CurationRunOutcome.APPLIED
+
+
+def test_the_owner_of_a_run_names_its_applied_outcome(stores) -> None:
+    """A run that skipped some decisions must not be recorded as fully applied."""
+    records = seed_memories(stores, 1)
+    run, _decision_set, _outcomes = decide_and_apply(stores, records, REWRITE)
+
+    CurationReconciler(stores.curation, stores.repository).reconcile_run(
+        run, applied_outcome=CurationRunOutcome.PARTIALLY_APPLIED
+    )
+
+    closed = stores.curation.get_run(run.run_id)
+    assert closed is not None and closed.outcome is CurationRunOutcome.PARTIALLY_APPLIED
