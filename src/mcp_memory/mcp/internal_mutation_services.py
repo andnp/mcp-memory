@@ -5,8 +5,8 @@ from uuid import uuid4
 
 from mcp_memory.context import ApplicationContext
 from mcp_memory.core.ingest_claim_lifecycle import _record_ingest_tool_invocation, _record_touched_memory_ids
+from mcp_memory.core.memory_content import append_content
 from mcp_memory.mcp.internal_service_support import (
-    _append_content,
     _memory_write_quality_error,
     _memory_write_quality_warnings,
     _merge_memory_metadata,
@@ -58,7 +58,7 @@ def internal_append_memory_content_service(ctx: ApplicationContext, arguments: d
     if quality_error is not None:
         return {"status": "error", "error": "low_value_memory_rejected", "detail": quality_error}
 
-    merged_content = _append_content(record.content, content)
+    merged_content = append_content(record.content, content)
     tags = arguments.get("tags")
     merged_tags = record.tags
     if isinstance(tags, list):
@@ -116,7 +116,7 @@ def internal_merge_memory_into_canonical_service(ctx: ApplicationContext, argume
         return {"status": "error", "error": "memory_not_found"}
 
     merged_title = optional_string(arguments, "title") or canonical.title
-    merged_content = optional_string(arguments, "content") or _append_content(canonical.content, source.summary or source.content)
+    merged_content = optional_string(arguments, "content") or append_content(canonical.content, source.summary or source.content)
     merged_summary = optional_string(arguments, "summary")
     tags = string_list(arguments, "tags") if "tags" in arguments else None
     workspace_ids = string_list(arguments, "workspace_ids") if "workspace_ids" in arguments else None

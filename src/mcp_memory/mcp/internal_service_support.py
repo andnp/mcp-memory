@@ -9,13 +9,6 @@ _WHITESPACE_RE = re.compile(r"\s+")
 _OVERSIZED_MEMORY_WARNING_CHARS = 4_000
 
 
-def _append_content(existing: str, addition: str) -> str:
-    normalized_addition = addition.strip()
-    if not normalized_addition or normalized_addition in existing:
-        return existing
-    return f"{existing.rstrip()}\n\n{normalized_addition}".strip()
-
-
 def _normalize_tags(tags: list[str]) -> list[str]:
     normalized = []
     seen: set[str] = set()

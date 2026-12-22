@@ -15,6 +15,7 @@ from mcp_memory.core.ingest_decision import (
     MatchDecision,
 )
 from mcp_memory.core.ingest_provenance import build_ingest_appended_metadata, build_ingest_created_metadata
+from mcp_memory.core.memory_content import append_content
 from mcp_memory.core.ports.memory import MemoryMutationPort
 from mcp_memory.core.task_handlers.agentic_guardrails import ingest_memory_quality_error
 
@@ -120,12 +121,9 @@ def apply_append(context: IngestWriteContext, decision: AppendDecision):
     )
     if quality_error is not None:
         return IngestOutcome(decision.entry_ids, "released_unhandled", reason=quality_error)
-    content = target.content
-    if decision.content not in content:
-        content = f"{content.rstrip()}\n\n{decision.content}"
     updated = context.repository.update_memory(
         target.id,
-        content=content,
+        content=append_content(target.content, decision.content),
         summary=decision.corrected_summary,
         workspace_ids=sorted({*target.workspace_ids, *_thought_workspace_ids(context, decision.entry_ids)}),
         metadata=build_ingest_appended_metadata(

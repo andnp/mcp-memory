@@ -12,6 +12,7 @@ from mcp_memory.core.ingest_provenance import (
     build_ingest_appended_metadata,
     build_ingest_created_metadata,
 )
+from mcp_memory.core.memory_content import append_content
 from mcp_memory.core.task_handlers.agentic_guardrails import ingest_memory_quality_error
 from mcp_memory.core.task_handlers.ingest import build_next_ingest_batch_payload
 from mcp_memory.mcp.internal_ingest_keys import (
@@ -20,7 +21,6 @@ from mcp_memory.mcp.internal_ingest_keys import (
     INGEST_TOOL_INVOCATIONS_TASK_DATA_KEY,
 )
 from mcp_memory.mcp.internal_service_support import (
-    _append_content,
     _memory_write_quality_warnings,
     _merge_memory_metadata,
     _normalize_tags,
@@ -77,7 +77,7 @@ def internal_append_to_existing_memory_for_ingest_service(ctx: ApplicationContex
     tags = string_list(arguments, "tags") if "tags" in arguments else []
     workspace_ids = string_list(arguments, "workspace_ids") if "workspace_ids" in arguments else []
     metadata_override = optional_object(arguments, "metadata") or {}
-    merged_content = _append_content(record.content, content)
+    merged_content = append_content(record.content, content)
     merged_tags = _normalize_tags([*record.tags, *tags])
     warnings = _memory_write_quality_warnings(
         summary=summary,
