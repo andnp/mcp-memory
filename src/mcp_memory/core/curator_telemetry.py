@@ -51,7 +51,6 @@ class CuratorTelemetryDiscrepancies:
     provider_attempts_without_execution: int = 0
     reported_tool_calls_delta: int = 0
     reported_mutations_delta: int = 0
-    verified_mutations_delta: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +73,6 @@ class CuratorTelemetry:
     internal_tool_calls: int = 0
     provider_attempts: int = 0
     verified_mutations: int = 0
-    productive_mutations: int = 0
     quality_evidence: int = 0
     quality_improvements: int = 0
     quality_neutral: int = 0
@@ -87,12 +85,6 @@ class CuratorTelemetry:
     unattributed_calls: int = 0
     discrepancies: CuratorTelemetryDiscrepancies = CuratorTelemetryDiscrepancies()
     evidence_chain: CuratorEvidenceChain = CuratorEvidenceChain()
-
-    @property
-    def compatibility_mutations(self) -> int:
-        """Legacy result projection; authoritative value is productive_mutations."""
-
-        return self.productive_mutations
 
     @property
     def compatibility_provider_calls(self) -> int:
@@ -201,9 +193,6 @@ def project_curator_telemetry(
     verified_mutations = _non_negative_int(
         campaign_payload.get("verified_mutation_count", payload.get("verified_mutation_count"))
     )
-    productive_mutations = _non_negative_int(
-        campaign_payload.get("productive_mutation_count", payload.get("mutations"))
-    )
     reported_tool_calls = _non_negative_int(campaign_payload.get("provider_reported_tool_calls"))
     reported_mutations = _non_negative_int(campaign_payload.get("provider_reported_mutations"))
     authoritative_provider = provider or CuratorProviderAggregation(
@@ -222,7 +211,6 @@ def project_curator_telemetry(
         internal_tool_calls=internal_tool_calls,
         provider_attempts=authoritative_provider.provider_attempts,
         verified_mutations=verified_mutations,
-        productive_mutations=productive_mutations,
         quality_evidence=quality_count,
         quality_improvements=quality_counts["improved"],
         quality_neutral=quality_counts["neutral"],
@@ -235,8 +223,7 @@ def project_curator_telemetry(
         unattributed_calls=authoritative_provider.unattributed_calls,
         discrepancies=CuratorTelemetryDiscrepancies(
             reported_tool_calls_delta=reported_tool_calls - internal_tool_calls,
-            reported_mutations_delta=reported_mutations - productive_mutations,
-            verified_mutations_delta=verified_mutations - productive_mutations,
+            reported_mutations_delta=reported_mutations - verified_mutations,
         ),
         evidence_chain=evidence_chain,
     )

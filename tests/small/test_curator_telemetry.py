@@ -67,7 +67,6 @@ def test_task_result_projection_uses_persisted_evidence_over_provider_claims() -
             "verified_mutation_count": 2,
             "curation_campaign_result": {
                 "tool_calls_executed": 3,
-                "productive_mutation_count": 2,
                 "verified_mutation_count": 2,
                 "provider_calls_used": 1,
                 "provider_reported_tool_calls": 99,
@@ -79,7 +78,6 @@ def test_task_result_projection_uses_persisted_evidence_over_provider_claims() -
 
     assert view.curator_telemetry is not None
     assert view.curator_telemetry.internal_tool_calls == 3
-    assert view.curator_telemetry.productive_mutations == 2
     assert view.curator_telemetry.verified_mutations == 2
     assert view.curator_telemetry.quality_evidence == 1
     assert view.curator_telemetry.discrepancies.reported_mutations_delta == 86
