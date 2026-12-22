@@ -11,6 +11,7 @@ from mcp_memory.management.models import (
     OperatorHealthSnapshotPayload,
     OperatorLogDigestPayload,
     OperatorMemoryActivityPayload,
+    OperatorPausedAgentPayload,
     OperatorTaskDigestPayload,
     OperatorWarningDigestPayload,
 )
@@ -130,6 +131,7 @@ def build_operator_health_snapshot_payload(
     tool_latency,
     provider_policy,
     pipeline_alerts: list[PipelineAlert],
+    paused_agents: list[OperatorPausedAgentPayload],
 ) -> OperatorHealthSnapshotPayload:
     alerts = [
         *build_operator_health_alerts(
@@ -147,6 +149,7 @@ def build_operator_health_snapshot_payload(
         generated_at=generated_at,
         status="warn" if alerts else "ok",
         alerts=alerts,
+        paused_agents=paused_agents,
         health=health,
         logs=OperatorLogDigestPayload(
             window_minutes=max(log_window_minutes, 0),

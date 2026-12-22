@@ -27,6 +27,7 @@ from mcp_memory.management.models import (
     EmbeddingIntegrityEventSummaryPayload,
     HealthPayload,
     OperatorHealthSnapshotPayload,
+    OperatorPausedAgentPayload,
     TransportDiagnosticsPayload,
 )
 from mcp_memory.management.operator_health_reporting import (
@@ -271,8 +272,17 @@ class RuntimeHealthService:
             db_manager=dependencies.db_manager,
             now=generated_at,
         )
+        paused_agents = (
+            []
+            if dependencies.task_queue is None
+            else [
+                OperatorPausedAgentPayload(task_name=record.task_name, paused_at=record.paused_at)
+                for record in dependencies.task_queue.list_paused_agents()
+            ]
+        )
         return build_operator_health_snapshot_payload(
             pipeline_alerts=pipeline_alerts,
+            paused_agents=paused_agents,
             generated_at=generated_at,
             log_window_minutes=log_window_minutes,
             conversation_window_hours=conversation_window_hours,

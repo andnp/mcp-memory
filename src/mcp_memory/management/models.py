@@ -217,10 +217,16 @@ class MemoryToolLatencyPayload(BaseModel):
     by_event_kind: list[MemoryToolLatencyMetricPayload] = Field(default_factory=list)
 
 
+class OperatorPausedAgentPayload(BaseModel):
+    task_name: str
+    paused_at: float
+
+
 class OperatorHealthSnapshotPayload(BaseModel):
     generated_at: float
     status: str = "ok"
     alerts: list[str] = Field(default_factory=list)
+    paused_agents: list[OperatorPausedAgentPayload] = Field(default_factory=list)
     health: HealthPayload
     logs: OperatorLogDigestPayload = Field(default_factory=OperatorLogDigestPayload)
     warnings: OperatorWarningDigestPayload = Field(default_factory=OperatorWarningDigestPayload)
