@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -8,8 +9,10 @@ import pytest
 
 from mcp_memory.core.curation_identity import record_token
 from mcp_memory.core.mutation_restore import RestoreExecutor
+from mcp_memory.core.ports.work_items import EXECUTION_LANE_AGENTIC, WORK_FAMILY_MEMORY_CURATION_REVIEW
 from mcp_memory.curation_records import CurationRunOutcome, CurationRunState
 from mcp_memory.mutation_history import RestoreRequest, RestoreResultStatus
+from mcp_memory.storage.postgres_work_item_store import PostgresWorkItemRepository
 from tests.support.curator_corpus import curator_stores, new_text, seed_memories
 from tests.support.curator_handler import (
     FakeProvider,
@@ -97,3 +100,207 @@ async def test_an_applied_action_has_history_under_its_run_and_restores(stores, 
 
     assert _restore(stores, events[0].id).status is RestoreResultStatus.APPLIED
     assert _snapshot(stores, records) == before
+
+
+def _closed_outcome(stores: SimpleNamespace):
+    [run] = stores.curation.list_runs()
+    assert run.state is CurationRunState.TERMINAL
+    return run.outcome
+
+
+def _rewrite(offered, title: str, **changes: object) -> dict[str, object]:
+    return {"action": "rewrite", "memory_ref": offered[title]["memory_ref"], "reason": "r"} | new_text("new") | changes
+
+
+def _archive_both(offered):
+    return [{"action": "archive", "memory_ref": offered[title]["memory_ref"], "reason": "r"} for title in (ALPHA, BETA)]
+
+
+class FailingActionStore:
+    """Fail the chosen write the way a lost database connection would."""
+
+    def __init__(self, actions, *, fail_on: int) -> None:
+        self.actions = actions
+        self.remaining = fail_on
+
+    def execute_action(self, **arguments):
+        self.remaining -= 1
+        if not self.remaining:
+            raise ConnectionError("database write failed")
+        return self.actions.execute_action(**arguments)
+
+
+class UnusableProvider:
+    async def ask_json(self, prompt: str) -> dict[str, object]:
+        return {"answer": "I would keep them all."}
+
+
+class TestTerminalRuns:
+    @pytest.mark.asyncio
+    async def test_a_kept_group_rests(self, stores) -> None:
+        """
+        Keeping everything is a no-op, after which there is no anchor to ask about again.
+        """
+        seed_memories(stores, 2)
+
+        kept = await run_curator(curator_context(stores), FakeProvider(keep_all))
+        assert (kept["curation_outcome"], kept["curation_no_op_reason"]) == ("no_op", "all_kept")
+
+        rested = await run_curator(curator_context(stores), FakeProvider(keep_all))
+
+        assert (rested["curation_outcome"], rested["provider_calls_used"]) == ("no_candidates", 0)
+        assert [run.outcome for run in stores.curation.list_runs()] == [
+            CurationRunOutcome.NO_CANDIDATES,
+            CurationRunOutcome.NO_OP,
+        ]
+
+    @pytest.mark.asyncio
+    async def test_a_provider_error_fails_the_task(self, stores) -> None:
+        """
+        The error reaches the worker, whose retry policy owns what happens next.
+        """
+        seed_memories(stores, 2)
+
+        async def fail() -> None:
+            raise RuntimeError("provider exploded")
+
+        with pytest.raises(RuntimeError, match="provider exploded"):
+            await run_curator(curator_context(stores), FakeProvider(keep_all, during_call=fail))
+
+        assert _closed_outcome(stores) is CurationRunOutcome.PROVIDER_FAILED
+
+    @pytest.mark.asyncio
+    async def test_an_unusable_reply_fails_the_task(self, stores) -> None:
+        """
+        A reply without decisions is not mistaken for a decision to keep everything.
+        """
+        seed_memories(stores, 2)
+
+        with pytest.raises(ValueError, match="no decisions list"):
+            await run_curator(curator_context(stores), UnusableProvider())
+
+        assert _closed_outcome(stores) is CurationRunOutcome.INVALID_PLAN
+
+    @pytest.mark.asyncio
+    async def test_rejected_decisions_are_reported_with_their_reasons(self, stores) -> None:
+        """
+        An operator can see why nothing changed.
+        """
+        records = seed_memories(stores, 1)
+
+        def shrink(offered):
+            return [_rewrite(offered, ALPHA, content="Too short.")]
+
+        result = await run_curator(curator_context(stores), FakeProvider(shrink))
+
+        assert _closed_outcome(stores) is CurationRunOutcome.QUALITY_REJECTED
+        assert result["mutations"] == 0
+        [rejection] = result["rejections"]
+        assert rejection["memory_ids"] == [records[0].id]
+        assert "content is shorter" in rejection["reason"]
+
+    @pytest.mark.asyncio
+    async def test_one_rejection_leaves_the_other_change_applied(self, stores) -> None:
+        """
+        A run that skipped a decision is not recorded as fully applied.
+        """
+        seed_memories(stores, 2)
+
+        def decide(offered):
+            return [_rewrite(offered, ALPHA), _rewrite(offered, BETA, content="Too short.")]
+
+        result = await run_curator(curator_context(stores), FakeProvider(decide))
+
+        assert _closed_outcome(stores) is CurationRunOutcome.PARTIALLY_APPLIED
+        assert result["mutations"] == 1
+
+    @pytest.mark.asyncio
+    async def test_a_group_edited_during_the_call_is_left_alone(self, stores) -> None:
+        """
+        A decision about text that no longer exists writes nothing.
+        """
+        records = seed_memories(stores, 1)
+
+        async def edit() -> None:
+            stores.repository.update_memory(records[0].id, title="Human edit")
+
+        provider = FakeProvider(lambda offered: [_rewrite(offered, ALPHA)], during_call=edit)
+        result = await run_curator(curator_context(stores), provider)
+
+        assert _closed_outcome(stores) is CurationRunOutcome.STALE_PLAN
+        assert (result["mutations"], len(result["rejections"])) == (0, 1)
+        assert stores.repository.get_memory(records[0].id).title == "Human edit"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("fail_on", "outcome"),
+        [(1, CurationRunOutcome.DEFERRED), (2, CurationRunOutcome.PARTIALLY_APPLIED)],
+    )
+    async def test_a_write_error_still_closes_the_run(self, stores, fail_on: int, outcome) -> None:
+        """
+        What was written before the failure is verified, and the task fails.
+        """
+        seed_memories(stores, 2)
+        actions = FailingActionStore(stores.actions, fail_on=fail_on)
+        context = curator_context(stores, curation_action_store=actions)
+
+        with pytest.raises(ConnectionError):
+            await run_curator(context, FakeProvider(_archive_both))
+
+        assert _closed_outcome(stores) is outcome
+
+    @pytest.mark.asyncio
+    async def test_a_cancelled_call_closes_the_run(self, stores) -> None:
+        """
+        A worker shutting down mid-call leaves no open run behind.
+        """
+        seed_memories(stores, 2)
+        calling = asyncio.Event()
+
+        async def hang() -> None:
+            calling.set()
+            await asyncio.Event().wait()
+
+        running = asyncio.create_task(
+            run_curator(curator_context(stores), FakeProvider(keep_all, during_call=hang))
+        )
+        await calling.wait()
+        running.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await running
+
+        assert _closed_outcome(stores) is CurationRunOutcome.CANCELLED
+
+
+class TestQueuedReview:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("fails", "status"), [(False, "completed"), (True, "pending")])
+    async def test_the_work_item_follows_the_provider_call(self, stores, fails: bool, status: str) -> None:
+        """
+        Queued review work is consumed by a decision and returned by a failure.
+        """
+        records = seed_memories(stores, 2)
+        work_items = PostgresWorkItemRepository(stores.manager)
+        item, _ = work_items.enqueue_unique(
+            family_key=WORK_FAMILY_MEMORY_CURATION_REVIEW,
+            execution_lane=EXECUTION_LANE_AGENTIC,
+            workspace_id=None,
+            payload={"seed_memory_ids": [records[1].id]},
+            idempotency_key="review-beta",
+        )
+        context = curator_context(stores, work_items=work_items)
+
+        async def answer() -> None:
+            if fails:
+                raise RuntimeError("provider exploded")
+
+        try:
+            result = await run_curator(context, FakeProvider(keep_all, during_call=answer))
+        except RuntimeError:
+            assert fails
+        else:
+            assert result["sampled_memory_ids"] == [records[1].id]
+
+        assert str(work_items.get_item(item.id).status) == status
+
