@@ -172,7 +172,6 @@ ignore = [
 "tests/medium/test_cli_tui.py" = ["E501"]
 "tests/medium/test_config_bootstrap.py" = ["E501"]
 "tests/medium/test_curation_reconciliation.py" = ["E501"]
-"tests/medium/test_curator_verified_execution.py" = ["E501"]
 "tests/medium/test_daemon_lifecycle.py" = ["E501"]
 "tests/medium/test_management_api.py" = ["E501"]
 "tests/medium/test_management_cli.py" = ["E501"]

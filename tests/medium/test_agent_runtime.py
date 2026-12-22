@@ -290,7 +290,7 @@ async def test_runtime_task_worker_provider_routing_keeps_structural_seeders_pro
 
 
 def test_provider_for_task_accepts_provider_selection_capability_view() -> None:
-    class _AgenticProvider:
+    class _JSONProvider:
         def __init__(self) -> None:
             self.bound_contexts: list[dict[str, object | None]] = []
 
@@ -311,7 +311,7 @@ def test_provider_for_task_accepts_provider_selection_capability_view() -> None:
             self.bound_contexts.append(bound)
             return bound
 
-    provider = _AgenticProvider()
+    provider = _JSONProvider()
     task = TaskRecord(
         id="provider-selection-capability-view",
         task_name=CURATOR_TASK_NAME,
@@ -332,8 +332,8 @@ def test_provider_for_task_accepts_provider_selection_capability_view() -> None:
 
     selected = _provider_for_task(
         _ProviderSelectionContextStub(),
-        None,
         provider,
+        None,
         CURATOR_TASK_NAME,
         task,
     )

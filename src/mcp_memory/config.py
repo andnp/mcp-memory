@@ -591,11 +591,11 @@ def _default_provider_routing_data() -> dict[str, Any]:
         },
         "task_routes": {
             "ingest-system1": ["copilot-mini"],
-            "memory-curator": ["copilot-strong", "copilot-mini"],
+            "memory-curator": ["copilot-mini"],
         },
         "task_classes": {
             "ingest-system1": "cheap_json",
-            "memory-curator": "premium_agentic",
+            "memory-curator": "cheap_json",
             "sweeper": "deterministic",
         },
         "profile_daily_call_limits": {

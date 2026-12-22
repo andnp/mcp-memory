@@ -23,11 +23,11 @@ def test_load_config_prefers_created_default(tmp_path: Path) -> None:
     assert config.daemon.host == "127.0.0.1"
     assert config.search_ranking.calibration_threshold == 0.035
     assert config.provider_routing.task_routes["ingest-system1"] == ["copilot-mini"]
-    assert config.provider_routing.task_routes["memory-curator"] == ["copilot-strong", "copilot-mini"]
+    assert config.provider_routing.task_routes["memory-curator"] == ["copilot-mini"]
     assert config.provider_routing.default_json_route == ["copilot-mini"]
     assert config.provider_routing.default_agentic_route == ["copilot-mini"]
     assert config.provider_routing.fallback_to_json_only is False
-    assert config.provider_routing.task_classes["memory-curator"] == "premium_agentic"
+    assert config.provider_routing.task_classes["memory-curator"] == "cheap_json"
     assert config.provider_routing.task_classes["sweeper"] == "deterministic"
     assert config.provider_routing.low_priority_task_names == []
     assert config.provider_routing.model_burst_call_limit == 2
