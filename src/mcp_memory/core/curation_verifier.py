@@ -207,7 +207,7 @@ class CurationVerifier:
             return self._finish(current, CurationReceiptState.VERIFICATION_FAILED, mismatch.error_code)
         if _state_token({key: value.record for key, value in contexts.items()}, expected_ids) != current.after_token:
             return self._finish(current, CurationReceiptState.VERIFICATION_FAILED, "after_token_mismatch")
-        if original.record.metadata.get("split_child_memory_ids") != list(descriptor.child_ids):
+        if original.record.metadata.get("split_child_memory_ids") != [str(value) for value in descriptor.child_ids]:
             return self._finish(current, CurationReceiptState.VERIFICATION_FAILED, "split_children_missing")
         if original.record.metadata.get("split_child_count") != descriptor.child_count:
             return self._finish(current, CurationReceiptState.VERIFICATION_FAILED, "split_child_count_missing")
