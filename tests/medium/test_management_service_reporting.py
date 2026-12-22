@@ -1682,10 +1682,10 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
     assert overview.provider_usage[0].active_admission_reason == "provider_quota_exhausted"
     assert {item.provider_key for item in overview.provider_usage} == {"gemini-cli", "copilot-cli", "copilot-mini"}
     assert overview.tasks.failed_count == 1
-    deduplicator = next(agent for agent in overview.agent_runs if agent.task_name == "sweeper")
-    assert deduplicator.last_result_metadata.strategy_used == "semantic"
-    assert deduplicator.last_result_metadata.candidate_count == 8
-    assert deduplicator.last_result_metadata.sampled_memory_ids == [primary.id]
+    sweeper = next(agent for agent in overview.agent_runs if agent.task_name == "sweeper")
+    assert sweeper.last_result_metadata.strategy_used == "semantic"
+    assert sweeper.last_result_metadata.candidate_count == 8
+    assert sweeper.last_result_metadata.sampled_memory_ids == [primary.id]
     assert any(run.result_metadata.strategy_used == "semantic" for run in overview.recent_agent_runs)
     assert overview.failed_tasks[0]["last_error"] == "summary provider offline"
     assert any(record.message == "daemon log row" for record in overview.recent_logs)
