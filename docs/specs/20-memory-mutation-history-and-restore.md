@@ -250,6 +250,12 @@ Otherwise, preserve the applied event, mark the curation run `verification_faile
 
 The restore event references the original event through `restores_event_id`. A second restore of the same current state is idempotent. Reapplying a previously restored mutation is a new explicit action, not history editing.
 
+### 8.6 Rollback containment
+
+Containing a bad rollout disables future mutations and never deletes or rewrites evidence. Backing out a harmful change is a restore, not a hard delete: receipts, mutation history, and revision snapshots remain, and the history shows both the original mutation and its compensating restore.
+
+If mutation evidence cannot be persisted, treat the run as unreconciled and keep mutation admission disabled until the storage error and the task-level error are both resolved. Before re-enabling mutations, every applied event in the incident window must have matching history and revision evidence, restore events and current tokens must reconcile without overwriting later changes, and the triggering defect must be fixed.
+
 ## 9. Lifecycle and Status Authority
 
 Current statuses include `active`, `stale`, `degraded`, and `archived`. Restore must respect the family that authored status evidence:
