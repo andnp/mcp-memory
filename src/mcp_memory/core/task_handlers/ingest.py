@@ -446,14 +446,6 @@ async def process_ingest_batch(
                 actions,
             )
 
-        if not group_handled_ids:
-            group_created_ids, group_handled_ids, group_meaningful_actions, group_entry_dispositions = _fallback_ingest_entries(
-                ctx,
-                task,
-                workspace_id,
-                group,
-            )
-
         created_ids.extend(group_created_ids)
         handled_ids.extend(group_handled_ids)
         semantic_entry_dispositions.extend(group_entry_dispositions)
@@ -873,49 +865,6 @@ def _append_entries_to_existing_memory(
     )
     assert updated is not None
     return updated
-
-
-def _fallback_ingest_entries(
-    ctx: ApplicationContext,
-    task: TaskRecord,
-    workspace_id: str,
-    entries,
-) -> tuple[list[str], list[int], int, list[dict[str, Any]]]:
-    assert ctx.repository is not None
-    title = _build_title(entries)
-    content = _format_entries(entries)
-    quality_error = ingest_memory_quality_error(title=title, content=content, summary=None)
-    if quality_error is not None:
-        return (
-            [],
-            [entry.id for entry in entries],
-            0,
-            _build_semantic_entry_dispositions(entries, disposition="ignored", reason=quality_error),
-        )
-    workspace_ids = _resolve_entry_workspace_ids(entries, workspace_id)
-    record = ctx.repository.create_memory(
-        title=title,
-        content=content,
-        workspace_ids=workspace_ids,
-        tags=[],
-        memory_type="observation",
-        metadata=build_ingest_created_metadata(
-            task_id=task.id,
-            entry_ids=[entry.id for entry in entries],
-        ),
-    )
-    assert record is not None
-    return (
-        [record.id],
-        [entry.id for entry in entries],
-        1,
-        _build_semantic_entry_dispositions(
-            entries,
-            disposition="created",
-            memory_id=record.id,
-            memory_title=record.title,
-        ),
-    )
 
 
 def _resolve_entry_workspace_ids(entries, fallback_workspace_id: str) -> list[str]:
@@ -1420,6 +1369,23 @@ def build_ingest_agent_prompt(
 # Main handlers
 # ---------------------------------------------------------------------------
 
+def _idle_ingest_result(preflight: IngestPreflightState, *, reason: str) -> dict[str, Any]:
+    return {
+        **_build_ingest_result(
+            created_ids=[],
+            claimed_ids=[],
+            deleted_ids=[],
+            recoverable_ids=[],
+            released_ids=[],
+            meaningful_actions=0,
+        ),
+        "requested_grouping_strategy": preflight.requested_grouping_strategy,
+        "grouping_strategy_used": preflight.grouping_strategy_used,
+        "grouping_fallback_reason": preflight.grouping_fallback_reason,
+        "reason": reason,
+    }
+
+
 async def handle_ingest_system1_task(
     ctx: ApplicationContext,
     task: TaskRecord,
@@ -1437,21 +1403,10 @@ async def handle_ingest_system1_task(
     journal = ctx.journal
     preflight = build_ingest_preflight_state(ctx, task, provider)
     if preflight.pending_count_before_run <= 0:
-        return {
-            **_build_ingest_result(
-                created_ids=[],
-                claimed_ids=[],
-                deleted_ids=[],
-                recoverable_ids=[],
-                released_ids=[],
-                meaningful_actions=0,
-            ),
-            "requested_grouping_strategy": preflight.requested_grouping_strategy,
-            "grouping_strategy_used": preflight.grouping_strategy_used,
-            "grouping_fallback_reason": preflight.grouping_fallback_reason,
-            "reason": "no_pending_entries",
-        }
+        return _idle_ingest_result(preflight, reason="no_pending_entries")
     provider = preflight.provider
+    if provider is None:
+        return _idle_ingest_result(preflight, reason="no_provider")
 
     run_agent = getattr(provider, "run_agent", None)
     supports_agentic = getattr(provider, "supports_agentic", None)

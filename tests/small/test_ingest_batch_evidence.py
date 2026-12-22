@@ -113,7 +113,6 @@ async def test_process_ingest_batch_persists_evidence_before_analysis(monkeypatc
         return [], 0
 
     monkeypatch.setattr(ingest_module, "_build_ingest_groups", lambda *args, **kwargs: [_entries()])
-    monkeypatch.setattr(ingest_module, "_fallback_ingest_entries", lambda *args: ([], [], 0, []))
     await process_ingest_batch(
         cast(ApplicationContext, ctx),
         cast(TaskRecord, _task()),

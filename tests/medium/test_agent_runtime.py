@@ -36,8 +36,10 @@ from mcp_memory.core.task_handlers.curator_support import (
 from mcp_memory.core.task_handlers.ingest import (
     INGEST_APPEND_TOOL_NAME,
     INGEST_CREATE_TOOL_NAME,
+    SEMANTIC_SEEDED_GROUPING_STRATEGY,
     _build_ingest_agent_prompt,
     _normalize_ingest_agentic_result,
+    build_ingest_groups,
 )
 from mcp_memory.core.task_worker import RuntimeTaskWorker
 from mcp_memory.core.tasks import (
@@ -298,7 +300,7 @@ def db_manager(postgres_storage_config: PostgresStorageConfig) -> Generator[Post
 
 
 @pytest.mark.asyncio
-async def test_ingest_handler_creates_relational_memories_without_enqueueing_summary_tasks(
+async def test_ingest_handler_leaves_thoughts_pending_without_provider(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
@@ -326,40 +328,11 @@ async def test_ingest_handler_creates_relational_memories_without_enqueueing_sum
         result = await handle_ingest_system1_task(runtime, task)
         records = runtime.repository.list_memories(workspace_id=runtime.workspace_id)
 
-        assert len(result["created_memory_ids"]) == 1
-        assert len(result["claimed_entry_ids"]) == 2
-        assert len(result["deleted_entry_ids"]) == 0
-        assert len(result["recoverable_entry_ids"]) == 2
-        assert result["released_entry_ids"] == []
-        assert result["meaningful_actions"] == 1
-        assert result["processed_entry_ids"] == result["recoverable_entry_ids"]
-        assert result["entry_dispositions"] == [
-            {
-                "entry_id": result["claimed_entry_ids"][0],
-                "disposition": "created",
-                "finalization_status": "recoverable",
-                "memory_id": records[0].id,
-                "memory_title": records[0].title,
-            },
-            {
-                "entry_id": result["claimed_entry_ids"][1],
-                "disposition": "created",
-                "finalization_status": "recoverable",
-                "memory_id": records[0].id,
-                "memory_title": records[0].title,
-            },
-        ]
-        assert result["touched_memory_ids"] == [records[0].id]
-        assert result["appended_memory_ids"] == []
-        assert result["matched_memory_ids"] == []
-        assert runtime.journal.count_by_status() == {"recoverable": 2}
-        assert len(records) == 1
-        assert records[0].type == "observation"
-        assert records[0].tags == []
-        assert records[0].metadata["created_via_ingest"] is True
-        assert records[0].metadata["source_entry_ids"] == result["claimed_entry_ids"]
-        assert records[0].metadata["ingest_task_id"] == "ingest-test"
-        assert records[0].summary
+        assert result["reason"] == "no_provider"
+        assert result["created_memory_ids"] == []
+        assert result["recoverable_entry_ids"] == []
+        assert records == []
+        assert runtime.journal.count_by_status() == {"pending": 2}
     finally:
         runtime.close()
 
@@ -1859,14 +1832,16 @@ async def test_ingest_handler_skips_agentic_provider_for_low_novelty_routed_batc
 
         result = await handle_ingest_system1_task(runtime, task, agentic_provider)
 
-        assert result["meaningful_actions"] == 1
+        assert result["reason"] == "no_provider"
+        assert result["meaningful_actions"] == 0
         assert agentic_provider.run_agent_calls == 0
+        assert runtime.journal.count_by_status() == {"pending": 1}
     finally:
         runtime.close()
 
 
 @pytest.mark.asyncio
-async def test_ingest_handler_falls_back_when_agentic_provider_uses_no_tools_while_entries_are_pending(
+async def test_ingest_handler_releases_thought_when_agentic_provider_uses_no_tools(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
@@ -1920,16 +1895,11 @@ async def test_ingest_handler_falls_back_when_agentic_provider_uses_no_tools_whi
         pending_entries = runtime.journal.get_pending(workspace_id=runtime.workspace_id)
         records = runtime.repository.list_memories(workspace_id=runtime.workspace_id)
 
-        assert result["created_memory_ids"]
-        assert result["claimed_entry_ids"] == [entry.id]
-        assert result["deleted_entry_ids"] == []
-        assert result["recoverable_entry_ids"] == [entry.id]
-        assert result["released_entry_ids"] == []
-        assert result["meaningful_actions"] == 1
-        assert result.get("execution_mode") is None
-        assert pending_entries == []
-        assert len(records) == 1
-        assert records[0].metadata["ingest_task_id"] == task.id
+        assert records == []
+        assert result["created_memory_ids"] == []
+        assert result["recoverable_entry_ids"] == []
+        assert result["released_entry_ids"] == [entry.id]
+        assert [pending.id for pending in pending_entries] == [entry.id]
     finally:
         runtime.close()
 
@@ -3291,7 +3261,7 @@ def test_memory_curator_retrieval_friction_candidates_are_seeded(monkeypatch, tm
 
 
 @pytest.mark.asyncio
-async def test_runtime_worker_processes_enqueued_ingest_task(monkeypatch, tmp_path: Path) -> None:
+async def test_runtime_worker_leaves_thoughts_pending_without_provider(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
@@ -3320,7 +3290,8 @@ async def test_runtime_worker_processes_enqueued_ingest_task(monkeypatch, tmp_pa
             await asyncio.sleep(0.02)
         await worker.stop(0.1)
 
-        assert runtime.repository.list_memories(workspace_id=runtime.workspace_id)
+        assert runtime.repository.list_memories(workspace_id=runtime.workspace_id) == []
+        assert runtime.journal.count_by_status() == {"pending": 2}
     finally:
         runtime.close()
 
@@ -3427,7 +3398,7 @@ async def test_runtime_does_not_construct_provider_registry_during_tests(
 
 
 @pytest.mark.asyncio
-async def test_runtime_worker_drains_multiple_ingest_batches(monkeypatch, tmp_path: Path) -> None:
+async def test_runtime_worker_keeps_backlog_pending_without_provider(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
@@ -3452,15 +3423,12 @@ async def test_runtime_worker_drains_multiple_ingest_batches(monkeypatch, tmp_pa
         worker = build_runtime_task_worker(runtime)
         await worker.start()
         for _ in range(150):
-            if runtime.journal.count_by_status().get("pending", 0) == 0:
+            if runtime.task_queue.count_by_status().get("completed", 0) >= 1:
                 break
             await asyncio.sleep(0.02)
         await worker.stop(0.1)
 
-        pending_counts = runtime.journal.count_by_status()
-        assert pending_counts.get("pending", 0) == 0
-        assert pending_counts.get("claimed", 0) == 0
-        assert pending_counts.get("recoverable", 0) == 45
+        assert runtime.journal.count_by_status() == {"pending": 45}
         assert runtime.task_queue.find_open_task(SYSTEM1_INGEST_TASK_NAME, runtime.workspace_id) is None
     finally:
         runtime.close()
@@ -3483,7 +3451,7 @@ class _SemanticFakeEmbedder:
 
 
 @pytest.mark.asyncio
-async def test_ingest_handler_clusters_semantically_related_thoughts(monkeypatch, tmp_path: Path) -> None:
+async def test_build_ingest_groups_clusters_semantically_related_thoughts(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
@@ -3505,7 +3473,7 @@ async def test_ingest_handler_clusters_semantically_related_thoughts(monkeypatch
         first = runtime.journal.record("jwt refresh rollout")
         second = runtime.journal.record("session cookie migration")
         third = runtime.journal.record("sqlite wal tuning")
-        task = runtime.task_queue.enqueue(
+        runtime.task_queue.enqueue(
             SYSTEM1_INGEST_TASK_NAME,
             workspace_id=runtime.workspace_id,
             data={"workspace_id": runtime.workspace_id},
@@ -3513,17 +3481,17 @@ async def test_ingest_handler_clusters_semantically_related_thoughts(monkeypatch
             task_id="semantic-ingest-test",
         )
 
-        result = await handle_ingest_system1_task(runtime, task)
-        records = runtime.repository.list_memories(workspace_id=runtime.workspace_id)
+        assert runtime.workspace_id is not None
+        groups = build_ingest_groups(
+            runtime,
+            runtime.journal.get_pending(),
+            runtime.workspace_id,
+            task_id="semantic-ingest-test",
+            grouping_strategy=SEMANTIC_SEEDED_GROUPING_STRATEGY,
+        )
 
-        assert len(result["created_memory_ids"]) == 2
-        assert len(records) == 2
-        source_sets = []
-        for record in records:
-            source_entry_ids = record.metadata["source_entry_ids"]
-            assert isinstance(source_entry_ids, list)
-            source_sets.append(set(source_entry_ids))
-        assert {first.id, second.id} in source_sets
-        assert {third.id} in source_sets
+        grouped_ids = [{entry.id for entry in group} for group in groups]
+        assert {first.id, second.id} in grouped_ids
+        assert {third.id} in grouped_ids
     finally:
         runtime.close()
