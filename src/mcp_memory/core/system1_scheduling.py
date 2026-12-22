@@ -209,7 +209,12 @@ def _enqueue_system1_ingest_task(
                 available_at=available_at,
                 data=task_data,
                 priority=SYSTEM1_INGEST_PRIORITY,
+                # A continuation can replace the task between the read above and this write.
+                unless_trigger_prefix=(
+                    None if trigger.startswith(_BACKLOG_CONTINUATION_TRIGGER) else _BACKLOG_CONTINUATION_TRIGGER
+                ),
             )
+            trigger = str(task.data.get("trigger"))
 
     return System1IngestScheduleResult(
         task=task,

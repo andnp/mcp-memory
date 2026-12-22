@@ -117,7 +117,7 @@ class TaskCancellationPort(Protocol):
 
 @runtime_checkable
 class TaskDataMutationPort(Protocol):
-    def update_pending_task(self, task_id: str, *, data: dict[str, Any] | None = None, priority: int | None = None, available_at: float | None = None) -> TaskRecord: ...
+    def update_pending_task(self, task_id: str, *, data: dict[str, Any] | None = None, priority: int | None = None, available_at: float | None = None, unless_trigger_prefix: str | None = None) -> TaskRecord: ...
 
 
 @runtime_checkable

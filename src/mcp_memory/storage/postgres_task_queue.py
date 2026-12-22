@@ -719,7 +719,9 @@ class PostgresTaskQueue:
         data: dict[str, Any] | None = None,
         available_at: float | None = None,
         priority: int | None = None,
+        unless_trigger_prefix: str | None = None,
     ) -> TaskRecord:
+        """Update a pending task, leaving it untouched when its trigger now has the excluded prefix."""
         if self._sessions is None:
             raise RuntimeError("task_queue_unavailable")
         with self._sessions.open_connection() as connection:
@@ -733,11 +735,23 @@ class PostgresTaskQueue:
             now = time.time()
             with connection.cursor() as cursor:
                 cursor.execute(
-                    "UPDATE tasks SET data = %s::jsonb, available_at = %s, priority = %s, updated_at = %s WHERE id = %s AND status = 'pending'",
-                    (json.dumps(next_data, sort_keys=True), next_available_at, next_priority, now, task_id),
+                    "UPDATE tasks SET data = %s::jsonb, available_at = %s, priority = %s, updated_at = %s "
+                    "WHERE id = %s AND status = 'pending' "
+                    "AND (%s::text IS NULL OR NOT starts_with(COALESCE(data->>'trigger', ''), %s::text))",
+                    (
+                        json.dumps(next_data, sort_keys=True),
+                        next_available_at,
+                        next_priority,
+                        now,
+                        task_id,
+                        unless_trigger_prefix,
+                        unless_trigger_prefix,
+                    ),
                 )
                 if int(getattr(cursor, "rowcount", 0) or 0) != 1:
                     connection.rollback()
+                    if unless_trigger_prefix is not None and self.get_task(task_id).status == "pending":
+                        return self.get_task(task_id)
                     raise ValueError(f"Task {task_id} is not pending")
             connection.commit()
         return self.get_task(task_id)

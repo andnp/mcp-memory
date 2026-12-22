@@ -351,3 +351,35 @@ def test_a_suppression_window_still_holds_back_a_pending_continuation(
     assert scheduled is not None
     assert scheduled.task.available_at == pytest.approx(datetime(2026, 3, 18, 6, 0).astimezone().timestamp())
     assert scheduled.task.data["trigger"] == "system1_backlog_continuation_suppressed"
+
+
+class _ContinuedBeforeUpdateQueue(PostgresTaskQueue):
+    """Let a continuation land between a scheduler's read of the task and its write."""
+
+    def __init__(self, manager: PostgresConnectionManager, journal: PostgresSystem1Journal) -> None:
+        super().__init__(manager)
+        self.other_writer = PostgresTaskQueue(manager)
+        self.journal = journal
+
+    def update_pending_task(self, task_id: str, **changes):
+        schedule_system1_ingest_continuation(self.other_writer, self.journal, None, now=1000.0)
+        return super().update_pending_task(task_id, **changes)
+
+
+def test_a_stale_debounce_write_leaves_a_newer_continuation_alone(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """
+    A thought recorded while the continuation is being scheduled cannot push it back.
+    """
+    journal = PostgresSystem1Journal(postgres_manager)
+    queue = _ContinuedBeforeUpdateQueue(postgres_manager, journal)
+    journal.record("first thought", workspace_id="workspace-a")
+    assert schedule_system1_ingest(queue, journal, "workspace-a", now=900.0) is not None
+
+    scheduled = schedule_system1_ingest(queue, journal, "workspace-a", now=999.0)
+
+    assert scheduled is not None
+    assert scheduled.trigger == "system1_backlog_continuation"
+    assert scheduled.task.available_at == pytest.approx(1000.0)
+
