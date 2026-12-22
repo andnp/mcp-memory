@@ -18,7 +18,9 @@ from mcp_memory.utils.sql_portable_runner import (
     ManagementQueryRunner,
 )
 
-_RESTORABLE_OPERATIONS = frozenset({"normalize_memory", "rewrite_memory", "create_link"})
+_RESTORABLE_OPERATIONS = frozenset(
+    {"normalize_memory", "rewrite_memory", "archive_memory", "create_link"}
+)
 _VALID_PLAN_OUTCOMES = frozenset(
     {
         "applied",

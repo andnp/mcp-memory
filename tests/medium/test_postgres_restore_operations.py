@@ -19,6 +19,7 @@ from mcp_memory.storage.postgres_curation_action_store import PostgresCurationAc
 from mcp_memory.storage.postgres_curation_store import PostgresCurationStore
 from mcp_memory.storage.postgres_mutation_history_store import PostgresMutationHistoryStore
 from mcp_memory.storage.postgres_repository import PostgresRelationalMemoryRepository
+from tests.support.postgres_queries import query_postgres
 
 pytestmark = pytest.mark.medium
 
@@ -28,6 +29,7 @@ def stores(postgres_storage_config) -> Iterator[SimpleNamespace]:
     ensure_postgres_schema(postgres_storage_config)
     manager = PostgresConnectionManager(postgres_storage_config)
     yield SimpleNamespace(
+        manager=manager,
         repository=PostgresRelationalMemoryRepository(manager),
         history=PostgresMutationHistoryStore(manager),
         curation=PostgresCurationStore(manager),
@@ -115,7 +117,17 @@ def _rewrite(stores: SimpleNamespace):
     return _apply(stores, "rewrite_memory", [record.id], apply), [record]
 
 
-OPERATIONS = {"rewrite": _rewrite}
+def _archive(stores: SimpleNamespace):
+    record = _memory(stores, "archive")
+
+    def apply(transaction: CurationTransaction) -> MutationResult:
+        transaction.update_memory(record.id, status="archived")
+        return MutationResult("archive_memory", [record.id])
+
+    return _apply(stores, "archive_memory", [record.id], apply), [record]
+
+
+OPERATIONS = {"rewrite": _rewrite, "archive": _archive}
 
 
 @pytest.mark.parametrize("operation", OPERATIONS)
@@ -146,3 +158,13 @@ def test_restore_refuses_after_any_affected_record_changes(stores, operation: st
         assert result.status is RestoreResultStatus.CONFLICT
         assert _state(stores, event_id) == edited
         stores.repository.update_memory(record.id, title=record.title)
+
+
+def test_restore_of_an_archive_clears_the_retention_clock(stores) -> None:
+    """A restored memory is no longer a candidate for archived-memory GC."""
+    event_id, (original,) = _archive(stores)
+
+    _restore(stores, event_id)
+
+    rows = query_postgres(stores.manager, "SELECT archived_at FROM memories WHERE id = %s", (original.id,))
+    assert rows[0][0] is None
