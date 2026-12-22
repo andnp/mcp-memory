@@ -141,6 +141,10 @@ class _RunningTaskRecoveryPlan:
         )
 
 
+def _completed_by_attempt(current: TaskRecord, attempt: TaskRecord) -> bool:
+    return current.status == "completed" and current.execution_epoch == attempt.execution_epoch
+
+
 class RuntimeTaskWorker:
     def __init__(
         self,
@@ -298,20 +302,29 @@ class RuntimeTaskWorker:
                     if task_queue is None:
                         continue
                     current_task = await asyncio.to_thread(task_queue.get_task, task.id)
+                    if _completed_by_attempt(current_task, task):
+                        await processing_task
+                        return
                     if current_task.status != "running" or current_task.execution_epoch != task.execution_epoch:
                         processing_task.cancel()
                         await asyncio.gather(processing_task, return_exceptions=True)
                         return
-                    await asyncio.to_thread(
-                        task_queue.touch_running_task,
-                        task.id,
-                        execution_epoch=task.execution_epoch,
-                    )
+                    try:
+                        await asyncio.to_thread(
+                            task_queue.touch_running_task,
+                            task.id,
+                            execution_epoch=task.execution_epoch,
+                        )
+                    except ValueError:
+                        continue
                     await self._recover_abandoned_tasks(
                         task_queue,
                         include_owned_task=True,
                     )
                     current_task = await asyncio.to_thread(task_queue.get_task, task.id)
+                    if _completed_by_attempt(current_task, task):
+                        await processing_task
+                        return
                     if current_task.status == "running" and current_task.execution_epoch == task.execution_epoch:
                         continue
                     processing_task.cancel()
