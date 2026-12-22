@@ -944,44 +944,63 @@ class PostgresTaskQueue:
         if not task_names:
             return []
         summaries = {name: TaskRunSummary(task_name=name) for name in task_names}
-        placeholders = ",".join(["%s"] * len(task_names))
-        params: list[object] = [*task_names]
-        query = f"SELECT {_TASK_RUN_COLUMNS} FROM task_runs WHERE task_name IN ({placeholders})"
-        if workspace_id is not None:
-            query += " AND workspace_id = %s"
-            params.append(workspace_id)
-        query += " ORDER BY completed_at DESC, started_at DESC"
+        workspace_clause = "" if workspace_id is None else " AND workspace_id = %s"
+        workspace_params = [] if workspace_id is None else [workspace_id]
         with self._sessions.open_connection() as connection:
             with connection.cursor() as cursor:
-                cursor.execute(query, tuple(params))
-                rows = cursor.fetchall()
-        duration_totals: dict[str, float] = dict.fromkeys(task_names, 0.0)
-        for row in rows:
-            task_name = str(row[2])
-            summary = summaries[task_name]
-            summary.total_runs += 1
-            duration_totals[task_name] += _as_float(row[7])
-            if row[4] == "completed":
-                summary.completed_runs += 1
-            elif row[4] == "failed":
-                summary.failed_runs += 1
-            elif row[4] == "cancelled":
-                summary.cancelled_runs += 1
-            else:
-                summary.retry_runs += 1
-            result = coerce_task_run_result(row[8])
-            summary.total_lines_compressed += result.lines_compressed or 0
-            if row[4] in ("completed", "failed", "cancelled") and summary.last_terminal_completed_at is None:
-                summary.last_terminal_completed_at = _as_float(row[6])
-            if summary.last_completed_at is None:
-                summary.last_status = str(row[4])
-                summary.last_started_at = _as_float(row[5])
-                summary.last_completed_at = _as_float(row[6])
-                summary.last_error = None if row[9] is None else str(row[9])
-                summary.last_result = result
-        for summary in summaries.values():
-            if summary.total_runs > 0:
-                summary.avg_duration_seconds = duration_totals[summary.task_name] / summary.total_runs
+                cursor.execute(
+                    f"""
+                    SELECT task_name,
+                           COUNT(*),
+                           COUNT(*) FILTER (WHERE status = 'completed'),
+                           COUNT(*) FILTER (WHERE status = 'failed'),
+                           COUNT(*) FILTER (WHERE status = 'cancelled'),
+                           AVG(duration_seconds),
+                           MAX(completed_at) FILTER (WHERE status IN ('completed', 'failed', 'cancelled')),
+                           COALESCE(SUM(
+                               CASE WHEN jsonb_typeof(result_json->'lines_compressed') = 'number'
+                                    THEN (result_json->>'lines_compressed')::numeric END
+                           ), 0)::bigint
+                    FROM task_runs WHERE task_name = ANY(%s){workspace_clause}
+                    GROUP BY task_name
+                    """,
+                    (task_names, *workspace_params),
+                )
+                total_rows = cursor.fetchall()
+                cursor.execute(
+                    f"""
+                    SELECT requested.task_name, latest.*
+                    FROM unnest(%s::text[]) AS requested(task_name)
+                    CROSS JOIN LATERAL (
+                        SELECT status, started_at, completed_at, error_text, result_json
+                        FROM task_runs WHERE task_name = requested.task_name{workspace_clause}
+                        ORDER BY completed_at DESC, started_at DESC LIMIT 1
+                    ) AS latest
+                    """,
+                    (task_names, *workspace_params),
+                )
+                latest_rows = cursor.fetchall()
+
+        for name, total, completed, failed, cancelled, average, terminal_at, lines in total_rows:
+            summary = summaries[str(name)]
+            summary.total_runs = int(_as_float(total))
+            summary.completed_runs = int(_as_float(completed))
+            summary.failed_runs = int(_as_float(failed))
+            summary.cancelled_runs = int(_as_float(cancelled))
+            summary.retry_runs = summary.total_runs - (
+                summary.completed_runs + summary.failed_runs + summary.cancelled_runs
+            )
+            summary.avg_duration_seconds = _as_float(average)
+            summary.last_terminal_completed_at = None if terminal_at is None else _as_float(terminal_at)
+            summary.total_lines_compressed = int(_as_float(lines))
+
+        for name, status, started_at, completed_at, error_text, result_json in latest_rows:
+            summary = summaries[str(name)]
+            summary.last_status = str(status)
+            summary.last_started_at = _as_float(started_at)
+            summary.last_completed_at = _as_float(completed_at)
+            summary.last_error = None if error_text is None else str(error_text)
+            summary.last_result = coerce_task_run_result(result_json)
         return [summaries[name] for name in task_names]
 
     def _get_running_task_row(self, connection: DbConnectionLike, task_id: str, *, execution_epoch: int | None):

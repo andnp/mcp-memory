@@ -456,3 +456,29 @@ def test_postgres_task_queue_terminal_time_counts_permanent_failures(
     summary = queue.summarize_task_runs(["memory-curator"])[0]
 
     assert summary.last_terminal_completed_at == 5.0
+
+
+def test_postgres_task_queue_summary_combines_totals_with_the_latest_run(
+    postgres_manager: PostgresConnectionManager,
+) -> None:
+    """Totals cover every run of a task while the last_* fields describe only its newest run.
+
+    Several tasks are summarized together to show that neither part leaks between them.
+    """
+    queue = PostgresTaskQueue(postgres_manager)
+    for index, lines in enumerate((3, 4), start=1):
+        task = queue.enqueue("memory-curator", available_at=0.0, task_id=f"curator-{index}")
+        assert queue.claim_next(now=float(index * 10)) is not None
+        queue.complete(task.id, completed_at=index * 10 + 2.0 * index, run_result={"lines_compressed": lines})
+    failing = queue.enqueue("ingest-system1", available_at=0.0, task_id="ingest-1")
+    assert queue.claim_next(now=40.0) is not None
+    queue.fail_permanently(failing.id, "boom", failed_at=41.0)
+
+    never_run, ingest, curator = queue.summarize_task_runs(["sweeper", "ingest-system1", "memory-curator"])
+
+    assert (never_run.total_runs, never_run.last_status, never_run.last_completed_at) == (0, None, None)
+    assert (ingest.total_runs, ingest.failed_runs, ingest.last_error) == (1, 1, "boom")
+    assert (curator.total_runs, curator.completed_runs, curator.total_lines_compressed) == (2, 2, 7)
+    assert curator.avg_duration_seconds == 3.0
+    assert curator.last_completed_at == 24.0
+    assert curator.last_result.lines_compressed == 4
