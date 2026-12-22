@@ -2481,3 +2481,35 @@ def test_management_service_snapshot_ingest_is_quiet_without_pending_thoughts(
     snapshot = ManagementService(runtime, _controller()).get_operator_health_snapshot()
 
     assert "ingest_backlog_unscheduled" not in snapshot.alerts
+
+
+def test_management_service_overview_lists_pipeline_alerts_with_their_facts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The overview carries each pipeline alert with a stable key and a message that states the facts."""
+    runtime = _runtime(monkeypatch, tmp_path)
+    assert runtime.journal is not None
+    runtime.journal.record("thought stuck in a claim loop", workspace_id=runtime.workspace_id)
+    _claim_and_release(runtime.journal, task_id="loop-ingest", workspace_id=runtime.workspace_id, claims=4)
+
+    overview = ManagementService(runtime, _controller()).get_overview()
+
+    alerts = {alert.key: alert.message for alert in overview.pipeline_alerts}
+    assert "thought_claim_loop" in alerts
+    assert alerts["thought_claim_loop"] == (
+        "1 pending thought(s) claimed more than 3 times; highest claim count is 4"
+    )
+
+
+def test_management_service_overview_has_no_pipeline_alerts_at_the_claim_limit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A thought claimed exactly three times does not produce a pipeline alert in the overview."""
+    runtime = _runtime(monkeypatch, tmp_path)
+    assert runtime.journal is not None
+    runtime.journal.record("thought claimed at the limit", workspace_id=runtime.workspace_id)
+    _claim_and_release(runtime.journal, task_id="limit-ingest", workspace_id=runtime.workspace_id, claims=3)
+
+    overview = ManagementService(runtime, _controller()).get_overview()
+
+    assert [alert.key for alert in overview.pipeline_alerts] == []
