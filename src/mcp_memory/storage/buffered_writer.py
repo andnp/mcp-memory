@@ -35,7 +35,9 @@ class BufferedWriter(Generic[ItemT]):
         self._inflight_batches = 0
         self._flush_requested = False
         self._closed = False
-        self._worker_error: Exception | None = None
+        self._failed_batches = 0
+        self._last_error: Exception | None = None
+        self._failing = False
         self._worker = threading.Thread(
             target=self._run,
             name=f"buffered-writer:{name}",
@@ -51,30 +53,31 @@ class BufferedWriter(Generic[ItemT]):
             return
         with self._condition:
             self._raise_if_closed_locked()
-            self._raise_worker_error_locked()
             if self._max_queue_size is not None:
                 while len(self._pending) + len(items) > self._max_queue_size and not self._closed:
                     self._condition.wait(timeout=self._flush_interval_seconds or None)
                     self._raise_if_closed_locked()
-                    self._raise_worker_error_locked()
             self._pending.extend(items)
             if len(self._pending) >= self._low_watermark:
                 self._condition.notify_all()
 
     def flush(self, *, timeout_seconds: float | None = None) -> None:
+        # A log handler can flush from inside a write; the worker cannot wait for itself.
+        if threading.current_thread() is self._worker:
+            return
         deadline = None if timeout_seconds is None else time.monotonic() + max(timeout_seconds, 0.0)
         with self._condition:
-            self._raise_worker_error_locked()
+            failed_before = self._failed_batches
             if not self._pending and self._inflight_batches == 0:
                 return
             self._flush_requested = True
             self._condition.notify_all()
-            while (self._pending or self._inflight_batches > 0) and self._worker_error is None:
+            while self._pending or self._inflight_batches > 0:
                 remaining = None if deadline is None else max(deadline - time.monotonic(), 0.0)
                 if remaining == 0.0:
                     raise TimeoutError(f"Timed out flushing buffered writer {self._name}")
                 self._condition.wait(timeout=remaining)
-            self._raise_worker_error_locked()
+            self._raise_failure_since_locked(failed_before)
 
     def close(self) -> None:
         worker: threading.Thread | None = None
@@ -83,37 +86,41 @@ class BufferedWriter(Generic[ItemT]):
                 return
             self._flush_requested = True
             self._closed = True
+            failed_before = self._failed_batches
             worker = self._worker
             self._condition.notify_all()
         assert worker is not None
         worker.join()
         with self._condition:
-            self._raise_worker_error_locked()
+            self._raise_failure_since_locked(failed_before)
 
     def _run(self) -> None:
-        try:
-            while True:
-                batch = self._take_batch()
-                if batch is None:
-                    return
-                if not batch:
-                    continue
-                try:
-                    self._write_batch(batch)
-                finally:
-                    with self._condition:
-                        self._inflight_batches -= 1
-                        self._condition.notify_all()
-        except Exception as exc:  # pragma: no cover - surfaced via flush/close callers
-            logger.warning("Buffered writer %s failed: %s", self._name, exc, exc_info=True)
+        while (batch := self._take_batch()) is not None:
+            error: Exception | None = None
+            try:
+                self._write_batch(batch)
+            except Exception as exc:
+                error = exc
+            self._report_health_change(error)
             with self._condition:
-                self._worker_error = exc
+                if error is not None:
+                    self._failed_batches += 1
+                    self._last_error = error
+                self._inflight_batches -= 1
                 self._condition.notify_all()
+
+    def _report_health_change(self, error: Exception | None) -> None:
+        # Log only when the state changes: the runtime log is itself written through
+        # a buffered writer, so a message per failed batch would feed the next one.
+        if error is not None and not self._failing:
+            logger.error("Buffered writer %s failed, dropping its batches: %s", self._name, error)
+        elif error is None and self._failing:
+            logger.warning("Buffered writer %s recovered after: %s", self._name, self._last_error)
+        self._failing = error is not None
 
     def _take_batch(self) -> list[ItemT] | None:
         with self._condition:
             while True:
-                self._raise_worker_error_locked()
                 if self._closed and not self._pending and self._inflight_batches == 0:
                     return None
                 if self._pending and (
@@ -139,6 +146,6 @@ class BufferedWriter(Generic[ItemT]):
         if self._closed:
             raise RuntimeError(f"Buffered writer {self._name} is closed")
 
-    def _raise_worker_error_locked(self) -> None:
-        if self._worker_error is not None:
-            raise RuntimeError(f"Buffered writer {self._name} failed") from self._worker_error
+    def _raise_failure_since_locked(self, failed_before: int) -> None:
+        if self._failed_batches > failed_before:
+            raise RuntimeError(f"Buffered writer {self._name} failed") from self._last_error
