@@ -839,6 +839,35 @@ async def test_search_order_follows_the_configured_reranker(
     assert outcome.failures == ()
 
 
+@pytest.mark.asyncio
+async def test_failed_rerank_is_logged_as_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """
+    A search that loses its reranker still returns results, but logs an error. Health
+    alerts are raised from logged errors, so this is what makes the loss visible.
+    """
+
+    def broken_scorer(_query: str, _documents: list[str]) -> list[float]:
+        raise RuntimeError("scorer is broken")
+
+    monkeypatch.setattr(record_pipeline, "_load_cross_encoder", lambda _model_name: broken_scorer)
+    records = {memory_id: _memory(memory_id) for memory_id in ("first", "second")}
+    pipeline = build_memory_record_pipeline(
+        cast("MemoryRepositoryPort", FakeRepository(records, keyword_ids=["first", "second"])),
+        config=Config(),
+    )
+
+    outcome = await pipeline.search("daemon transport", limit=2)
+
+    assert [result.record_id for result in outcome.results] == ["first", "second"]
+    errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert len(errors) == 1
+    assert "rerank" in errors[0]
+    assert "scorer is broken" in errors[0]
+
+
 def _engine_record(source_id: str) -> Record:
     timestamp = datetime(2026, 1, 1, tzinfo=UTC)
     return Record(

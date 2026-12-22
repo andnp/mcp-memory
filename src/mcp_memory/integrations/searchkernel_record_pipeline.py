@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
@@ -49,6 +50,8 @@ from mcp_memory.integrations.searchkernel_adapters import (
     MemoryVectorBackend,
     MemoryVectorStore,
 )
+
+logger = logging.getLogger(__name__)
 
 MEMORY_SEARCH_POLICY_VERSION = "mcp-memory-record-policy-v3"
 MEMORY_SEMANTIC_ABSTENTION_DIAGNOSTIC_PREFIX = "semantic_abstention:"
@@ -289,6 +292,13 @@ class MemoryRecordSearchPipeline:
             )
             if inspect.isawaitable(outcome):
                 outcome = await outcome
+            for failure in outcome.failures:
+                logger.error(
+                    "search stage %s failed, so results were ranked without it: %s: %s",
+                    failure.stage,
+                    failure.exception_type,
+                    failure.message,
+                )
             return replace(
                 outcome,
                 diagnostics=(*outcome.diagnostics, signal_context.diagnostic()),
@@ -547,6 +557,7 @@ def _build_reranker(
     try:
         score = _load_cross_encoder(model_name)
     except Exception as error:
+        logger.exception("reranker failed to load, so searches run without it")
         diagnostics.append(f"reranker unavailable ({type(error).__name__}); skipping rerank")
         return None
     return BlendingReranker(
