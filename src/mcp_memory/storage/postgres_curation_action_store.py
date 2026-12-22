@@ -49,6 +49,7 @@ from mcp_memory.mutation_history import (
     RevisionRole,
 )
 from mcp_memory.storage.postgres_curation_store import _receipt_from_row
+from mcp_memory.storage.postgres_mutation_history_store import protection_from_row
 from mcp_memory.storage.session import CursorLike, DbConnectionLike, SessionManager
 
 logger = logging.getLogger(__name__)
@@ -608,14 +609,14 @@ class _PostgresCurationTransaction:
             for row in self._cursor.fetchall()
         ]
 
-    def get_protections(self, memory_id: str | UUID) -> list[object]:
+    def get_protections(self, memory_id: str | UUID):
         normalized_id = self._require_access(memory_id)
         self._cursor.execute(
             "SELECT memory_id, mode, reason, actor_id, created_at, expires_at "
             "FROM memory_protections WHERE memory_id = %s ORDER BY mode",
             (normalized_id,),
         )
-        return list(self._cursor.fetchall())
+        return [protection_from_row(row) for row in self._cursor.fetchall()]
 
     def update_memory(self, memory_id: str | UUID, **changes: object) -> MemoryRecord:
         normalized_id = self._require_access(memory_id)

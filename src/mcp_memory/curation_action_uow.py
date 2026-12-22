@@ -21,6 +21,7 @@ from mcp_memory.core.curation_identity import action_intent_token, canonical_tok
 from mcp_memory.core.curation_models import CurationVerificationDescriptor
 from mcp_memory.core.ports.memory import MemoryLink, MemoryRecord
 from mcp_memory.curation_records import CurationActionReceipt
+from mcp_memory.mutation_history import Protection
 
 _SUMMARY_UNSET = object()
 VALID_MEMORY_TYPES = frozenset({"journal", "plan", "fact", "observation", "reflection"})
@@ -140,7 +141,7 @@ class CurationTransaction(Protocol):
         link_type: str | None = None,
     ) -> list[MemoryLink]: ...
 
-    def get_protections(self, memory_id: str | UUID) -> list[object]: ...
+    def get_protections(self, memory_id: str | UUID) -> list[Protection]: ...
 
     def update_memory(self, memory_id: str | UUID, **changes: object) -> MemoryRecord: ...
 

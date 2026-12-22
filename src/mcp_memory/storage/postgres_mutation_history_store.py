@@ -248,7 +248,7 @@ class PostgresMutationHistoryStore:
             "SELECT * FROM memory_protections WHERE memory_id = %s ORDER BY created_at DESC, mode ASC",
             (str(memory_id),),
         )
-        return [_protection_from_row(row) for row in rows]
+        return [protection_from_row(row) for row in rows]
 
     def set_protection(self, protection: Protection) -> Protection:
         normalized = protection.model_copy(update={"created_at": protection.created_at or _now()})
@@ -532,7 +532,7 @@ def _link_revision_from_row(row: tuple[object, ...]) -> LinkRevision:
     )
 
 
-def _protection_from_row(row: tuple[object, ...]) -> Protection:
+def protection_from_row(row: tuple[object, ...]) -> Protection:
     return Protection(
         memory_id=UUID(str(row[0])),
         mode=ProtectionMode(str(row[1])),
