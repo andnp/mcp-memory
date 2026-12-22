@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 
+from mcp_memory.core.curator_decision import parse_decision_set
 from mcp_memory.core.curator_group import CuratorGroup, CuratorMemory
+from mcp_memory.core.providers.interfaces import JSONTaskProvider
 
 MAX_PROMPT_CHARS = 40_000
 
@@ -88,6 +90,11 @@ def build_decision_prompt(group: CuratorGroup):
         f"{_INSTRUCTIONS}\nMEMORIES:\n{json.dumps(memories, ensure_ascii=False)}"
         f"\nLINKS:\n{json.dumps(links, ensure_ascii=False)}\n"
     )
+
+
+async def decide_curator_group(provider: JSONTaskProvider, group: CuratorGroup):
+    payload = await provider.ask_json(build_decision_prompt(group))
+    return parse_decision_set(payload, group=group)
 
 
 def fit_group_to_budget(group: CuratorGroup, max_chars: int = MAX_PROMPT_CHARS):
