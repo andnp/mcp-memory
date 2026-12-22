@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping
 from mcp_memory.core.ports.tasks import TaskReportingPort
 from mcp_memory.core.task_handlers import CURATOR_TASK_NAME, TRIGGERABLE_BACKGROUND_TASK_NAMES
 from mcp_memory.core.task_results import TaskRunResult
+from mcp_memory.curation_records import CurationRunOutcome
 from mcp_memory.management.models import (
     AgentRunHistoryPayload,
     AgentRunPayload,
@@ -28,6 +29,9 @@ CURATOR_OBSERVED_MUTATION = "observed_mutation"
 CURATOR_VALID_NO_OP = "valid_no_op"
 CURATOR_UNKNOWN_LEGACY = "unknown_legacy"
 CURATOR_NARRATIVE_ONLY_ALERT_STREAK = 3
+_UNCHANGED_CURATION_OUTCOMES = frozenset(
+    {CurationRunOutcome.NO_OP, CurationRunOutcome.QUALITY_REJECTED, CurationRunOutcome.STALE_PLAN}
+)
 
 
 def curator_narrative_only_streak(runs: Iterable[AgentRunHistoryPayload]) -> int:
@@ -243,6 +247,11 @@ def classify_curator_run(
 
     if mutations is not None and mutations > 0:
         return CURATOR_OBSERVED_MUTATION, f"persisted mutations={mutations}"
+
+    # The JSON curator never calls tools, so its own outcome is the evidence that it reviewed without changing anything.
+    outcome = payload.get("curation_outcome")
+    if payload.get("execution_mode") == "curation_json" and outcome in _UNCHANGED_CURATION_OUTCOMES:
+        return CURATOR_VALID_NO_OP, f"curation_outcome={outcome}"
 
     if tool_calls is not None and tool_calls > 0 and mutations == 0:
         return CURATOR_VALID_NO_OP, f"persisted tool_calls_executed={tool_calls}; mutations=0"

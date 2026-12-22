@@ -1,4 +1,6 @@
 
+import pytest
+
 from mcp_memory.core.task_results import TaskRunResult, coerce_task_run_result
 from mcp_memory.management.agent_run_reporting import (
     CURATOR_NARRATIVE_ONLY,
@@ -67,6 +69,12 @@ def test_classify_curator_run_uses_persisted_outcomes_not_provider_narrative() -
             {"summary": "Reviewed and retained the records", "tool_calls_executed": 3, "mutations": 0},
         ),
         (
+            CURATOR_VALID_NO_OP,
+            "completed",
+            None,
+            {"execution_mode": "curation_json", "curation_outcome": "no_op", "tool_calls_executed": 0, "mutations": 0},
+        ),
+        (
             CURATOR_UNKNOWN_LEGACY,
             "completed",
             None,
@@ -83,6 +91,18 @@ def test_classify_curator_run_uses_persisted_outcomes_not_provider_narrative() -
         )
         assert classification == expected
 
+
+@pytest.mark.parametrize("outcome", ["quality_rejected", "stale_plan"])
+def test_a_json_run_that_changed_nothing_is_a_no_op_naming_its_outcome(outcome: str) -> None:
+    """A rejected or stale run stays distinguishable from one that kept everything."""
+    classification, evidence = classify_curator_run(
+        task_name="memory-curator",
+        status="completed",
+        error_text=None,
+        result={"execution_mode": "curation_json", "curation_outcome": outcome, "mutations": 0},
+    )
+
+    assert (classification, evidence) == (CURATOR_VALID_NO_OP, f"curation_outcome={outcome}")
 
 def test_build_agent_run_history_payload_adds_curator_classification_without_dropping_fields() -> None:
     result = {
