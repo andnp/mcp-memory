@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -285,70 +284,6 @@ CurationAction = Annotated[
     | ArchiveMemoryAction,
     Field(discriminator="operation"),
 ]
-
-
-class CampaignRetrievalProblem(StrEnum):
-    HEURISTIC = "heuristic"
-    RETRIEVAL_QUALITY = "retrieval_quality"
-
-
-class CampaignTargetMode(StrEnum):
-    HEURISTIC = "heuristic"
-    RANK = "rank"
-    TOP_K = "top_k"
-    ZERO_RESULTS = "zero_results"
-
-
-class CampaignAcceptance(CurationModel):
-    target_mode: CampaignTargetMode = CampaignTargetMode.HEURISTIC
-    top_k: int = Field(default=5, ge=1)
-    minimum_improvement: float = Field(default=0.0, ge=0.0)
-
-
-class CampaignHypothesis(CurationModel):
-    """Typed retrieval objective carried by curator campaigns."""
-
-    schema_version: Literal[1] = 1
-    retrieval_problem: CampaignRetrievalProblem = CampaignRetrievalProblem.HEURISTIC
-    query: str | None = None
-    expected_memory_ids: list[UUID] = Field(default_factory=list)
-    target_mode: CampaignTargetMode = CampaignTargetMode.HEURISTIC
-    top_k: int = Field(default=5, ge=1)
-    minimum_improvement: float = Field(default=0.0, ge=0.0)
-    acceptance: CampaignAcceptance = Field(default_factory=CampaignAcceptance)
-
-    @model_validator(mode="before")
-    @classmethod
-    def flatten_acceptance(cls, value: Any) -> Any:
-        if not isinstance(value, Mapping) or "acceptance" not in value:
-            return value
-        data = dict(value)
-        acceptance = CampaignAcceptance.model_validate(data.pop("acceptance"))
-        data["acceptance"] = acceptance
-        for name in ("target_mode", "top_k", "minimum_improvement"):
-            data.setdefault(name, getattr(acceptance, name))
-        return data
-
-    @model_validator(mode="after")
-    def unique_expected_memory_ids(self) -> CampaignHypothesis:
-        if len(self.expected_memory_ids) != len(set(self.expected_memory_ids)):
-            raise ValueError("expected_memory_ids must not contain duplicates")
-        self.acceptance = CampaignAcceptance(
-            target_mode=self.target_mode,
-            top_k=self.top_k,
-            minimum_improvement=self.minimum_improvement,
-        )
-        return self
-
-    @classmethod
-    def legacy(cls) -> CampaignHypothesis:
-        return cls()
-
-
-def campaign_hypothesis_from_payload(payload: Mapping[str, Any] | None) -> CampaignHypothesis:
-    if not payload or payload.get("campaign_hypothesis") is None:
-        return CampaignHypothesis.legacy()
-    return CampaignHypothesis.model_validate(payload["campaign_hypothesis"])
 
 
 class CurationBudgetUsage(CurationModel):

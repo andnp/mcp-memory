@@ -218,7 +218,6 @@ def context_fingerprint(packet: Mapping[str, Any]) -> str:
         "disclosure",
         "omissions",
         "limits",
-        "campaign_hypothesis",
     }
     return canonical_token(
         {"schema_version": SCHEMA_VERSION, **{key: packet[key] for key in sorted(allowed) if key in packet}}

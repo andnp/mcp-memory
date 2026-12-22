@@ -7,7 +7,7 @@ from typing import Any, cast
 from uuid import UUID, uuid4
 
 from mcp_memory.context import ApplicationContext, TaskRuntimeContext
-from mcp_memory.core.curation_models import CurationRunOutcome, campaign_hypothesis_from_payload
+from mcp_memory.core.curation_models import CurationRunOutcome
 from mcp_memory.core.curation_reconciliation import CurationReconciler
 from mcp_memory.core.curator_apply import CuratorOutcome, CuratorWriteContext, apply_decisions
 from mcp_memory.core.curator_decision import CuratorDecisionSet
@@ -108,11 +108,6 @@ def _select(ctx: ApplicationContext, task: TaskRecord):
     """
     work_item = _claim_review_work(ctx, task)
     try:
-        hypothesis = campaign_hypothesis_from_payload(
-            task.data
-            if task.data.get("campaign_hypothesis") is not None or work_item is None
-            else work_item.payload
-        )
         batch = None
         resolution_metadata: dict[str, Any] = {}
         if work_item is not None:
@@ -160,7 +155,6 @@ def _select(ctx: ApplicationContext, task: TaskRecord):
             seed_source="direct_sampling" if work_item is None else "claimed_review_work_item",
             seed_records=[] if group is None else list(group.memories),
             claimed_work_item=work_item,
-            campaign_hypothesis=hypothesis,
         )
         metadata.update(resolution_metadata)
         metadata.update(

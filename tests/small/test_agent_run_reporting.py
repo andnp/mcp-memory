@@ -496,3 +496,30 @@ def test_build_task_sampling_summary_aggregates_selection_utility_metrics() -> N
             0.0,
         ),
     ]
+
+
+def test_run_history_still_reads_a_result_recorded_with_a_retrieval_objective() -> None:
+    """Rows written before the objective was removed keep their classification and metadata."""
+    result = {
+        "execution_mode": "curation_json",
+        "curation_outcome": "no_op",
+        "mutations": 0,
+        "candidate_count": 3,
+        "campaign_hypothesis": {"schema_version": 1, "retrieval_problem": "heuristic"},
+    }
+
+    payload = build_agent_run_history_payload(
+        task_id="old-curator-task",
+        task_name="memory-curator",
+        status="completed",
+        started_at=10.0,
+        completed_at=12.0,
+        duration_seconds=2.0,
+        error_text=None,
+        result=result,
+        detail_level="full",
+    )
+
+    assert payload.run_classification == CURATOR_VALID_NO_OP
+    assert payload.result_metadata.candidate_count == 3
+    assert payload.result == result
