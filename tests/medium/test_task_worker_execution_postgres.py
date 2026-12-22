@@ -311,6 +311,59 @@ async def test_runtime_task_worker_uses_backlog_continuation_for_completed_inges
     assert backlog_calls == [("workspace-a", 20.0)]
 
 
+@pytest.mark.asyncio
+async def test_runtime_task_worker_skips_backlog_continuation_when_run_consumed_nothing(
+    postgres_manager: PostgresConnectionManager,
+    monkeypatch,
+) -> None:
+    """A run that consumed no entries must not re-enqueue itself immediately."""
+    queue = PostgresTaskQueue(postgres_manager)
+    journal = PostgresSystem1Journal(postgres_manager)
+    ctx = ApplicationContext(db_manager=postgres_manager, task_queue=queue, journal=journal)
+
+    journal.record("backlog stuck without a verdict", workspace_id="workspace-a")
+    task = queue.enqueue(
+        SYSTEM1_INGEST_TASK_NAME,
+        workspace_id="workspace-a",
+        data={"workspace_id": "workspace-a"},
+        available_at=0.0,
+        task_id="ingest-no-progress",
+    )
+    claimed = queue.claim_next(now=10.0)
+    assert claimed is not None
+    completed = queue.complete(
+        task.id,
+        completed_at=20.0,
+        run_result={"recoverable_entry_ids": [], "pending_remaining": 1},
+    )
+
+    normal_calls: list[float] = []
+
+    def fake_normal_schedule(task_queue, task_journal, workspace_id, *, now=None, suppression_config=None):
+        del task_queue, task_journal, workspace_id, suppression_config
+        normal_calls.append(0.0 if now is None else now)
+        return None
+
+    def fail_continuation(*args, **kwargs):
+        raise AssertionError("backlog continuation should not run when no entry was consumed")
+
+    monkeypatch.setattr("mcp_memory.core.task_worker.schedule_system1_ingest", fake_normal_schedule)
+    monkeypatch.setattr("mcp_memory.core.task_worker.schedule_system1_ingest_continuation", fail_continuation)
+
+    worker = RuntimeTaskWorker(
+        ctx,
+        handlers={SYSTEM1_INGEST_TASK_NAME: lambda context, queued_task: None},
+        poll_interval_seconds=0.01,
+    )
+
+    await worker._schedule_follow_up(
+        claimed,
+        completed,
+        {"recoverable_entry_ids": [], "pending_remaining": 1},
+    )
+
+    assert normal_calls == [20.0]
+
 
 @pytest.mark.asyncio
 async def test_runtime_task_worker_keeps_normal_ingest_scheduling_outside_backlog_continuation_path(
