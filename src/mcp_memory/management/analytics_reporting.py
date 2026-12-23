@@ -14,7 +14,6 @@ from mcp_memory.management.analytics_maintenance import build_maintenance_summar
 from mcp_memory.management.analytics_provider_policy import build_provider_policy_rollups
 from mcp_memory.management.analytics_quality import (
     _build_backlog_series,
-    _MemoryQualitySignals,
     build_memory_quality_signals,
     build_quality_drilldown,
     build_quality_remediation,
@@ -28,7 +27,6 @@ from mcp_memory.management.models import (
     MaintenanceEventPayload,
     MemoryLifecyclePayload,
     MemoryTimelineBucketPayload,
-    NerdAlertPayload,
     NerdCompositionPayload,
     NerdCountBucketPayload,
     NerdCountSeriesPayload,
@@ -434,16 +432,6 @@ def build_nerd_metrics(
         route_audit=route_audit,
         provider_policy=provider_policy,
         curation=curation,
-        alerts=build_nerd_alerts(
-            queue_snapshot=queue_snapshot,
-            execution_attempt_health=execution_attempt_health,
-            graph_topology=graph_topology,
-            memory_lifecycle=memory_lifecycle,
-            search_quality=search_quality,
-            route_audit=route_audit,
-            provider_failure_rate=throughput_rollups.provider_failure_rate,
-            quality_signals=quality_signals,
-        ),
         agent_throughput=throughput_rollups.agent_throughput,
         provider_latency=throughput_rollups.provider_latency,
     )
@@ -823,165 +811,6 @@ def build_growth_dynamics(
             extractor=lambda row: row.workspace_ids,
         ),
     )
-
-
-def build_nerd_alerts(
-    *,
-    queue_snapshot: QueueSnapshotPayload,
-    execution_attempt_health,
-    graph_topology: GraphTopologyPayload,
-    memory_lifecycle: MemoryLifecyclePayload,
-    search_quality: SearchQualityPayload,
-    route_audit,
-    provider_failure_rate: float,
-    quality_signals: _MemoryQualitySignals,
-) -> list[NerdAlertPayload]:
-    alerts: list[NerdAlertPayload] = []
-    if queue_snapshot.oldest_age_seconds >= 300.0:
-        alerts.append(
-            NerdAlertPayload(
-                key="queue_oldest_age",
-                severity="warning",
-                label="Queue backlog aging",
-                message="The oldest runnable task is older than 5 minutes.",
-                value=round(queue_snapshot.oldest_age_seconds, 4),
-                threshold=300.0,
-                unit="s",
-            )
-        )
-    if execution_attempt_health.stale_attempt_count > 0:
-        alerts.append(
-            NerdAlertPayload(
-                key="stale_attempt_count",
-                severity="warning",
-                label="Stale execution attempts present",
-                message="One or more running tasks have stale execution-attempt heartbeats.",
-                value=float(execution_attempt_health.stale_attempt_count),
-                threshold=0.0,
-                unit="count",
-            )
-        )
-    if execution_attempt_health.missing_attempt_count > 0:
-        alerts.append(
-            NerdAlertPayload(
-                key="missing_attempt_count",
-                severity="warning",
-                label="Missing execution attempts present",
-                message="One or more running tasks do not have a matching execution-attempt ledger row.",
-                value=float(execution_attempt_health.missing_attempt_count),
-                threshold=0.0,
-                unit="count",
-            )
-        )
-    if execution_attempt_health.dead_subprocess_count > 0:
-        alerts.append(
-            NerdAlertPayload(
-                key="dead_attempt_subprocess_count",
-                severity="warning",
-                label="Dead execution subprocesses detected",
-                message="One or more running execution attempts reference subprocesses that are no longer alive.",
-                value=float(execution_attempt_health.dead_subprocess_count),
-                threshold=0.0,
-                unit="count",
-            )
-        )
-    if provider_failure_rate >= 0.2:
-        alerts.append(
-            NerdAlertPayload(
-                key="provider_failure_rate",
-                severity="error",
-                label="Provider failures elevated",
-                message="Provider failures exceeded 20% in the selected window.",
-                value=round(provider_failure_rate, 4),
-                threshold=0.2,
-                unit="pct",
-            )
-        )
-    if graph_topology.orphan_rate >= 0.25:
-        alerts.append(
-            NerdAlertPayload(
-                key="orphan_rate",
-                severity="warning",
-                label="Orphan rate rising",
-                message="More than 25% of scoped memories have no links.",
-                value=round(graph_topology.orphan_rate, 4),
-                threshold=0.25,
-                unit="pct",
-            )
-        )
-    if search_quality.degraded or search_quality.fallback_count > 0:
-        alerts.append(
-            NerdAlertPayload(
-                key="search_health",
-                severity="warning" if search_quality.degraded else "info",
-                label="Search health degraded",
-                message="Search has entered a degraded or fallback mode; ranking quality may be reduced.",
-                value=float(search_quality.fallback_count),
-                threshold=0.0,
-                unit="count",
-            )
-        )
-    if memory_lifecycle.cold_memory_rate >= 0.5:
-        alerts.append(
-            NerdAlertPayload(
-                key="cold_memory_rate",
-                severity="info",
-                label="Cold memory tail growing",
-                message="At least half of scoped memories have never been accessed.",
-                value=round(memory_lifecycle.cold_memory_rate, 4),
-                threshold=0.5,
-                unit="pct",
-            )
-        )
-    if quality_signals.trace_like_memory_count > 0:
-        alerts.append(
-            NerdAlertPayload(
-                key="trace_like_memory_count",
-                severity="warning",
-                label="Trace-like memories detected",
-                message="At least one stored memory looks like a routine completion or status trace; route these through task_complete instead.",
-                value=float(quality_signals.trace_like_memory_count),
-                threshold=0.0,
-                unit="count",
-            )
-        )
-    if quality_signals.untagged_observation_rate >= 0.25:
-        alerts.append(
-            NerdAlertPayload(
-                key="untagged_observation_rate",
-                severity="warning",
-                label="Observation tagging coverage low",
-                message="At least 25% of scoped observations are missing tags, which makes retrieval and curation noisier.",
-                value=round(quality_signals.untagged_observation_rate, 4),
-                threshold=0.25,
-                unit="pct",
-            )
-        )
-    if quality_signals.generic_summary_count > 0:
-        alerts.append(
-            NerdAlertPayload(
-                key="generic_summary_count",
-                severity="info",
-                label="Generic summaries present",
-                message="Some stored summaries still use generic language like 'Covers ...'; tighter summaries should improve scanability.",
-                value=float(quality_signals.generic_summary_count),
-                threshold=0.0,
-                unit="count",
-            )
-        )
-    if quality_signals.oversized_memory_count > 0:
-        alerts.append(
-            NerdAlertPayload(
-                key="oversized_memory_count",
-                severity="info",
-                label="Oversized memories detected",
-                message="Some scoped memories exceed the split-warning threshold and may benefit from defragmentation.",
-                value=float(quality_signals.oversized_memory_count),
-                threshold=0.0,
-                unit="count",
-            )
-        )
-    return alerts
 
 
 def is_provenance_process_tag(tag: str) -> bool:

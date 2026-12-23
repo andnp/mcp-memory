@@ -424,7 +424,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         sweeper_route = next(item for item in nerd_metrics["route_audit"] if item["task_name"] == "sweeper")
         assert sweeper_route["task_class"] == "deterministic"
         assert sweeper_route["resolved_provider_key"] is None
-        assert any(alert["key"] == "cold_memory_rate" for alert in nerd_metrics["alerts"])
         assert prune_logs["deleted"] == 0
         assert repair_search["rebuilt"] is True
         sample_run = next(agent for agent in overview["agent_runs"] if agent["task_name"] == "memory-curator")

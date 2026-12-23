@@ -1028,16 +1028,6 @@ class SearchQualityPayload(BaseModel):
     last_error: str | None = None
 
 
-class NerdAlertPayload(BaseModel):
-    key: str
-    severity: str
-    label: str
-    message: str
-    value: float
-    threshold: float | None = None
-    unit: str | None = None
-
-
 class TaskRouteAuditPayload(BaseModel):
     task_name: str
     task_class: str
@@ -1212,7 +1202,6 @@ class NerdMetricsPayload(BaseModel):
     route_audit: list[TaskRouteAuditPayload] = Field(default_factory=list)
     provider_policy: NerdProviderPolicyPayload = Field(default_factory=NerdProviderPolicyPayload)
     curation: CurationMetricsPayload = Field(default_factory=CurationMetricsPayload)
-    alerts: list[NerdAlertPayload] = Field(default_factory=list)
     agent_throughput: list[AgentThroughputBucketPayload] = Field(default_factory=list)
     provider_latency: list[ProviderLatencyBucketPayload] = Field(default_factory=list)
 

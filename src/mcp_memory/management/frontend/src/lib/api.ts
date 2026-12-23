@@ -587,16 +587,6 @@ export interface MaintenanceMetrics {
   events: MaintenanceEvent[];
 }
 
-export interface NerdAlert {
-  key: string;
-  severity: 'info' | 'warning' | 'error';
-  label: string;
-  message: string;
-  value: number;
-  threshold: number | null;
-  unit: string | null;
-}
-
 export interface TaskRouteAudit {
   task_name: string;
   task_class: string;
@@ -703,7 +693,6 @@ export interface NerdMetricsResponse {
   route_audit: TaskRouteAudit[];
   provider_policy: ProviderPolicyMetrics;
   curation: CurationMetricsPayload;
-  alerts: NerdAlert[];
   agent_throughput: AgentThroughputBucket[];
   provider_latency: ProviderLatencyBucket[];
 }

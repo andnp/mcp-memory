@@ -793,7 +793,6 @@ def test_management_service_analytics_handles_zero_duration_rows_and_zero_window
     assert compaction_yield.lines_per_completed_run == 7.0
     assert nerd_metrics.lifecycle_trends.status_events == []
     assert any(stat.key == "provider_failure_rate" and stat.value == 0.5 for stat in nerd_metrics.stats)
-    assert any(alert.key == "provider_failure_rate" for alert in nerd_metrics.alerts)
 
     assert zero_window_metrics.agent_throughput == []
     assert zero_window_metrics.provider_latency == []
@@ -1013,7 +1012,6 @@ def test_management_service_nerd_metrics_surface_memory_quality_signals(monkeypa
 
     nerd_metrics = service.get_nerd_metrics(window_hours=24, bucket_minutes=60, now=now)
     stats = {stat.key: stat.value for stat in nerd_metrics.stats}
-    alerts = {alert.key: alert for alert in nerd_metrics.alerts}
 
     assert stats["trace_like_memory_count"] == 1.0
     assert stats["generic_summary_count"] == 1.0
@@ -1057,10 +1055,6 @@ def test_management_service_nerd_metrics_surface_memory_quality_signals(monkeypa
         "split_lineage_updates": 1,
     }
 
-    assert alerts["trace_like_memory_count"].severity == "warning"
-    assert alerts["untagged_observation_rate"].severity == "warning"
-    assert alerts["generic_summary_count"].severity == "info"
-    assert alerts["oversized_memory_count"].severity == "info"
 
 
 def test_management_search_uses_retrieval_facade_without_surfacing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -1737,7 +1731,6 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
     assert provider_policy_provider.active_admission_reason == "provider_quota_exhausted"
     assert any(stat.key == "orphan_rate" for stat in nerd_metrics.stats)
     assert any(stat.key == "total_tokens_last_day" and stat.value == 13.0 for stat in nerd_metrics.stats)
-    assert all(alert.key != "curator_route_fallback" for alert in nerd_metrics.alerts)
 
 
 def test_management_service_can_cancel_running_task_and_list_conversations(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -1858,7 +1851,6 @@ def test_management_service_ignores_scheduled_tasks_for_oldest_runnable_age(monk
     assert nerd_metrics.queue_snapshot.runnable_count == 0
     assert nerd_metrics.queue_snapshot.scheduled_count == 1
     assert nerd_metrics.queue_snapshot.oldest_age_seconds == 0.0
-    assert all(alert.key != "queue_oldest_age" for alert in nerd_metrics.alerts)
 
 
 def test_management_service_operator_health_snapshot_aggregates_recent_signals(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
