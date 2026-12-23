@@ -52,7 +52,7 @@ When a non-active spec conflicts with an active spec, the active spec wins.
 ## UI and operator surfaces
 
 - `specs/05-management-dashboard-ui.md` — dashboard direction
-- `specs/12-nerd-metrics-analytics.md` — analytics/telemetry direction
+- `specs/12-nerd-metrics-analytics.md` — analytics/telemetry payload contract
 - `specs/13-provider-admission-control.md` — provider routing/admission rules
 
 ## Design backlog and future direction

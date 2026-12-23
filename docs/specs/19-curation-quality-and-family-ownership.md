@@ -21,7 +21,7 @@ This is a proposed direction, not the canonical description of current runtime b
 - `04-temporal-fact-graph-spec.md` owns the current relationship model.
 - `07-background-task-architecture.md` owns durable task behavior.
 - `10-testing-strategy.md` owns test-layer expectations.
-- `12-nerd-metrics-analytics.md` owns retrieval and maintenance analytics contracts.
+- `12-nerd-metrics-analytics.md` owns the retrieval, quality-drilldown and curation analytics contracts.
 - `14-work-item-execution-architecture.md` is historical; the generic work-item queue was removed.
 - `15-search-repair-queue-architecture.md` owns embedding-repair behavior.
 - `16-storage-backend-selection-and-shared-mode.md` and `17-shared-mode-readthrough-cache.md` own backend authority and cache boundaries.
