@@ -248,12 +248,6 @@ export interface TimeCountBucket {
   count: number;
 }
 
-export interface CountSeries {
-  key: string;
-  label: string;
-  buckets: TimeCountBucket[];
-}
-
 export interface QualityMemoryRow {
   memory_id: string;
   title: string;
@@ -262,39 +256,6 @@ export interface QualityMemoryRow {
   status: string;
   updated_at: string;
   tags: string[];
-  producer: QualityProducer;
-}
-
-export interface QualityProducer {
-  task_id: string;
-  task_name: string;
-  tool_name: string;
-  provider_key: string;
-  provider_name: string;
-  model_name: string;
-}
-
-export interface QualityProducerAttribution {
-  signal_key: string;
-  signal_label: string;
-  count: number;
-  repeated: boolean;
-  producer: QualityProducer;
-}
-
-export interface QualityRemediationSignal {
-  idempotency_key: string;
-  defect_family: string;
-  defect_label: string;
-  count: number;
-  threshold: number;
-  policy_version: string;
-  window_start: number;
-  window_end: number;
-  memory_ids: string[];
-  producer: QualityProducer;
-  work_item_id: string | null;
-  work_item_status: string | null;
 }
 
 export interface QualitySignalDrilldown {
@@ -306,13 +267,6 @@ export interface QualitySignalDrilldown {
 
 export interface QualityDrilldown {
   signals: QualitySignalDrilldown[];
-  producer_attributions: QualityProducerAttribution[];
-}
-
-export interface QualityRemediation {
-  stats: NerdStat[];
-  activity: CountSeries[];
-  signals: QualityRemediationSignal[];
 }
 
 export interface RetrievalSummary {
@@ -455,7 +409,6 @@ export interface NerdMetricsResponse {
   bucket_minutes: number;
   composition: Composition;
   quality_drilldown: QualityDrilldown;
-  quality_remediation: QualityRemediation;
   retrieval: RetrievalMetrics;
   curation: CurationMetricsPayload;
 }

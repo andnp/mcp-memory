@@ -336,7 +336,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert log_summary["by_level"] == {"INFO": 1}
         assert "composition" in nerd_metrics
         assert "quality_drilldown" in nerd_metrics
-        assert "quality_remediation" in nerd_metrics
         assert "retrieval" in nerd_metrics
         assert "curation" in nerd_metrics
         assert nerd_metrics["curation"]["verified_yield"] == 0.0

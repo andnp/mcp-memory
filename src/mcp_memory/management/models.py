@@ -621,21 +621,6 @@ class NerdTimeCountBucketPayload(BaseModel):
     count: int = 0
 
 
-class NerdCountSeriesPayload(BaseModel):
-    key: str
-    label: str
-    buckets: list[NerdTimeCountBucketPayload] = Field(default_factory=list)
-
-
-class NerdQualityProducerPayload(BaseModel):
-    task_id: str = "unknown"
-    task_name: str = "unknown"
-    tool_name: str = "unknown"
-    provider_key: str = "unknown"
-    provider_name: str = "unknown"
-    model_name: str = "unknown"
-
-
 class NerdQualityMemoryRowPayload(BaseModel):
     memory_id: str
     title: str
@@ -644,7 +629,6 @@ class NerdQualityMemoryRowPayload(BaseModel):
     status: str
     updated_at: str
     tags: list[str] = Field(default_factory=list)
-    producer: NerdQualityProducerPayload = Field(default_factory=NerdQualityProducerPayload)
 
 
 class NerdQualitySignalDrilldownPayload(BaseModel):
@@ -654,38 +638,8 @@ class NerdQualitySignalDrilldownPayload(BaseModel):
     records: list[NerdQualityMemoryRowPayload] = Field(default_factory=list)
 
 
-class NerdQualityProducerAttributionPayload(BaseModel):
-    signal_key: str
-    signal_label: str
-    count: int = 0
-    repeated: bool = False
-    producer: NerdQualityProducerPayload = Field(default_factory=NerdQualityProducerPayload)
-
-
-class NerdQualityRemediationSignalPayload(BaseModel):
-    idempotency_key: str
-    defect_family: str
-    defect_label: str
-    count: int = 0
-    threshold: int = 0
-    policy_version: str
-    window_start: float
-    window_end: float
-    memory_ids: list[str] = Field(default_factory=list)
-    producer: NerdQualityProducerPayload = Field(default_factory=NerdQualityProducerPayload)
-    work_item_id: str | None = None
-    work_item_status: str | None = None
-
-
 class NerdQualityDrilldownPayload(BaseModel):
     signals: list[NerdQualitySignalDrilldownPayload] = Field(default_factory=list)
-    producer_attributions: list[NerdQualityProducerAttributionPayload] = Field(default_factory=list)
-
-
-class NerdQualityRemediationPayload(BaseModel):
-    stats: list[NerdStatPayload] = Field(default_factory=list)
-    activity: list[NerdCountSeriesPayload] = Field(default_factory=list)
-    signals: list[NerdQualityRemediationSignalPayload] = Field(default_factory=list)
 
 
 class NerdRetrievalSummaryPayload(BaseModel):
@@ -977,7 +931,6 @@ class NerdMetricsPayload(BaseModel):
     bucket_minutes: int
     composition: NerdCompositionPayload = Field(default_factory=NerdCompositionPayload)
     quality_drilldown: NerdQualityDrilldownPayload = Field(default_factory=NerdQualityDrilldownPayload)
-    quality_remediation: NerdQualityRemediationPayload = Field(default_factory=NerdQualityRemediationPayload)
     retrieval: NerdRetrievalPayload = Field(default_factory=NerdRetrievalPayload)
     curation: CurationMetricsPayload = Field(default_factory=CurationMetricsPayload)
 

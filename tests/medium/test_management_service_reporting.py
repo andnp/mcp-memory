@@ -118,8 +118,6 @@ def test_management_service_reporting_handles_empty_store(monkeypatch: pytest.Mo
     assert nerd_metrics.composition.by_type == []
     assert nerd_metrics.composition.by_status == []
     assert nerd_metrics.quality_drilldown.signals == []
-    assert nerd_metrics.quality_remediation.stats == []
-    assert nerd_metrics.quality_remediation.activity == []
 
 
 def test_management_service_surfaces_persisted_embedding_integrity_event_summary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -707,21 +705,6 @@ def test_management_service_nerd_metrics_surface_memory_quality_signals(monkeypa
     assert trace_like_records[0].title == "task_complete: deduplicator-1"
     oversized_records = next(signal.records for signal in nerd_metrics.quality_drilldown.signals if signal.key == "oversized_memory_count")
     assert oversized_records[0].tags == ["durable"]
-
-    remediation_stats = {stat.key: stat.value for stat in nerd_metrics.quality_remediation.stats}
-    assert remediation_stats == {
-        "tagged_observation_count": 0.0,
-        "concrete_summary_count": 2.0,
-        "split_lineage_count": 1.0,
-    }
-    remediation_activity = {
-        series.key: sum(bucket.count for bucket in series.buckets)
-        for series in nerd_metrics.quality_remediation.activity
-    }
-    assert remediation_activity == {
-        "concrete_summary_updates": 2,
-        "split_lineage_updates": 1,
-    }
 
 
 

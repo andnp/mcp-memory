@@ -10,7 +10,6 @@ from mcp_memory.core.ports.tasks import TaskReportingPort
 from mcp_memory.management.analytics_curation import build_curation_metrics
 from mcp_memory.management.analytics_quality import (
     build_quality_drilldown,
-    build_quality_remediation,
 )
 from mcp_memory.management.analytics_retrieval import build_retrieval_analytics
 from mcp_memory.management.models import (
@@ -168,12 +167,6 @@ def build_nerd_metrics(
     retrieval_rows = read_model.retrieval_rows
     composition = build_composition(memory_rows)
     quality_drilldown = build_quality_drilldown(memory_rows)
-    quality_remediation = build_quality_remediation(
-        memory_rows,
-        cutoff=cutoff,
-        generated_at=generated_at,
-        bucket_seconds=bucket_seconds,
-    )
     retrieval = build_retrieval_analytics(
         memory_rows,
         retrieval_rows=retrieval_rows,
@@ -195,7 +188,6 @@ def build_nerd_metrics(
         bucket_minutes=bucket_minutes,
         composition=composition,
         quality_drilldown=quality_drilldown,
-        quality_remediation=quality_remediation,
         retrieval=retrieval,
         curation=curation,
     )
