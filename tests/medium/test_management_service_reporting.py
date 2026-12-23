@@ -132,9 +132,6 @@ def test_management_service_reporting_handles_empty_store(monkeypatch: pytest.Mo
     assert nerd_metrics.quality_drilldown.signals == []
     assert nerd_metrics.quality_remediation.stats == []
     assert nerd_metrics.quality_remediation.activity == []
-    assert [stat.value for stat in nerd_metrics.provider_policy.stats] == [0.0, 0.0, 0.0, 0.0]
-    assert nerd_metrics.provider_policy.by_task == []
-    assert nerd_metrics.provider_policy.by_provider == []
     assert all(bucket.count == 0 for bucket in nerd_metrics.lifecycle_trends.never_surfaced_backlog)
     assert all(bucket.count == 0 for bucket in nerd_metrics.lifecycle_trends.cold_tail)
     assert nerd_metrics.growth_dynamics.top_tag_trends == []
@@ -1679,23 +1676,6 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
     assert nerd_metrics.memory_lifecycle.cold_memory_count == 0
     assert nerd_metrics.search_quality.semantic_enabled is False
     assert nerd_metrics.search_quality.graph_supported_rate == 0.0
-    assert nerd_metrics.provider_policy.stats[0].key == "provider_policy_route_exhaustion_count"
-    assert nerd_metrics.provider_policy.stats[0].value == 1.0
-    assert nerd_metrics.provider_policy.stats[1].value == 1.0
-    assert nerd_metrics.provider_policy.stats[2].value == 1.0
-    assert nerd_metrics.provider_policy.stats[3].key == "provider_policy_warning_suppressed_count"
-    assert nerd_metrics.provider_policy.stats[3].value == 1.0
-    provider_policy_task = next(item for item in nerd_metrics.provider_policy.by_task if item.task_name == "memory-curator")
-    assert provider_policy_task.route_exhaustion_count == 1
-    assert provider_policy_task.legacy_fallback_denied_count == 1
-    assert provider_policy_task.admission_skip_count == 1
-    assert provider_policy_task.top_skip_provider_key == "gemini-cli"
-    assert provider_policy_task.top_skip_reason_code == "provider_quota_exhausted"
-    provider_policy_provider = next(item for item in nerd_metrics.provider_policy.by_provider if item.provider_key == "gemini-cli")
-    assert provider_policy_provider.admission_skip_count == 1
-    assert provider_policy_provider.top_task_name == "memory-curator"
-    assert provider_policy_provider.top_reason_code == "provider_quota_exhausted"
-    assert provider_policy_provider.active_admission_reason == "provider_quota_exhausted"
 
 
 def test_management_service_can_cancel_running_task_and_list_conversations(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

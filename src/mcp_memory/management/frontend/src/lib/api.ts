@@ -567,36 +567,6 @@ export interface MaintenanceMetrics {
   events: MaintenanceEvent[];
 }
 
-export interface ProviderPolicyTaskRollup {
-  task_name: string;
-  route_exhaustion_count: number;
-  legacy_fallback_denied_count: number;
-  admission_skip_count: number;
-  top_skip_provider_key: string | null;
-  top_skip_model_name: string | null;
-  top_skip_reason_code: string | null;
-  active_admission_provider_count: number;
-}
-
-export interface ProviderPolicyProviderRollup {
-  provider_key: string;
-  provider_name: string;
-  model_name: string;
-  admission_skip_count: number;
-  distinct_task_count: number;
-  top_task_name: string | null;
-  top_reason_code: string | null;
-  active_admission_reason: string | null;
-  active_admission_category: string | null;
-  active_retry_delay_seconds: number | null;
-}
-
-export interface ProviderPolicyMetrics {
-  stats: NerdStat[];
-  by_task: ProviderPolicyTaskRollup[];
-  by_provider: ProviderPolicyProviderRollup[];
-}
-
 export interface CurationMetricsPayload {
   window_hours: number;
   run_states: Record<string, number>;
@@ -651,7 +621,6 @@ export interface NerdMetricsResponse {
   retrieval: RetrievalMetrics;
   maintenance_summary: MaintenanceSummary;
   search_quality: SearchQuality;
-  provider_policy: ProviderPolicyMetrics;
   curation: CurationMetricsPayload;
 }
 

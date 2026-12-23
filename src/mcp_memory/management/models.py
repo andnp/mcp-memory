@@ -1160,7 +1160,6 @@ class NerdMetricsPayload(BaseModel):
     graph_topology: GraphTopologyPayload = Field(default_factory=GraphTopologyPayload)
     memory_lifecycle: MemoryLifecyclePayload = Field(default_factory=MemoryLifecyclePayload)
     search_quality: SearchQualityPayload = Field(default_factory=SearchQualityPayload)
-    provider_policy: NerdProviderPolicyPayload = Field(default_factory=NerdProviderPolicyPayload)
     curation: CurationMetricsPayload = Field(default_factory=CurationMetricsPayload)
 
 

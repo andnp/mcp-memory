@@ -11,7 +11,6 @@ from mcp_memory.core.ports.tasks import TaskReportingPort
 from mcp_memory.management.analytics_common import _bucket_starts, _datetime_to_timestamp
 from mcp_memory.management.analytics_curation import build_curation_metrics
 from mcp_memory.management.analytics_maintenance import build_maintenance_summary
-from mcp_memory.management.analytics_provider_policy import build_provider_policy_rollups
 from mcp_memory.management.analytics_quality import (
     _build_backlog_series,
     build_quality_drilldown,
@@ -210,9 +209,6 @@ def build_nerd_metrics(
         )
 
     maintenance_rows = read_model.maintenance_rows
-    provider_rows = read_model.provider_rows
-    provider_policy_event_rows = read_model.provider_policy_event_rows
-    provider_policy_log_rows = read_model.provider_policy_log_rows
     memory_rows = read_model.memory_rows
     retrieval_rows = read_model.retrieval_rows
     queue_rows = read_model.queue_rows
@@ -281,13 +277,6 @@ def build_nerd_metrics(
         graph_topology=graph_topology,
         memory_lifecycle=memory_lifecycle,
     )
-    usage_summaries = provider_usage_repo.summarize_usage(workspace_id=workspace_id, now=generated_at)
-    provider_policy = build_provider_policy_rollups(
-        provider_rows=provider_rows,
-        provider_policy_event_rows=provider_policy_event_rows,
-        provider_policy_log_rows=provider_policy_log_rows,
-        provider_usage_summaries=usage_summaries,
-    )
     curation = build_curation_metrics(
         db_manager,
         config=config,
@@ -314,7 +303,6 @@ def build_nerd_metrics(
         graph_topology=graph_topology,
         memory_lifecycle=memory_lifecycle,
         search_quality=search_quality,
-        provider_policy=provider_policy,
         curation=curation,
     )
 
