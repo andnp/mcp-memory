@@ -502,18 +502,6 @@ class PendingJournalMetricsRow:
 
 
 @dataclass(frozen=True)
-class TaskRunRow:
-    status: str
-    completed_at: float
-    duration_seconds: float
-    task_id: str | None = None
-    result: TaskResultView = field(default_factory=TaskResultView)
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "result", coerce_task_result_view(self.result))
-
-
-@dataclass(frozen=True)
 class MaintenanceTaskRunRow:
     task_id: str
     task_name: str
@@ -607,13 +595,6 @@ class ScopedMemoryRow:
 
 
 @dataclass(frozen=True)
-class LinkRow:
-    source_id: str
-    target_id: str
-    link_type: str
-
-
-@dataclass(frozen=True)
 class AgentRunHistoryRow:
     task_id: str
     task_name: str
@@ -670,16 +651,6 @@ def adapt_pending_journal_metrics_row(row: Mapping[str, object]) -> PendingJourn
     return PendingJournalMetricsRow(
         thought_buffer_entries=_require_int(row, "thought_buffer_entries"),
         thought_buffer_lines=_require_int(row, "thought_buffer_lines"),
-    )
-
-
-def adapt_task_run_row(row: Mapping[str, object]) -> TaskRunRow:
-    return TaskRunRow(
-        status=_require_str(row, "status"),
-        completed_at=_require_float(row, "completed_at"),
-        duration_seconds=_require_float(row, "duration_seconds"),
-        task_id=_optional_str(row, "task_id"),
-        result=coerce_task_result_view(row.get("result_json")),
     )
 
 
@@ -777,14 +748,6 @@ def adapt_scoped_memory_row(row: Mapping[str, object]) -> ScopedMemoryRow:
         tags=_split_csv_values(_optional_str(row, "tags_csv")),
         metadata=metadata,
         has_split_lineage=_has_split_lineage(metadata),
-    )
-
-
-def adapt_link_row(row: Mapping[str, object]) -> LinkRow:
-    return LinkRow(
-        source_id=_require_str(row, "source_id"),
-        target_id=_require_str(row, "target_id"),
-        link_type=_require_str(row, "type"),
     )
 
 
@@ -1054,23 +1017,6 @@ def fetch_pending_journal_metrics_row(db_manager, workspace_id: str | None) -> P
     return None if row is None else adapt_pending_journal_metrics_row(row)
 
 
-def list_task_run_rows_since(
-    db_manager,
-    *,
-    cutoff: float,
-    workspace_id: str | None,
-    query_adapter: ManagementQueryAdapter | None = None,
-) -> list[TaskRunRow]:
-    if db_manager is None:
-        return []
-    query = "SELECT task_id, status, completed_at, duration_seconds, result_json FROM task_runs WHERE completed_at >= ?"
-    params: list[object] = [cutoff]
-    if workspace_id is not None:
-        query += " AND workspace_id = ?"
-        params.append(workspace_id)
-    return [adapt_task_run_row(row) for row in _fetchall_rows(db_manager, query, params, query_adapter=query_adapter)]
-
-
 # Historical rows of retired maintenance agents stay visible in reporting.
 _RETIRED_MAINTENANCE_TASK_NAMES = ("project-manager", "fact-checker", "deduplicator")
 _MAINTENANCE_REPORTING_TASK_NAMES = (*_RETIRED_MAINTENANCE_TASK_NAMES, *MAINTENANCE_TASK_NAMES)
@@ -1259,33 +1205,6 @@ def list_scoped_memory_rows(
         )
         params.append(workspace_id)
     return [adapt_scoped_memory_row(row) for row in _fetchall_rows(db_manager, query, params, query_adapter=query_adapter)]
-
-
-def list_scoped_link_rows(
-    db_manager,
-    workspace_id: str | None,
-    memory_ids: set[str],
-    *,
-    query_adapter: ManagementQueryAdapter | None = None,
-) -> list[LinkRow]:
-    if db_manager is None or not memory_ids:
-        return []
-    if workspace_id is None:
-        return [
-            adapt_link_row(row)
-            for row in _fetchall_rows(
-                db_manager,
-                "SELECT source_id, target_id, type FROM links",
-                query_adapter=query_adapter,
-            )
-        ]
-
-    placeholders = ",".join("?" for _ in memory_ids)
-    params = [*memory_ids, *memory_ids]
-    query = (
-        f"SELECT source_id, target_id, type FROM links WHERE source_id IN ({placeholders}) OR target_id IN ({placeholders})"
-    )
-    return [adapt_link_row(row) for row in _fetchall_rows(db_manager, query, params, query_adapter=query_adapter)]
 
 
 def build_queue_diagnostics(

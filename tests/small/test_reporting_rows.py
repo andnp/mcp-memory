@@ -5,10 +5,8 @@ from datetime import UTC, datetime
 import pytest
 
 from mcp_memory.management.reporting_rows import (
-    TaskResultView,
     adapt_memory_count_row,
     adapt_scoped_memory_row,
-    adapt_task_run_row,
     coerce_task_result_view,
 )
 
@@ -48,40 +46,6 @@ def test_adapters_reject_boolean_values_for_required_numeric_fields() -> None:
     with pytest.raises(TypeError):
         adapt_memory_count_row({"type": "fact", "status": "active", "count": True})
 
-    with pytest.raises(TypeError):
-        adapt_task_run_row(
-            {
-                "status": "completed",
-                "completed_at": True,
-                "duration_seconds": 1.0,
-                "result_json": "{}",
-            }
-        )
-
-    with pytest.raises(TypeError):
-        adapt_task_run_row(
-            {
-                "status": "completed",
-                "completed_at": 1.0,
-                "duration_seconds": False,
-                "result_json": "{}",
-            }
-        )
-
-
-def test_adapt_task_run_row_coerces_invalid_result_json_to_empty_mapping() -> None:
-    row = adapt_task_run_row(
-        {
-            "status": "completed",
-            "completed_at": "123.0",
-            "duration_seconds": 2,
-            "result_json": "not-json",
-        }
-    )
-
-    assert isinstance(row.result, TaskResultView)
-    assert row.result == {}
-    assert row.result.raw_payload == {}
 
 
 def test_coerce_task_result_view_exposes_generic_mutation_and_tool_call_counts() -> None:
