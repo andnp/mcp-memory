@@ -46,17 +46,12 @@ repository-wide exploration.
 
    curl -sS -X POST \
      'http://127.0.0.1:4242/api/metrics/nerd?scope=global&window_hours=24&bucket_minutes=60' \
-     | jq '{curation,
-            curator:([.maintenance_summary.by_agent[]
-              | select(.key=="memory-curator")][0]),
-            quality:.curation.retrieval_quality,
-            provider_stats:[.stats[]
-              | select(.key|test("runs|provider|token|mutation|tool_calls"))]}'
+     | jq '{curation}'
    ```
 
    The overview gives current memory counts, provider-call summaries, and the
    running/last curator state. Nerd metrics gives curation outcomes, receipts,
-   rejection reasons, quality signals, and the curator-only maintenance summary.
+   and rejection reasons.
    Use `-X POST` for overview as a compatibility fallback if the installed daemon
    rejects the default GET.
 5. Inspect recent mutation receipts only after the aggregate numbers are known:
