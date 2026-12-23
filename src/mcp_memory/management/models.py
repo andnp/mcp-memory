@@ -837,46 +837,6 @@ class QualityCleanupCandidatesPayload(BaseModel):
     candidates: list[QualityCleanupCandidatePayload] = Field(default_factory=list)
 
 
-class QueueSnapshotPayload(BaseModel):
-    runnable_count: int = 0
-    scheduled_count: int = 0
-    oldest_age_seconds: float = 0.0
-
-
-class GraphTopologyPayload(BaseModel):
-    total_memories: int = 0
-    total_links: int = 0
-    average_degree: float = 0.0
-    orphan_count: int = 0
-    orphan_rate: float = 0.0
-    graph_supported_count: int = 0
-    graph_supported_rate: float = 0.0
-    link_type_counts: dict[str, int] = Field(default_factory=dict)
-
-
-class MemoryLifecyclePayload(BaseModel):
-    by_status: dict[str, int] = Field(default_factory=dict)
-    by_type: dict[str, int] = Field(default_factory=dict)
-    total_content_bytes: int = 0
-    median_content_bytes: float = 0.0
-    cold_memory_count: int = 0
-    cold_memory_rate: float = 0.0
-    never_surfaced_count: int = 0
-    stale_count: int = 0
-    degraded_count: int = 0
-
-
-class SearchQualityPayload(BaseModel):
-    semantic_enabled: bool = False
-    degraded: bool = False
-    fallback_count: int = 0
-    rebuild_count: int = 0
-    graph_supported_count: int = 0
-    graph_supported_rate: float = 0.0
-    never_surfaced_count: int = 0
-    last_error: str | None = None
-
-
 class NerdProviderPolicyTaskPayload(BaseModel):
     task_name: str
     route_exhaustion_count: int = 0
@@ -1019,10 +979,6 @@ class NerdMetricsPayload(BaseModel):
     quality_drilldown: NerdQualityDrilldownPayload = Field(default_factory=NerdQualityDrilldownPayload)
     quality_remediation: NerdQualityRemediationPayload = Field(default_factory=NerdQualityRemediationPayload)
     retrieval: NerdRetrievalPayload = Field(default_factory=NerdRetrievalPayload)
-    queue_snapshot: QueueSnapshotPayload = Field(default_factory=QueueSnapshotPayload)
-    graph_topology: GraphTopologyPayload = Field(default_factory=GraphTopologyPayload)
-    memory_lifecycle: MemoryLifecyclePayload = Field(default_factory=MemoryLifecyclePayload)
-    search_quality: SearchQualityPayload = Field(default_factory=SearchQualityPayload)
     curation: CurationMetricsPayload = Field(default_factory=CurationMetricsPayload)
 
 

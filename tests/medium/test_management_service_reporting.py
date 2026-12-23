@@ -111,9 +111,6 @@ def test_management_service_reporting_handles_empty_store(monkeypatch: pytest.Mo
     assert overview.top_read_memories_active == []
     assert overview.tasks.by_status == {}
     assert overview.tasks.failed_count == 0
-    assert nerd_metrics.graph_topology.total_memories == 0
-    assert nerd_metrics.graph_topology.total_links == 0
-    assert nerd_metrics.memory_lifecycle.by_status == {}
     assert nerd_metrics.composition.by_workspace == []
     assert nerd_metrics.composition.by_tag == []
     assert nerd_metrics.composition.by_content_tag == []
@@ -441,16 +438,13 @@ def test_management_service_nerd_metrics_accepts_global_and_workspace_overrides(
         now=100.0,
     )
 
-    assert default_metrics.graph_topology.total_memories == 1
     assert [(item.key, item.count) for item in default_metrics.composition.by_workspace] == [("workspace-a", 1)]
 
-    assert global_metrics.graph_topology.total_memories == 2
     assert [(item.key, item.count) for item in global_metrics.composition.by_workspace] == [
         ("workspace-a", 1),
         ("workspace-b", 1),
     ]
 
-    assert workspace_override_metrics.graph_topology.total_memories == 1
     assert [(item.key, item.count) for item in workspace_override_metrics.composition.by_workspace] == [("workspace-b", 1)]
 
 
@@ -612,48 +606,6 @@ def test_management_service_classifies_provenance_process_tags_and_splits_compos
         ("memory-operating-model", 1),
         ("other", 8),
     ]
-
-
-def test_management_service_graph_topology_counts_cross_workspace_links(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    runtime = _runtime(monkeypatch, tmp_path)
-    repository = runtime.repository
-
-    source = repository.create_memory(
-        title="Workspace A dependency",
-        content="Depends on a global/shared fact.",
-        workspace_ids=["workspace-a"],
-        memory_type="fact",
-    )
-    target = repository.create_memory(
-        title="Workspace B dependency target",
-        content="Target memory in another workspace.",
-        workspace_ids=["workspace-b"],
-        memory_type="fact",
-    )
-    assert source is not None and target is not None
-    repository.add_link(source.id, target.id, "DEPENDS_ON", "Cross-workspace dependency")
-
-    scoped_a = ManagementService(replace(runtime, workspace_id="workspace-a"), _controller()).get_nerd_metrics(window_hours=24, bucket_minutes=60, now=100.0)
-    scoped_b = ManagementService(replace(runtime, workspace_id="workspace-b"), _controller()).get_nerd_metrics(window_hours=24, bucket_minutes=60, now=100.0)
-    global_metrics = ManagementService(replace(runtime, workspace_id=None), _controller()).get_nerd_metrics(window_hours=24, bucket_minutes=60, now=100.0)
-
-    assert scoped_a.graph_topology.total_memories == 1
-    assert scoped_a.graph_topology.total_links == 1
-    assert scoped_a.graph_topology.average_degree == 1.0
-    assert scoped_a.graph_topology.orphan_count == 0
-    assert scoped_a.graph_topology.link_type_counts == {"DEPENDS_ON": 1}
-
-    assert scoped_b.graph_topology.total_memories == 1
-    assert scoped_b.graph_topology.total_links == 1
-    assert scoped_b.graph_topology.average_degree == 1.0
-    assert scoped_b.graph_topology.orphan_count == 0
-    assert scoped_b.graph_topology.link_type_counts == {"DEPENDS_ON": 1}
-
-    assert global_metrics.graph_topology.total_memories == 2
-    assert global_metrics.graph_topology.total_links == 1
-    assert global_metrics.graph_topology.average_degree == 1.0
-    assert global_metrics.graph_topology.graph_supported_count == 1
-    assert global_metrics.graph_topology.link_type_counts == {"DEPENDS_ON": 1}
 
 
 def test_management_service_analytics_handles_zero_duration_rows_and_zero_window(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -1363,7 +1315,6 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
     overview = service.get_overview()
     detail = service.get_memory_detail(primary.id)
     health = service.get_health()
-    nerd_metrics = service.get_nerd_metrics(window_hours=24, bucket_minutes=60, now=time.time())
     filtered_logs = service.list_logs(query="daemon", source="daemon")
     summary = service.summarize_logs(source="daemon")
     prune_result = service.prune_logs(max_runtime_logs=1, max_log_age_days=30)
@@ -1413,15 +1364,6 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
     assert health.search.background_repair_wait_seconds == 5.0
     assert health.search.queued_repair_backlog_count == 0
     assert health.search.running_repair_count == 0
-    assert nerd_metrics.graph_topology.total_memories == 2
-    assert nerd_metrics.graph_topology.total_links == 1
-    assert nerd_metrics.graph_topology.link_type_counts == {"SUPERSEDES": 1}
-    assert nerd_metrics.graph_topology.orphan_rate == 0.0
-    assert nerd_metrics.memory_lifecycle.by_status == {"active": 1, "stale": 1}
-    assert nerd_metrics.memory_lifecycle.by_type == {"plan": 2}
-    assert nerd_metrics.memory_lifecycle.cold_memory_count == 0
-    assert nerd_metrics.search_quality.semantic_enabled is False
-    assert nerd_metrics.search_quality.graph_supported_rate == 0.0
 
 
 def test_management_service_can_cancel_running_task_and_list_conversations(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -1519,29 +1461,6 @@ def test_management_service_lists_reconciled_terminal_conversation_status(monkey
     assert conversations.conversations[0].request_id == "req-terminal"
     assert conversations.conversations[0].status == "error"
     assert conversations.conversations[0].error_text == "Provider subprocess 2222 exited unexpectedly"
-
-
-def test_management_service_ignores_scheduled_tasks_for_oldest_runnable_age(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    runtime = _runtime(monkeypatch, tmp_path)
-    task_queue = runtime.task_queue
-    ctx = replace(
-        runtime,
-        workspace_id="workspace-a",
-    )
-    service = ManagementService(ctx, cast(ManagementControllerPort, SimpleNamespace(has_runtime=True, client_count=1)))
-
-    task_queue.enqueue(
-        "ingest-system1",
-        task_id="scheduled-only",
-        workspace_id="workspace-a",
-        available_at=time.time() + 500.0,
-    )
-
-    nerd_metrics = service.get_nerd_metrics(window_hours=24, bucket_minutes=60, now=time.time())
-
-    assert nerd_metrics.queue_snapshot.runnable_count == 0
-    assert nerd_metrics.queue_snapshot.scheduled_count == 1
-    assert nerd_metrics.queue_snapshot.oldest_age_seconds == 0.0
 
 
 def test_management_service_operator_health_snapshot_aggregates_recent_signals(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -340,22 +340,13 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert "retrieval" in nerd_metrics
         assert "curation" in nerd_metrics
         assert nerd_metrics["curation"]["verified_yield"] == 0.0
-        assert nerd_metrics["graph_topology"]["total_memories"] == 3
-        assert nerd_metrics["graph_topology"]["total_links"] == 1
-        assert nerd_metrics["graph_topology"]["link_type_counts"] == {"SUPERSEDES": 1}
-        assert global_nerd_metrics["graph_topology"]["total_memories"] == 3
         assert global_nerd_metrics["composition"]["by_workspace"] == [
             {"key": seed_runtime.workspace_id, "label": seed_runtime.workspace_id, "count": 2},
             {"key": "workspace-b", "label": "workspace-b", "count": 1},
         ]
-        assert workspace_override_nerd_metrics["graph_topology"]["total_memories"] == 1
         assert workspace_override_nerd_metrics["composition"]["by_workspace"] == [
             {"key": "workspace-b", "label": "workspace-b", "count": 1}
         ]
-        assert nerd_metrics["memory_lifecycle"]["by_status"]["active"] == 2
-        assert nerd_metrics["memory_lifecycle"]["by_status"]["stale"] == 1
-        assert nerd_metrics["memory_lifecycle"]["by_type"] == {"fact": 1, "plan": 2}
-        assert nerd_metrics["memory_lifecycle"]["cold_memory_count"] == 2
         assert nerd_metrics["composition"]["by_workspace"] == [
             {"key": seed_runtime.workspace_id, "label": seed_runtime.workspace_id, "count": 2},
             {"key": "workspace-b", "label": "workspace-b", "count": 1},
@@ -373,7 +364,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert nerd_metrics["retrieval"]["top_read_memories"][0]["memory_id"] == primary.id
         assert nerd_metrics["retrieval"]["top_read_memories"][0]["read_count"] == 2
         assert nerd_metrics["retrieval"]["top_search_memories"][0]["memory_id"] == primary.id
-        assert nerd_metrics["search_quality"]["semantic_enabled"] is True
         assert prune_logs["deleted"] == 0
         assert repair_search["rebuilt"] is True
         sample_run = next(agent for agent in overview["agent_runs"] if agent["task_name"] == "memory-curator")

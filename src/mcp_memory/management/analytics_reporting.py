@@ -3,7 +3,6 @@ from __future__ import annotations
 import time
 from collections import Counter
 from dataclasses import dataclass, field
-from statistics import median
 
 from mcp_memory.config import ModelPrice
 from mcp_memory.core.ports import SearchHealthPort
@@ -14,16 +13,11 @@ from mcp_memory.management.analytics_quality import (
     build_quality_remediation,
 )
 from mcp_memory.management.analytics_retrieval import build_retrieval_analytics
-from mcp_memory.management.health_reporting import build_search_health
 from mcp_memory.management.models import (
-    GraphTopologyPayload,
-    MemoryLifecyclePayload,
     NerdCompositionPayload,
     NerdCountBucketPayload,
     NerdMetricsPayload,
     QueueDiagnosticPayload,
-    QueueSnapshotPayload,
-    SearchQualityPayload,
 )
 from mcp_memory.management.reporting_rows import (
     MaintenanceTaskRunRow,
@@ -39,7 +33,6 @@ from mcp_memory.management.reporting_rows import (
     list_provider_policy_event_rows_since,
     list_provider_usage_rows_since,
     list_runtime_log_rows_since,
-    list_scoped_link_rows,
     list_scoped_memory_rows,
     list_task_run_rows_since,
 )
@@ -173,20 +166,6 @@ def build_nerd_metrics(
 
     memory_rows = read_model.memory_rows
     retrieval_rows = read_model.retrieval_rows
-    queue_rows = read_model.queue_rows
-    runnable_queue_rows = [row for row in queue_rows if row.pending_state == "runnable"]
-    queue_snapshot = QueueSnapshotPayload(
-        runnable_count=len(runnable_queue_rows),
-        scheduled_count=sum(1 for row in queue_rows if row.pending_state == "scheduled"),
-        oldest_age_seconds=round(max((row.age_seconds for row in runnable_queue_rows), default=0.0), 4),
-    )
-    graph_topology = build_graph_topology(
-        db_manager,
-        workspace_id,
-        memory_rows=memory_rows,
-        query_adapter=query_adapter,
-    )
-    memory_lifecycle = build_memory_lifecycle(db_manager, workspace_id, memory_rows=memory_rows)
     composition = build_composition(memory_rows)
     quality_drilldown = build_quality_drilldown(memory_rows)
     quality_remediation = build_quality_remediation(
@@ -201,11 +180,6 @@ def build_nerd_metrics(
         cutoff=cutoff,
         generated_at=generated_at,
         bucket_seconds=bucket_seconds,
-    )
-    search_quality = build_search_quality(
-        search_health=build_search_health(relational_search, search_health=search_health),
-        graph_topology=graph_topology,
-        memory_lifecycle=memory_lifecycle,
     )
     curation = build_curation_metrics(
         db_manager,
@@ -223,102 +197,7 @@ def build_nerd_metrics(
         quality_drilldown=quality_drilldown,
         quality_remediation=quality_remediation,
         retrieval=retrieval,
-        queue_snapshot=queue_snapshot,
-        graph_topology=graph_topology,
-        memory_lifecycle=memory_lifecycle,
-        search_quality=search_quality,
         curation=curation,
-    )
-
-
-def build_graph_topology(
-    db_manager,
-    workspace_id: str | None,
-    *,
-    memory_rows=None,
-    query_adapter: ManagementQueryAdapter | None = None,
-) -> GraphTopologyPayload:
-    if memory_rows is None:
-        memory_rows = list_scoped_memory_rows(db_manager, workspace_id, query_adapter=query_adapter)
-    memory_ids = {row.id for row in memory_rows}
-    if not memory_ids:
-        return GraphTopologyPayload()
-
-    link_rows = list_scoped_link_rows(db_manager, workspace_id, memory_ids, query_adapter=query_adapter)
-    degree_by_memory = dict.fromkeys(memory_ids, 0)
-    support_by_memory: set[str] = set()
-    link_type_counts: dict[str, int] = {}
-
-    for row in link_rows:
-        link_type = row.link_type
-        link_type_counts[link_type] = link_type_counts.get(link_type, 0) + 1
-        source_id = row.source_id
-        target_id = row.target_id
-        if source_id in degree_by_memory:
-            degree_by_memory[source_id] += 1
-        if target_id in degree_by_memory:
-            degree_by_memory[target_id] += 1
-            if link_type in {"DEPENDS_ON", "AMENDS"}:
-                support_by_memory.add(target_id)
-
-    total_memories = len(memory_ids)
-    orphan_count = sum(1 for degree in degree_by_memory.values() if degree == 0)
-    total_links = len(link_rows)
-    average_degree = sum(degree_by_memory.values()) / total_memories
-    return GraphTopologyPayload(
-        total_memories=total_memories,
-        total_links=total_links,
-        average_degree=round(average_degree, 4),
-        orphan_count=orphan_count,
-        orphan_rate=round(orphan_count / total_memories, 4),
-        graph_supported_count=len(support_by_memory),
-        graph_supported_rate=round(len(support_by_memory) / total_memories, 4),
-        link_type_counts=link_type_counts,
-    )
-
-
-def build_memory_lifecycle(db_manager, workspace_id: str | None, *, memory_rows=None) -> MemoryLifecyclePayload:
-    if memory_rows is None:
-        memory_rows = list_scoped_memory_rows(db_manager, workspace_id)
-    if not memory_rows:
-        return MemoryLifecyclePayload()
-
-    by_status: dict[str, int] = {}
-    by_type: dict[str, int] = {}
-    content_sizes: list[int] = []
-    cold_memory_count = 0
-    never_surfaced_count = 0
-    stale_count = 0
-    degraded_count = 0
-
-    for row in memory_rows:
-        status = row.status
-        memory_type = row.memory_type
-        by_status[status] = by_status.get(status, 0) + 1
-        by_type[memory_type] = by_type.get(memory_type, 0) + 1
-
-        content_size = row.content_bytes
-        content_sizes.append(content_size)
-        if row.last_accessed_at is None:
-            cold_memory_count += 1
-        if row.last_surfaced_at is None:
-            never_surfaced_count += 1
-        if status == "stale":
-            stale_count += 1
-        if status == "degraded":
-            degraded_count += 1
-
-    total_memories = len(memory_rows)
-    return MemoryLifecyclePayload(
-        by_status=by_status,
-        by_type=by_type,
-        total_content_bytes=sum(content_sizes),
-        median_content_bytes=round(float(median(content_sizes)), 4) if content_sizes else 0.0,
-        cold_memory_count=cold_memory_count,
-        cold_memory_rate=round(cold_memory_count / total_memories, 4),
-        never_surfaced_count=never_surfaced_count,
-        stale_count=stale_count,
-        degraded_count=degraded_count,
     )
 
 
@@ -360,19 +239,6 @@ def build_composition(memory_rows) -> NerdCompositionPayload:
     )
 
 
-def build_search_quality(*, search_health, graph_topology: GraphTopologyPayload, memory_lifecycle: MemoryLifecyclePayload) -> SearchQualityPayload:
-    return SearchQualityPayload(
-        semantic_enabled=search_health.semantic_enabled,
-        degraded=search_health.degraded,
-        fallback_count=search_health.fallback_count,
-        rebuild_count=search_health.rebuild_count,
-        graph_supported_count=graph_topology.graph_supported_count,
-        graph_supported_rate=graph_topology.graph_supported_rate,
-        never_surfaced_count=memory_lifecycle.never_surfaced_count,
-        last_error=search_health.last_error,
-    )
-
-
 def is_provenance_process_tag(tag: str) -> bool:
     normalized = tag.strip().lower()
     if not normalized:
@@ -404,9 +270,3 @@ def _count_buckets(
     return [NerdCountBucketPayload(key=key, label=key, count=count) for key, count in ordered]
 
 
-def _prefer_nonzero_int(primary: int | None, fallback: int | None) -> int | None:
-    if primary is not None and primary > 0:
-        return primary
-    if fallback is not None and fallback > 0:
-        return fallback
-    return primary if primary is not None else fallback

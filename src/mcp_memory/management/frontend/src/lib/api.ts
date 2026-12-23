@@ -228,40 +228,6 @@ export interface NerdStat {
   unit: string | null;
 }
 
-export interface GraphTopology {
-  total_memories: number;
-  total_links: number;
-  average_degree: number;
-  orphan_count: number;
-  orphan_rate: number;
-  graph_supported_count: number;
-  graph_supported_rate: number;
-  link_type_counts: Record<string, number>;
-}
-
-export interface MemoryLifecycle {
-  by_status: Record<string, number>;
-  by_type: Record<string, number>;
-  total_content_bytes: number;
-  median_content_bytes: number;
-  cold_memory_count: number;
-  cold_memory_rate: number;
-  never_surfaced_count: number;
-  stale_count: number;
-  degraded_count: number;
-}
-
-export interface SearchQuality {
-  semantic_enabled: boolean;
-  degraded: boolean;
-  fallback_count: number;
-  rebuild_count: number;
-  graph_supported_count: number;
-  graph_supported_rate: number;
-  never_surfaced_count: number;
-  last_error: string | null;
-}
-
 export interface CountBucket {
   key: string;
   label: string;
@@ -487,18 +453,10 @@ export interface NerdMetricsResponse {
   generated_at: number;
   window_hours: number;
   bucket_minutes: number;
-  queue_snapshot: {
-    runnable_count: number;
-    scheduled_count: number;
-    oldest_age_seconds: number;
-  };
-  graph_topology: GraphTopology;
-  memory_lifecycle: MemoryLifecycle;
   composition: Composition;
   quality_drilldown: QualityDrilldown;
   quality_remediation: QualityRemediation;
   retrieval: RetrievalMetrics;
-  search_quality: SearchQuality;
   curation: CurationMetricsPayload;
 }
 
