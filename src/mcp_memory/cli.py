@@ -203,7 +203,7 @@ def _resolve_stash_content(text_parts: tuple[str, ...]) -> str:
     if inline_text:
         return inline_text
 
-    stdin_text = click.get_text_stream("stdin").read().strip()
+    stdin_text = sys.stdin.read().strip()
     if stdin_text:
         return stdin_text
 
