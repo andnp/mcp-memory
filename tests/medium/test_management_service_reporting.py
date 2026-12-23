@@ -792,7 +792,6 @@ def test_management_service_analytics_handles_zero_duration_rows_and_zero_window
     assert compaction_yield.delta_per_completed_run == 2.0
     assert compaction_yield.lines_per_completed_run == 7.0
     assert nerd_metrics.lifecycle_trends.status_events == []
-    assert any(stat.key == "provider_failure_rate" and stat.value == 0.5 for stat in nerd_metrics.stats)
 
     assert zero_window_metrics.agent_throughput == []
     assert zero_window_metrics.provider_latency == []
@@ -800,8 +799,6 @@ def test_management_service_analytics_handles_zero_duration_rows_and_zero_window
     assert zero_window_metrics.lifecycle_trends.status_events == []
     assert zero_window_metrics.growth_dynamics.top_tag_trends == []
     assert zero_window_metrics.maintenance_summary.by_family == []
-    assert any(stat.key == "runs_last_window" and stat.value == 0.0 for stat in zero_window_metrics.stats)
-    assert any(stat.key == "provider_calls_last_window" and stat.value == 0.0 for stat in zero_window_metrics.stats)
 
 
 def test_management_service_nerd_metrics_additive_trends_and_maintenance_summary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -1011,13 +1008,7 @@ def test_management_service_nerd_metrics_surface_memory_quality_signals(monkeypa
     service = ManagementService(replace(runtime, workspace_id="workspace-a"), _controller())
 
     nerd_metrics = service.get_nerd_metrics(window_hours=24, bucket_minutes=60, now=now)
-    stats = {stat.key: stat.value for stat in nerd_metrics.stats}
 
-    assert stats["trace_like_memory_count"] == 1.0
-    assert stats["generic_summary_count"] == 1.0
-    assert stats["untagged_observation_count"] == 1.0
-    assert stats["untagged_observation_rate"] == 1.0
-    assert stats["oversized_memory_count"] == 1.0
 
     quality_signal_keys = [series.key for series in nerd_metrics.lifecycle_trends.quality_signals]
     assert quality_signal_keys == [
@@ -1729,8 +1720,6 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
     assert provider_policy_provider.top_task_name == "memory-curator"
     assert provider_policy_provider.top_reason_code == "provider_quota_exhausted"
     assert provider_policy_provider.active_admission_reason == "provider_quota_exhausted"
-    assert any(stat.key == "orphan_rate" for stat in nerd_metrics.stats)
-    assert any(stat.key == "total_tokens_last_day" and stat.value == 13.0 for stat in nerd_metrics.stats)
 
 
 def test_management_service_can_cancel_running_task_and_list_conversations(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

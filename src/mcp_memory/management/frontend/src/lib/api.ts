@@ -671,7 +671,6 @@ export interface NerdMetricsResponse {
   generated_at: number;
   window_hours: number;
   bucket_minutes: number;
-  stats: NerdStat[];
   queue_snapshot: {
     runnable_count: number;
     scheduled_count: number;

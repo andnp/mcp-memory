@@ -1184,7 +1184,6 @@ class NerdMetricsPayload(BaseModel):
     generated_at: float
     window_hours: int
     bucket_minutes: int
-    stats: list[NerdStatPayload] = Field(default_factory=list)
     composition: NerdCompositionPayload = Field(default_factory=NerdCompositionPayload)
     distributions: NerdDistributionsPayload = Field(default_factory=NerdDistributionsPayload)
     timelines: NerdTimelinesPayload = Field(default_factory=NerdTimelinesPayload)

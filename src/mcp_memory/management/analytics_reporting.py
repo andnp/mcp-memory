@@ -14,14 +14,13 @@ from mcp_memory.management.analytics_maintenance import build_maintenance_summar
 from mcp_memory.management.analytics_provider_policy import build_provider_policy_rollups
 from mcp_memory.management.analytics_quality import (
     _build_backlog_series,
-    build_memory_quality_signals,
     build_quality_drilldown,
     build_quality_remediation,
     build_quality_signal_series,
 )
 from mcp_memory.management.analytics_retrieval import build_retrieval_analytics
 from mcp_memory.management.analytics_throughput import build_nerd_metrics_throughput_rollups
-from mcp_memory.management.health_reporting import build_execution_attempt_health, build_search_health
+from mcp_memory.management.health_reporting import build_search_health
 from mcp_memory.management.models import (
     GraphTopologyPayload,
     MaintenanceEventPayload,
@@ -36,7 +35,6 @@ from mcp_memory.management.models import (
     NerdMaintenancePayload,
     NerdMetricsPayload,
     NerdShareSeriesPayload,
-    NerdStatPayload,
     NerdTimeCountBucketPayload,
     NerdTimelinesPayload,
     NerdTimeShareBucketPayload,
@@ -55,7 +53,6 @@ from mcp_memory.management.reporting_rows import (
     TaskResultView,
     TaskRunRow,
     build_queue_diagnostics,
-    fetch_running_task_attempt_rows,
     list_maintenance_task_run_rows_since,
     list_memory_tool_event_rows_since,
     list_provider_policy_event_rows_since,
@@ -235,16 +232,6 @@ def build_nerd_metrics(
         scheduled_count=sum(1 for row in queue_rows if row.pending_state == "scheduled"),
         oldest_age_seconds=round(max((row.age_seconds for row in runnable_queue_rows), default=0.0), 4),
     )
-    execution_attempt_health = build_execution_attempt_health(
-        db_manager,
-        stale_after_seconds=60.0,
-        now=generated_at,
-        fetch_running_attempt_rows=lambda manager: fetch_running_task_attempt_rows(
-            manager,
-            query_adapter=query_adapter,
-        ),
-    )
-
     graph_topology = build_graph_topology(
         db_manager,
         workspace_id,
@@ -254,7 +241,6 @@ def build_nerd_metrics(
     memory_lifecycle = build_memory_lifecycle(db_manager, workspace_id, memory_rows=memory_rows)
     composition = build_composition(memory_rows)
     distributions = build_distributions(memory_rows, generated_at=generated_at)
-    quality_signals = build_memory_quality_signals(memory_rows)
     timelines = build_timelines(
         memory_rows,
         cutoff=cutoff,
@@ -328,93 +314,11 @@ def build_nerd_metrics(
         now=generated_at,
         query_adapter=query_adapter,
     )
-    input_tokens_last_day = sum(row.input_tokens_last_day for row in provider_usage)
-    output_tokens_last_day = sum(row.output_tokens_last_day for row in provider_usage)
-    total_tokens_last_day = sum(row.total_tokens_last_day for row in provider_usage)
-
-    stats = [
-        NerdStatPayload(key="queue_oldest_age", label="Oldest runnable age", value=queue_snapshot.oldest_age_seconds, unit="s"),
-        NerdStatPayload(key="running_task_count", label="Running tasks", value=float(execution_attempt_health.running_task_count), unit="count"),
-        NerdStatPayload(key="running_attempt_count", label="Running execution attempts", value=float(execution_attempt_health.running_attempt_count), unit="count"),
-        NerdStatPayload(key="fresh_attempt_count", label="Fresh execution attempts", value=float(execution_attempt_health.fresh_attempt_count), unit="count"),
-        NerdStatPayload(key="stale_attempt_count", label="Stale execution attempts", value=float(execution_attempt_health.stale_attempt_count), unit="count"),
-        NerdStatPayload(key="missing_attempt_count", label="Missing execution attempts", value=float(execution_attempt_health.missing_attempt_count), unit="count"),
-        NerdStatPayload(key="dead_attempt_subprocess_count", label="Dead attempt subprocesses", value=float(execution_attempt_health.dead_subprocess_count), unit="count"),
-        NerdStatPayload(key="runs_last_window", label="Runs in window", value=float(len(task_rows)), unit="runs"),
-        NerdStatPayload(key="failed_runs_last_window", label="Failed runs in window", value=float(sum(1 for row in task_rows if row.status == "failed")), unit="runs"),
-        NerdStatPayload(key="provider_calls_last_window", label="Provider calls in window", value=float(len(provider_rows)), unit="calls"),
-        NerdStatPayload(key="provider_failures_last_window", label="Provider failures in window", value=float(throughput_rollups.provider_failures), unit="calls"),
-        NerdStatPayload(key="provider_skips_last_window", label="Provider skips in window", value=float(throughput_rollups.provider_skips), unit="calls"),
-        NerdStatPayload(key="provider_p95_latency", label="Provider p95 latency", value=round(throughput_rollups.provider_p95_latency, 4), unit="s"),
-        NerdStatPayload(key="provider_failure_rate", label="Provider failure rate", value=round(throughput_rollups.provider_failure_rate, 4), unit="pct"),
-        NerdStatPayload(key="provider_skip_rate", label="Provider skip rate", value=round(throughput_rollups.provider_skip_rate, 4), unit="pct"),
-        NerdStatPayload(key="provider_call_count", label="Provider calls attributed to work", value=float(throughput_rollups.provider_call_count), unit="calls"),
-        NerdStatPayload(
-            key="input_tokens_last_day",
-            label="Input tokens last 24h",
-            value=float(input_tokens_last_day),
-            unit="tokens",
-        ),
-        NerdStatPayload(
-            key="output_tokens_last_day",
-            label="Output tokens last 24h",
-            value=float(output_tokens_last_day),
-            unit="tokens",
-        ),
-        NerdStatPayload(
-            key="total_tokens_last_day",
-            label="Total tokens last 24h",
-            value=float(total_tokens_last_day),
-            unit="tokens",
-        ),
-        NerdStatPayload(
-            key="work_items_per_provider_call",
-            label="Work items per provider call",
-            value=(
-                0.0
-                if throughput_rollups.provider_call_count <= 0
-                else round(
-                    throughput_rollups.provider_claimed_work_item_count / throughput_rollups.provider_call_count,
-                    4,
-                )
-            ),
-            unit="ratio",
-        ),
-        NerdStatPayload(
-            key="mutations_per_provider_call",
-            label="Mutations per provider call",
-            value=(
-                0.0
-                if throughput_rollups.provider_call_count <= 0
-                else round(throughput_rollups.provider_mutations / throughput_rollups.provider_call_count, 4)
-            ),
-            unit="ratio",
-        ),
-        NerdStatPayload(
-            key="tool_calls_per_provider_call",
-            label="Tool calls per provider call",
-            value=(
-                0.0
-                if throughput_rollups.provider_call_count <= 0
-                else round(throughput_rollups.provider_tool_calls / throughput_rollups.provider_call_count, 4)
-            ),
-            unit="ratio",
-        ),
-        NerdStatPayload(key="orphan_rate", label="Orphan rate", value=round(graph_topology.orphan_rate, 4), unit="pct"),
-        NerdStatPayload(key="cold_memory_rate", label="Cold memory rate", value=round(memory_lifecycle.cold_memory_rate, 4), unit="pct"),
-        NerdStatPayload(key="search_fallback_count", label="Search fallback count", value=float(search_quality.fallback_count), unit="count"),
-        NerdStatPayload(key="trace_like_memory_count", label="Trace-like memories", value=float(quality_signals.trace_like_memory_count), unit="count"),
-        NerdStatPayload(key="generic_summary_count", label="Generic summaries", value=float(quality_signals.generic_summary_count), unit="count"),
-        NerdStatPayload(key="untagged_observation_count", label="Untagged observations", value=float(quality_signals.untagged_observation_count), unit="count"),
-        NerdStatPayload(key="untagged_observation_rate", label="Untagged observation rate", value=round(quality_signals.untagged_observation_rate, 4), unit="pct"),
-        NerdStatPayload(key="oversized_memory_count", label="Oversized memories", value=float(quality_signals.oversized_memory_count), unit="count"),
-    ]
 
     return NerdMetricsPayload(
         generated_at=generated_at,
         window_hours=window_hours,
         bucket_minutes=bucket_minutes,
-        stats=stats,
         composition=composition,
         distributions=distributions,
         timelines=timelines,

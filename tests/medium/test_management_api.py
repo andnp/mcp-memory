@@ -334,7 +334,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert logs["logs"][0]["source"] == "daemon"
         assert log_summary["total"] == 1
         assert log_summary["by_level"] == {"INFO": 1}
-        assert nerd_metrics["stats"]
         assert "composition" in nerd_metrics
         assert "distributions" in nerd_metrics
         assert "timelines" in nerd_metrics
@@ -350,13 +349,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert nerd_metrics["curation"]["verified_yield"] == 0.0
         assert nerd_metrics["agent_throughput"]
         assert nerd_metrics["provider_latency"]
-        assert any(stat["key"] == "provider_p95_latency" for stat in nerd_metrics["stats"])
-        assert any(stat["key"] == "running_attempt_count" for stat in nerd_metrics["stats"])
-        assert any(stat["key"] == "stale_attempt_count" for stat in nerd_metrics["stats"])
-        assert any(stat["key"] == "provider_call_count" and stat["value"] == 1.0 for stat in nerd_metrics["stats"])
-        assert any(stat["key"] == "work_items_per_provider_call" and stat["value"] == 3.0 for stat in nerd_metrics["stats"])
-        assert any(stat["key"] == "mutations_per_provider_call" and stat["value"] == 4.0 for stat in nerd_metrics["stats"])
-        assert any(stat["key"] == "tool_calls_per_provider_call" and stat["value"] == 6.0 for stat in nerd_metrics["stats"])
         assert nerd_metrics["graph_topology"]["total_memories"] == 3
         assert nerd_metrics["graph_topology"]["total_links"] == 1
         assert nerd_metrics["graph_topology"]["link_type_counts"] == {"SUPERSEDES": 1}
