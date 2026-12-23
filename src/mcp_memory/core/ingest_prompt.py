@@ -33,7 +33,8 @@ Decide every thought exactly once. Actions:
   holds, plus the correction. Otherwise leave it out.
 - create: the default for anything durable. One focused finding, decision, anomaly or
   lesson. Give title, summary (the conclusion itself, not "Covers ..."), content,
-  3-6 tags and memory_type (observation|fact|plan|reflection).
+  3-6 tags and memory_type (observation|fact|plan|reflection). Use tags the
+  candidates already have where they fit; add a new tag only when none does.
 
 Put thoughts that only make sense together, or say the same thing, in one decision
 through entry_ids. Do not merge unrelated topics.

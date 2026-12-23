@@ -26,7 +26,8 @@ searching for it is clearly better off.
 - keep: already focused and findable, or you are unsure. Give reason.
 - rewrite: same single subject, but title or summary is vague, or routine
   progress residue buries the durable point. Return the COMPLETE new title,
-  summary, content and tags. They replace the old ones.
+  summary, content and tags. They replace the old ones. Keep to tags shown in
+  MEMORIES where they fit; add a new tag only when none does.
 - merge: only when the memories state the SAME specific finding, decision or
   fact. Sharing a project, component, branch, experiment series or topic is
   not enough; keep them. Give the canonical memory_ref, the source_refs, and
