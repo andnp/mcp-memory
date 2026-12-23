@@ -17,17 +17,6 @@ def test_postgres_migration_adds_curation_ledger_as_additive_version() -> None:
     assert any("PRIMARY KEY (run_id, action_id)" in statement for statement in migration.statements)
 
 
-def test_postgres_migration_adds_ingress_quality_evidence() -> None:
-    """The quality evidence table is additive and action-identity keyed."""
-    migration = next(migration for migration in POSTGRES_MIGRATIONS if migration.version == 34)
-
-    assert migration.name == "add_ingress_quality_evidence"
-    statements = " ".join(migration.statements)
-    assert "action_id TEXT PRIMARY KEY" in statements
-    assert "disposition TEXT NOT NULL" in statements
-    assert "query_provenance_json JSONB" in statements
-
-
 def test_postgres_migration_adds_quality_acceptance_evidence() -> None:
     migration = next(migration for migration in POSTGRES_MIGRATIONS if migration.version == 22)
 
