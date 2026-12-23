@@ -8,7 +8,6 @@ rules for ``update_memory``/``create_memory``.
 
 from __future__ import annotations
 
-import re
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -231,13 +230,6 @@ def normalized_values(value: object, fallback: Sequence[str]) -> list[str]:
     if not isinstance(source, Sequence) or isinstance(source, (str, bytes)):
         raise ValueError("collection value expected")
     return sorted({str(item).strip() for item in source if str(item).strip()}, key=lambda item: item.encode("utf-8"))
-
-
-def normalize_link_type(link_type: str) -> str:
-    normalized = re.sub(r"[\s-]+", "_", link_type.strip()).upper()
-    if not normalized:
-        raise ValueError("link_type must be non-empty")
-    return normalized
 
 
 def link_token_key(key: str) -> tuple[str, str, str] | None:
@@ -505,7 +497,6 @@ __all__ = [
     "link_mapping",
     "link_token_key",
     "local_memory_ids",
-    "normalize_link_type",
     "normalize_result",
     "normalized_values",
     "prepare_memory_create",

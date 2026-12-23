@@ -35,14 +35,14 @@ Current behavior:
 - lineage is primarily surfaced through reads, not through standalone graph-management tools
 
 ## 3. Current Typed Link Use Cases
-Common active link types include:
-- `SUPERSEDES`
+Every link has one of these types; the code and the database reject any other:
+- `SUPERSEDES`: the source replaces the target, which search then hides
+- `AMENDS`: the source corrects or adds to the target
 - `DEPENDS_ON`
-- `REFERENCES`
 - `CONTRADICTS`
-- `EXTENDS`
-
-The system does not currently enforce a closed enum in the database layer, but clients should prefer stable uppercase relationship names.
+- `SUPPORTS`
+- `SPLIT_INTO`: from the original memory to one of its parts
+- `RELATED_TO`: any other relationship, explained in the link's context
 
 ## 4. Current Non-Goals
 The current runtime does **not** assume:
@@ -55,5 +55,4 @@ Possible future additions:
 - Graph Linker agent
 - Conflict Detector agent
 - lineage-specific UI affordances
-- stronger link-type normalization rules
 - recursive lineage traversal helpers

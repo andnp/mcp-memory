@@ -13,6 +13,9 @@ from mcp_memory.core.summaries import build_deterministic_summary
 
 VALID_MEMORY_TYPES = frozenset({"journal", "plan", "fact", "observation", "reflection"})
 VALID_MEMORY_STATUSES = frozenset({"active", "stale", "degraded", "archived"})
+VALID_LINK_TYPES = frozenset(
+    {"AMENDS", "CONTRADICTS", "DEPENDS_ON", "RELATED_TO", "SPLIT_INTO", "SUPERSEDES", "SUPPORTS"}
+)
 FTS_QUERY_TOKEN_PATTERN = re.compile(r"[a-zA-Z0-9_:-]+")
 MEMORY_REF_PREFIX = "mem-"
 _MEMORY_REF_PATTERN = re.compile(r"(?:mem-)?([1-9][0-9]*)\Z", re.IGNORECASE)
@@ -359,8 +362,16 @@ def _serialized_link_tuples(links: list[MemoryLink]) -> list[tuple[str, str, str
     )
 
 
+def normalize_link_type(link_type: str) -> str:
+    normalized = re.sub(r"[\s-]+", "_", link_type.strip()).upper()
+    if normalized not in VALID_LINK_TYPES:
+        raise ValueError(f"invalid link_type: {link_type!r}. Expected one of {sorted(VALID_LINK_TYPES)}")
+    return normalized
+
+
 __all__ = [
     "FTS_QUERY_TOKEN_PATTERN",
+    "VALID_LINK_TYPES",
     "VALID_MEMORY_STATUSES",
     "VALID_MEMORY_TYPES",
     "MemoryLink",
@@ -373,4 +384,5 @@ __all__ = [
     "RankedMemoryCandidate",
     "build_memory_summary",
     "build_read_cache_validation_token",
+    "normalize_link_type",
 ]

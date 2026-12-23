@@ -28,11 +28,11 @@ def test_reconcile_dangling_links_is_bounded_deterministic_and_idempotent(
             cursor.executemany(
                 "INSERT INTO links (source_id, target_id, type) VALUES (%s, %s, %s)",
                 [
-                    ("source", "missing-b", "RELATES"),
+                    ("source", "missing-b", "RELATED_TO"),
                     ("source", "missing-a", "SUPPORTS"),
                     ("missing-source", "source", "DEPENDS_ON"),
                     ("source", "archived", "AMENDS"),
-                    ("source", "ext:missing.txt", "REFERENCES"),
+                    ("source", "ext:missing.txt", "RELATED_TO"),
                 ],
             )
             cursor.execute("UPDATE memories SET status = 'archived' WHERE id = 'archived'")
@@ -48,7 +48,7 @@ def test_reconcile_dangling_links_is_bounded_deterministic_and_idempotent(
         "deleted_link_examples": [
             {"source_id": "missing-source", "target_id": "source", "type": "DEPENDS_ON"},
             {"source_id": "source", "target_id": "missing-a", "type": "SUPPORTS"},
-            {"source_id": "source", "target_id": "missing-b", "type": "RELATES"},
+            {"source_id": "source", "target_id": "missing-b", "type": "RELATED_TO"},
         ],
     }
     assert second == {"scanned": 0, "deleted": 0, "deleted_link_examples": []}

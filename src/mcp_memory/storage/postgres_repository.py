@@ -27,12 +27,12 @@ from mcp_memory.core.ports.memory import (
     RankedMemoryCandidate,
     build_memory_summary,
     build_read_cache_validation_token,
+    normalize_link_type,
     parse_memory_ref,
 )
 from mcp_memory.relational.record_helpers import (
     NormalizedMemoryRecord,
     hydrate_memory_record,
-    normalize_link_type,
     normalize_values,
     serialize_metadata,
     validate_memory_status,

@@ -18,7 +18,7 @@ from uuid import UUID, uuid4
 
 from mcp_memory.core.curation_identity import graph_token, link_token, record_token
 from mcp_memory.core.curation_models import CurationVerificationDescriptor
-from mcp_memory.core.ports.memory import MemoryLink, MemoryRecord
+from mcp_memory.core.ports.memory import MemoryLink, MemoryRecord, normalize_link_type
 from mcp_memory.curation_action_uow import (
     CurationActionError,
     CurationActionFatalError,
@@ -34,7 +34,6 @@ from mcp_memory.curation_action_uow import (
     field_of,
     link_mapping,
     local_memory_ids,
-    normalize_link_type,
     normalize_result,
     prepare_memory_create,
     prepare_memory_update,

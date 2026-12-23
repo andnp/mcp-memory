@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -68,13 +67,6 @@ def validate_memory_status(status: str) -> str:
 def validate_required_text(field_name: str, value: str) -> None:
     if not value:
         raise ValueError(f"{field_name} must be non-empty")
-
-
-def normalize_link_type(link_type: str) -> str:
-    normalized_link_type = re.sub(r"[\s-]+", "_", link_type.strip()).upper()
-    if not normalized_link_type:
-        raise ValueError("link_type must be non-empty")
-    return normalized_link_type
 
 
 def serialize_metadata(metadata: Mapping[str, object] | None) -> str:

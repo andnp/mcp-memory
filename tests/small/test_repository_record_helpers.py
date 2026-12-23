@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 
+from mcp_memory.core.ports.memory import normalize_link_type
 from mcp_memory.relational.record_helpers import (
     NormalizedMemoryRecord,
     hydrate_memory_record,
-    normalize_link_type,
     normalize_values,
     serialize_metadata,
     validate_memory_status,
@@ -24,6 +24,8 @@ def test_record_helpers_normalize_repository_values() -> None:
     assert validate_memory_type(" fact ") == "fact"
     assert validate_memory_status(" archived ") == "archived"
 
+    with pytest.raises(ValueError, match="invalid link_type: 'relates to'.*RELATED_TO"):
+        normalize_link_type("relates to")
     with pytest.raises(ValueError, match="title must be non-empty"):
         validate_required_text("title", "")
 

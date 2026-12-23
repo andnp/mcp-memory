@@ -382,7 +382,7 @@ def test_postgres_schema_upgrade_removes_skill_observations_and_review_table(pos
                     )
                 cursor.execute(
                     "INSERT INTO links (source_id, target_id, type, context) VALUES (%s, %s, %s, %s)",
-                    ("plain-memory", "skill-memory", "RELATED", ""),
+                    ("plain-memory", "skill-memory", "RELATED_TO", ""),
                 )
                 cursor.execute(
                     """

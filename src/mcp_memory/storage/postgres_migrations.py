@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from mcp_memory.utils.migration_runner import Migration, apply_migrations
 
-POSTGRES_SCHEMA_VERSION = 42
+POSTGRES_SCHEMA_VERSION = 43
 
 PostgresMigration = Migration
 
@@ -1181,6 +1181,73 @@ POSTGRES_MIGRATIONS = (
             WHERE document.memory_id = retagged.memory_id
             """,
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_tags_key ON tags(key)",
+        ),
+    ),
+    PostgresMigration(
+        version=43,
+        name="restrict_link_types",
+        statements=(
+            # Agents chose these names freely and used split-like names in both directions, so age decides:
+            # the older memory is the one that was split.
+            """
+            CREATE TEMP TABLE converted_links ON COMMIT DROP AS
+            SELECT
+                named.source_id AS old_source_id,
+                named.target_id AS old_target_id,
+                named.old_type,
+                named.type,
+                named.context,
+                target.id IS NOT NULL AND (
+                    named.old_type IN ('SUPERSEDED_BY', 'SUPPORTED_BY')
+                    OR (named.type = 'SPLIT_INTO' AND target.created_at < source.created_at)
+                ) AS reversed
+            FROM (
+                SELECT
+                    source_id,
+                    target_id,
+                    type AS old_type,
+                    CASE
+                        WHEN type IN (
+                            'SPLIT_INTO', 'SPLIT_FROM', 'SPLITS', 'SPLITS_INTO', 'SPLIT_INTO_CHILDREN',
+                            'SPLIT_INTO_FOCUSED_RECORDS', 'HAS_SPLIT_CHILD', 'DECOMPOSES_INTO', 'DECOMPOSED_FROM',
+                            'REFACTORED_INTO', 'PARENT_OF', 'CONTAINS', 'SOURCE'
+                        ) THEN 'SPLIT_INTO'
+                        WHEN type IN ('CONSOLIDATES', 'SUPERSEDED_BY') THEN 'SUPERSEDES'
+                        WHEN type IN ('SUPPORT', 'SUPPORTED_BY') THEN 'SUPPORTS'
+                        WHEN type IN ('REFINES', 'EXTENDS', 'QUALIFIES') THEN 'AMENDS'
+                        WHEN type IN ('OPERATIONAL_DEPENDENCY', 'POLICY_DEPENDENCY') THEN 'DEPENDS_ON'
+                        ELSE 'RELATED_TO'
+                    END AS type,
+                    CASE WHEN context = '' AND type <> 'SPLIT_INTO' THEN type ELSE context END AS context
+                FROM links
+                WHERE type NOT IN ('AMENDS', 'CONTRADICTS', 'DEPENDS_ON', 'RELATED_TO', 'SUPERSEDES', 'SUPPORTS')
+            ) AS named
+            JOIN memories AS source ON source.id = named.source_id
+            LEFT JOIN memories AS target ON target.id = named.target_id
+            """,
+            """
+            DELETE FROM links USING converted_links
+            WHERE links.source_id = converted_links.old_source_id
+              AND links.target_id = converted_links.old_target_id
+              AND links.type = converted_links.old_type
+            """,
+            """
+            INSERT INTO links (source_id, target_id, type, context)
+            SELECT
+                CASE WHEN reversed THEN old_target_id ELSE old_source_id END,
+                CASE WHEN reversed THEN old_source_id ELSE old_target_id END,
+                type,
+                context
+            FROM converted_links
+            ORDER BY old_type = type DESC, old_type
+            ON CONFLICT DO NOTHING
+            """,
+            "ALTER TABLE links DROP CONSTRAINT IF EXISTS links_type_check",
+            """
+            ALTER TABLE links ADD CONSTRAINT links_type_check CHECK (
+                type IN ('AMENDS', 'CONTRADICTS', 'DEPENDS_ON', 'RELATED_TO', 'SPLIT_INTO', 'SUPERSEDES', 'SUPPORTS')
+            )
+            """,
         ),
     ),
 )
