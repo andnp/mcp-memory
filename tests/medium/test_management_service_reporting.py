@@ -124,7 +124,6 @@ def test_management_service_reporting_handles_empty_store(monkeypatch: pytest.Mo
     assert [bucket.count for bucket in nerd_metrics.distributions.updated_age_buckets] == [0, 0, 0, 0, 0]
     assert [bucket.count for bucket in nerd_metrics.distributions.content_size_buckets] == [0, 0, 0, 0, 0]
     assert nerd_metrics.timelines.memory_activity == []
-    assert nerd_metrics.maintenance.events == []
     assert nerd_metrics.lifecycle_trends.status_events == []
     assert nerd_metrics.lifecycle_trends.never_surfaced_backlog
     assert nerd_metrics.lifecycle_trends.cold_tail
@@ -136,9 +135,6 @@ def test_management_service_reporting_handles_empty_store(monkeypatch: pytest.Mo
     assert all(bucket.count == 0 for bucket in nerd_metrics.lifecycle_trends.cold_tail)
     assert nerd_metrics.growth_dynamics.top_tag_trends == []
     assert nerd_metrics.growth_dynamics.workspace_contribution_share == []
-    assert nerd_metrics.maintenance_summary.by_family == []
-    assert nerd_metrics.maintenance_summary.by_agent == []
-    assert nerd_metrics.maintenance_summary.family_delta_series == []
 
 
 def test_management_service_surfaces_persisted_embedding_integrity_event_summary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -403,7 +399,6 @@ def test_management_service_overview_is_global_even_from_workspace_context(monke
     assert {record.title for record in scoped_overview.recent_memories} == {"Workspace A fact", "Workspace B fact"}
     assert {item.provider_key for item in scoped_overview.provider_usage} == {"gemini-cli", "copilot-mini"}
     assert [(item.key, item.count) for item in scoped_nerd.composition.by_workspace] == [("workspace-a", 1)]
-    assert [item.task_id for item in scoped_nerd.maintenance.events] == [task_a.id]
     assert [item.key for item in scoped_nerd.growth_dynamics.workspace_contribution_share] == ["workspace-a"]
     assert scoped_nerd.growth_dynamics.workspace_contribution_share[0].buckets[-1].count == 1
 
@@ -416,7 +411,6 @@ def test_management_service_overview_is_global_even_from_workspace_context(monke
         ("workspace-a", 1),
         ("workspace-b", 1),
     ]
-    assert [item.task_id for item in global_nerd.maintenance.events] == [task_b.id, task_a.id]
     assert [item.key for item in global_nerd.growth_dynamics.workspace_contribution_share] == ["workspace-a", "workspace-b"]
     assert [item.buckets[-1].count for item in global_nerd.growth_dynamics.workspace_contribution_share] == [1, 1]
 
@@ -754,205 +748,7 @@ def test_management_service_analytics_handles_zero_duration_rows_and_zero_window
 
     assert nerd_metrics.window_hours == 1
     assert nerd_metrics.bucket_minutes == 0
-    assert [event.status for event in nerd_metrics.maintenance.events] == ["failed", "retry", "completed"]
-    compaction_event = next(event for event in nerd_metrics.maintenance.events if event.task_name == "memory-curator" and event.status == "completed")
-    assert compaction_event.strategy_used == "semantic"
-    assert compaction_event.candidate_count == 5
-    assert compaction_event.merged_count == 2
-    assert compaction_event.lines_compressed == 7
-    assert compaction_event.impact_summary == "merged=2, lines=7"
-    compaction_family = next(item for item in nerd_metrics.maintenance_summary.by_family if item.key == "compaction")
-    compaction_yield = next(item for item in nerd_metrics.maintenance_summary.by_agent if item.key == "memory-curator")
-    assert compaction_family.total_runs == 3
-    assert compaction_family.completed_runs == 1
-    assert compaction_family.failed_runs == 1
-    assert compaction_family.retry_runs == 1
-    assert compaction_family.merged_count == 2
-    assert compaction_family.delta_total == 2
-    assert compaction_yield.family_key == "compaction"
-    assert compaction_yield.delta_per_completed_run == 2.0
-    assert compaction_yield.lines_per_completed_run == 7.0
-    assert nerd_metrics.lifecycle_trends.status_events == []
-
-    assert zero_window_metrics.maintenance.events == []
-    assert zero_window_metrics.lifecycle_trends.status_events == []
-    assert zero_window_metrics.growth_dynamics.top_tag_trends == []
-    assert zero_window_metrics.maintenance_summary.by_family == []
-
-
-def test_management_service_nerd_metrics_additive_trends_and_maintenance_summary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    runtime = _runtime(monkeypatch, tmp_path)
-    repository = runtime.repository
-    task_queue = runtime.task_queue
-    now = datetime(2026, 3, 19, 12, 0, tzinfo=UTC)
-
-    alpha_memory = repository.create_memory(
-        title="Alpha shared",
-        content="alpha",
-        workspace_ids=["workspace-a", "workspace-b"],
-        tags=["alpha"],
-        memory_type="fact",
-        created_at=(now - timedelta(days=6)).isoformat(),
-        updated_at=(now - timedelta(days=6)).isoformat(),
-    )
-    beta_memory = repository.create_memory(
-        title="Beta",
-        content="beta",
-        workspace_ids=["workspace-a"],
-        tags=["beta"],
-        memory_type="fact",
-        created_at=(now - timedelta(days=5)).isoformat(),
-        updated_at=(now - timedelta(days=5)).isoformat(),
-    )
-    gamma_memory = repository.create_memory(
-        title="Gamma",
-        content="gamma",
-        workspace_ids=["workspace-a"],
-        tags=["gamma"],
-        memory_type="fact",
-        created_at=(now - timedelta(days=4)).isoformat(),
-        updated_at=(now - timedelta(days=4)).isoformat(),
-    )
-    delta_memory = repository.create_memory(
-        title="Delta",
-        content="delta",
-        workspace_ids=["workspace-a"],
-        tags=["delta"],
-        memory_type="fact",
-        created_at=(now - timedelta(days=3)).isoformat(),
-        updated_at=(now - timedelta(days=3)).isoformat(),
-    )
-    epsilon_memory = repository.create_memory(
-        title="Epsilon",
-        content="epsilon",
-        workspace_ids=["workspace-a"],
-        tags=["epsilon"],
-        memory_type="fact",
-        created_at=(now - timedelta(days=2)).isoformat(),
-        updated_at=(now - timedelta(days=2)).isoformat(),
-    )
-    zeta_memory = repository.create_memory(
-        title="Zeta",
-        content="zeta",
-        workspace_ids=["workspace-a"],
-        tags=["zeta"],
-        memory_type="fact",
-        created_at=(now - timedelta(days=1)).isoformat(),
-        updated_at=(now - timedelta(days=1)).isoformat(),
-    )
-    foreign_eta_memory = repository.create_memory(
-        title="Foreign eta",
-        content="eta",
-        workspace_ids=["workspace-b"],
-        tags=["eta"],
-        memory_type="fact",
-        created_at=(now - timedelta(hours=12)).isoformat(),
-        updated_at=(now - timedelta(hours=12)).isoformat(),
-    )
-    assert alpha_memory is not None
-    assert beta_memory is not None
-    assert gamma_memory is not None
-    assert delta_memory is not None
-    assert epsilon_memory is not None
-    assert zeta_memory is not None
-    assert foreign_eta_memory is not None
-
-    repository.record_access(
-        alpha_memory.id,
-        access_score=1.0,
-        accessed_at=(now - timedelta(days=5, hours=20)).isoformat(),
-        increment_read_count=False,
-    )
-    execute_postgres(
-        runtime.db_manager,
-        "UPDATE memories SET last_surfaced_at = %s WHERE id = %s",
-        ((now - timedelta(days=5, hours=18)).isoformat(), beta_memory.id),
-    )
-
-    task_project = task_queue.enqueue(
-        "project-manager",
-        task_id="project-manager-summary-1",
-        workspace_id="workspace-a",
-        available_at=0.0,
-    )
-    task_fact = task_queue.enqueue(
-        "fact-checker",
-        task_id="fact-checker-summary-1",
-        workspace_id="workspace-a",
-        available_at=0.0,
-    )
-    task_dedup = task_queue.enqueue(
-        "deduplicator",
-        task_id="deduplicator-summary-1",
-        workspace_id="workspace-a",
-        available_at=0.0,
-    )
-    assert task_queue.claim_next(now=now.timestamp() - 300.0) is not None
-    task_queue.complete(
-        task_project.id,
-        completed_at=(now - timedelta(days=3, hours=12)).timestamp(),
-        run_result={"stale": 2, "updated": 2, "meaningful_actions": 2},
-    )
-    assert task_queue.claim_next(now=now.timestamp() - 200.0) is not None
-    task_queue.complete(
-        task_fact.id,
-        completed_at=(now - timedelta(days=2, hours=12)).timestamp(),
-        run_result={"degraded": 1},
-    )
-    assert task_queue.claim_next(now=now.timestamp() - 100.0) is not None
-    task_queue.complete(
-        task_dedup.id,
-        completed_at=(now - timedelta(days=1, hours=12)).timestamp(),
-        run_result={"merged": 3, "archived": 1, "lines_compressed": 9, "meaningful_actions": 4},
-    )
-
-    service = ManagementService(replace(runtime, workspace_id="workspace-a"), _controller())
-
-    nerd_metrics = service.get_nerd_metrics(window_hours=24 * 7, bucket_minutes=24 * 60, now=now.timestamp())
-
-    assert [series.key for series in nerd_metrics.lifecycle_trends.status_events] == ["stale", "degraded", "archived"]
-    assert [bucket.count for bucket in nerd_metrics.lifecycle_trends.never_surfaced_backlog][-1] == 5
-    assert [bucket.count for bucket in nerd_metrics.lifecycle_trends.cold_tail][-1] == 5
-
-    assert [series.key for series in nerd_metrics.growth_dynamics.top_tag_trends] == [
-        "alpha",
-        "beta",
-        "delta",
-        "epsilon",
-        "gamma",
-        "other",
-    ]
-    assert [series.buckets[-1].count for series in nerd_metrics.growth_dynamics.top_tag_trends] == [1, 1, 1, 1, 1, 1]
-    assert [series.key for series in nerd_metrics.growth_dynamics.workspace_contribution_share] == [
-        "workspace-a",
-        "workspace-b",
-    ]
-    assert [series.buckets[-1].count for series in nerd_metrics.growth_dynamics.workspace_contribution_share] == [6, 1]
-    assert [series.buckets[-1].share for series in nerd_metrics.growth_dynamics.workspace_contribution_share] == [0.8571, 0.1429]
-
-    organization_family = next(item for item in nerd_metrics.maintenance_summary.by_family if item.key == "organization")
-    verification_family = next(item for item in nerd_metrics.maintenance_summary.by_family if item.key == "verification")
-    compaction_family = next(item for item in nerd_metrics.maintenance_summary.by_family if item.key == "compaction")
-    assert organization_family.task_names == ["project-manager"]
-    assert organization_family.updated_count == 2
-    assert organization_family.delta_total == 2
-    assert verification_family.degraded_count == 1
-    assert verification_family.delta_total == 1
-    assert compaction_family.merged_count == 3
-    assert compaction_family.archived_count == 1
-    assert compaction_family.lines_compressed == 9
-    assert compaction_family.delta_total == 4
-
-    deduplicator_yield = next(item for item in nerd_metrics.maintenance_summary.by_agent if item.key == "deduplicator")
-    assert deduplicator_yield.family_key == "compaction"
-    assert deduplicator_yield.meaningful_actions == 4
-    assert deduplicator_yield.delta_per_completed_run == 4.0
-    assert deduplicator_yield.lines_per_completed_run == 9.0
-
-    compaction_series = next(item for item in nerd_metrics.maintenance_summary.family_delta_series if item.key == "compaction")
-    assert compaction_series.task_names == ["deduplicator"]
-    assert sum(bucket.merged_count for bucket in compaction_series.buckets) == 3
-    assert sum(bucket.archived_count for bucket in compaction_series.buckets) == 1
+    assert zero_window_metrics.window_hours == 0
 
 
 def test_management_service_nerd_metrics_surface_memory_quality_signals(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

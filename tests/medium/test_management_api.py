@@ -337,14 +337,12 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert "composition" in nerd_metrics
         assert "distributions" in nerd_metrics
         assert "timelines" in nerd_metrics
-        assert "maintenance" in nerd_metrics
         assert "lifecycle_trends" in nerd_metrics
         assert "quality_signals" in nerd_metrics["lifecycle_trends"]
         assert "growth_dynamics" in nerd_metrics
         assert "quality_drilldown" in nerd_metrics
         assert "quality_remediation" in nerd_metrics
         assert "retrieval" in nerd_metrics
-        assert "maintenance_summary" in nerd_metrics
         assert "curation" in nerd_metrics
         assert nerd_metrics["curation"]["verified_yield"] == 0.0
         assert nerd_metrics["graph_topology"]["total_memories"] == 3
@@ -383,12 +381,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         ]
         assert sum(bucket["created_count"] for bucket in nerd_metrics["timelines"]["memory_activity"]) == 2
         assert nerd_metrics["timelines"]["memory_activity"][-1]["total_content_bytes"] > 0
-        deduplicator_event = next(item for item in nerd_metrics["maintenance"]["events"] if item["task_name"] == "deduplicator")
-        assert deduplicator_event["strategy_used"] == "semantic"
-        assert deduplicator_event["merged_count"] == 1
-        assert deduplicator_event["candidate_count"] == 6
-        assert deduplicator_event["lines_compressed"] == 12
-        assert deduplicator_event["impact_summary"] == "merged=1, lines=12"
         assert nerd_metrics["lifecycle_trends"]["never_surfaced_backlog"]
         assert nerd_metrics["lifecycle_trends"]["cold_tail"]
         assert nerd_metrics["growth_dynamics"]["top_tag_trends"]
@@ -399,13 +391,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert nerd_metrics["retrieval"]["top_read_memories"][0]["memory_id"] == primary.id
         assert nerd_metrics["retrieval"]["top_read_memories"][0]["read_count"] == 2
         assert nerd_metrics["retrieval"]["top_search_memories"][0]["memory_id"] == primary.id
-        compaction_family = next(item for item in nerd_metrics["maintenance_summary"]["by_family"] if item["key"] == "compaction")
-        deduplicator_yield = next(item for item in nerd_metrics["maintenance_summary"]["by_agent"] if item["key"] == "deduplicator")
-        assert compaction_family["merged_count"] == 1
-        assert compaction_family["lines_compressed"] == 12
-        assert deduplicator_yield["family_key"] == "compaction"
-        assert deduplicator_yield["delta_per_completed_run"] == 1.0
-        assert any(item["key"] == "compaction" for item in nerd_metrics["maintenance_summary"]["family_delta_series"])
         assert nerd_metrics["search_quality"]["semantic_enabled"] is True
         assert prune_logs["deleted"] == 0
         assert repair_search["rebuilt"] is True

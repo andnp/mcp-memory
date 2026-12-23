@@ -290,25 +290,6 @@ export interface MemoryTimelineBucket {
   total_content_bytes: number;
 }
 
-export interface MaintenanceEvent {
-  task_id: string;
-  task_name: string;
-  status: string;
-  completed_at: number;
-  bucket_start: number;
-  duration_seconds: number;
-  result_summary: string | null;
-  strategy_used: string | null;
-  impact_summary: string | null;
-  candidate_count: number | null;
-  created_count: number | null;
-  merged_count: number | null;
-  updated_count: number | null;
-  archived_count: number | null;
-  lines_compressed: number | null;
-  meaningful_actions: number | null;
-}
-
 export interface TimeCountBucket {
   bucket_start: number;
   count: number;
@@ -507,64 +488,8 @@ export interface RetrievalMetrics {
   tag_timelines: RetrievalTagTimeline[];
 }
 
-export interface MaintenanceSummaryRow {
-  key: string;
-  label: string;
-  task_names: string[];
-  total_runs: number;
-  completed_runs: number;
-  failed_runs: number;
-  retry_runs: number;
-  created_count: number;
-  merged_count: number;
-  updated_count: number;
-  archived_count: number;
-  degraded_count: number;
-  restored_count: number;
-  meaningful_actions: number;
-  lines_compressed: number;
-  delta_total: number;
-}
-
-export interface MaintenanceAgentYieldRow extends MaintenanceSummaryRow {
-  family_key: string;
-  family_label: string;
-  actions_per_completed_run: number;
-  lines_per_completed_run: number;
-  delta_per_completed_run: number;
-}
-
-export interface MaintenanceDeltaBucket {
-  bucket_start: number;
-  created_count: number;
-  merged_count: number;
-  updated_count: number;
-  archived_count: number;
-  degraded_count: number;
-  restored_count: number;
-  meaningful_actions: number;
-  lines_compressed: number;
-}
-
-export interface MaintenanceDeltaSeries {
-  key: string;
-  label: string;
-  task_names: string[];
-  buckets: MaintenanceDeltaBucket[];
-}
-
-export interface MaintenanceSummary {
-  by_family: MaintenanceSummaryRow[];
-  by_agent: MaintenanceAgentYieldRow[];
-  family_delta_series: MaintenanceDeltaSeries[];
-}
-
 export interface Timelines {
   memory_activity: MemoryTimelineBucket[];
-}
-
-export interface MaintenanceMetrics {
-  events: MaintenanceEvent[];
 }
 
 export interface CurationMetricsPayload {
@@ -613,13 +538,11 @@ export interface NerdMetricsResponse {
   composition: Composition;
   distributions: Distributions;
   timelines: Timelines;
-  maintenance: MaintenanceMetrics;
   lifecycle_trends: LifecycleTrends;
   growth_dynamics: GrowthDynamics;
   quality_drilldown: QualityDrilldown;
   quality_remediation: QualityRemediation;
   retrieval: RetrievalMetrics;
-  maintenance_summary: MaintenanceSummary;
   search_quality: SearchQuality;
   curation: CurationMetricsPayload;
 }

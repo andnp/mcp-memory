@@ -10,7 +10,6 @@ from mcp_memory.core.ports import SearchHealthPort
 from mcp_memory.core.ports.tasks import TaskReportingPort
 from mcp_memory.management.analytics_common import _bucket_starts, _datetime_to_timestamp
 from mcp_memory.management.analytics_curation import build_curation_metrics
-from mcp_memory.management.analytics_maintenance import build_maintenance_summary
 from mcp_memory.management.analytics_quality import (
     _build_backlog_series,
     build_quality_drilldown,
@@ -21,7 +20,6 @@ from mcp_memory.management.analytics_retrieval import build_retrieval_analytics
 from mcp_memory.management.health_reporting import build_search_health
 from mcp_memory.management.models import (
     GraphTopologyPayload,
-    MaintenanceEventPayload,
     MemoryLifecyclePayload,
     MemoryTimelineBucketPayload,
     NerdCompositionPayload,
@@ -30,7 +28,6 @@ from mcp_memory.management.models import (
     NerdDistributionsPayload,
     NerdGrowthDynamicsPayload,
     NerdLifecycleTrendsPayload,
-    NerdMaintenancePayload,
     NerdMetricsPayload,
     NerdShareSeriesPayload,
     NerdTimeCountBucketPayload,
@@ -47,7 +44,6 @@ from mcp_memory.management.reporting_rows import (
     ProviderUsageRow,
     RuntimeLogRow,
     ScopedMemoryRow,
-    TaskResultView,
     TaskRunRow,
     build_queue_diagnostics,
     list_maintenance_task_run_rows_since,
@@ -233,12 +229,6 @@ def build_nerd_metrics(
         generated_at=generated_at,
         bucket_seconds=bucket_seconds,
     )
-    maintenance = build_maintenance_events(
-        maintenance_rows,
-        cutoff=cutoff,
-        generated_at=generated_at,
-        bucket_seconds=bucket_seconds,
-    )
     lifecycle_trends = build_lifecycle_trends(
         memory_rows,
         maintenance_rows=maintenance_rows,
@@ -266,12 +256,6 @@ def build_nerd_metrics(
         generated_at=generated_at,
         bucket_seconds=bucket_seconds,
     )
-    maintenance_summary = build_maintenance_summary(
-        maintenance_rows,
-        cutoff=cutoff,
-        generated_at=generated_at,
-        bucket_seconds=bucket_seconds,
-    )
     search_quality = build_search_quality(
         search_health=build_search_health(relational_search, search_health=search_health),
         graph_topology=graph_topology,
@@ -292,13 +276,11 @@ def build_nerd_metrics(
         composition=composition,
         distributions=distributions,
         timelines=timelines,
-        maintenance=maintenance,
         lifecycle_trends=lifecycle_trends,
         growth_dynamics=growth_dynamics,
         quality_drilldown=quality_drilldown,
         quality_remediation=quality_remediation,
         retrieval=retrieval,
-        maintenance_summary=maintenance_summary,
         queue_snapshot=queue_snapshot,
         graph_topology=graph_topology,
         memory_lifecycle=memory_lifecycle,
@@ -508,51 +490,6 @@ def build_timelines(
     return NerdTimelinesPayload(memory_activity=memory_activity)
 
 
-def build_maintenance_events(
-    maintenance_rows: list[MaintenanceTaskRunRow],
-    *,
-    cutoff: float,
-    generated_at: float,
-    bucket_seconds: int,
-) -> NerdMaintenancePayload:
-    if not maintenance_rows or generated_at < cutoff:
-        return NerdMaintenancePayload()
-
-    events: list[MaintenanceEventPayload] = []
-    for row in maintenance_rows:
-        completed_at = row.completed_at
-        if completed_at < cutoff or completed_at > generated_at:
-            continue
-
-        result_view = row.result
-        result_metadata = result_view.metadata
-        ingest_audit = result_view.compact_ingest_audit()
-        events.append(
-            MaintenanceEventPayload(
-                task_id=row.task_id,
-                task_name=row.task_name,
-                status=row.status,
-                completed_at=completed_at,
-                bucket_start=float(int(completed_at // bucket_seconds) * bucket_seconds),
-                duration_seconds=row.duration_seconds,
-                result_summary=result_view.summary or row.error_text,
-                strategy_used=result_metadata.strategy_used,
-                impact_summary=_build_maintenance_impact_summary(result_view, ingest_audit=ingest_audit),
-                candidate_count=result_metadata.candidate_count,
-                created_count=_prefer_nonzero_int(result_view.created, ingest_audit.created_count),
-                merged_count=result_view.merged,
-                updated_count=result_view.updated,
-                archived_count=result_view.archived,
-                lines_compressed=result_view.lines_compressed,
-                meaningful_actions=_prefer_nonzero_int(
-                    result_view.meaningful_actions,
-                    ingest_audit.meaningful_actions,
-                ),
-            )
-        )
-    return NerdMaintenancePayload(events=events)
-
-
 def build_search_quality(*, search_health, graph_topology: GraphTopologyPayload, memory_lifecycle: MemoryLifecyclePayload) -> SearchQualityPayload:
     return SearchQualityPayload(
         semantic_enabled=search_health.semantic_enabled,
@@ -719,28 +656,6 @@ def _materialize_bucket_counts(bucket_defs, counts: dict[str, int]) -> list[Nerd
         NerdCountBucketPayload(key=key, label=label, count=counts.get(key, 0))
         for key, label, _, _ in bucket_defs
     ]
-
-
-def _build_maintenance_impact_summary(result: TaskResultView, *, ingest_audit) -> str | None:
-    parts: list[str] = []
-    for value, label in (
-        (result.created, "created"),
-        (result.merged, "merged"),
-        (result.updated, "updated"),
-        (result.archived, "archived"),
-        (result.restored, "restored"),
-        (result.degraded, "degraded"),
-        (result.lines_compressed, "lines"),
-        (result.meaningful_actions, "actions"),
-    ):
-        if value is not None and value > 0:
-            parts.append(f"{label}={value}")
-
-    return ", ".join(parts[:6]) if parts else None
-
-
-
-
 
 
 def _select_top_keys(counts: Counter[str], *, limit: int) -> tuple[list[str], bool]:

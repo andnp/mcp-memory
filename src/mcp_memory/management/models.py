@@ -629,29 +629,6 @@ class MemoryTimelineBucketPayload(BaseModel):
     total_content_bytes: int = 0
 
 
-class MaintenanceEventPayload(BaseModel):
-    task_id: str
-    task_name: str
-    status: str
-    completed_at: float
-    bucket_start: float
-    duration_seconds: float = 0.0
-    result_summary: str | None = None
-    strategy_used: str | None = None
-    impact_summary: str | None = None
-    candidate_count: int | None = None
-    created_count: int | None = None
-    merged_count: int | None = None
-    updated_count: int | None = None
-    archived_count: int | None = None
-    lines_compressed: int | None = None
-    meaningful_actions: int | None = None
-
-
-class NerdMaintenancePayload(BaseModel):
-    events: list[MaintenanceEventPayload] = Field(default_factory=list)
-
-
 class NerdTimeCountBucketPayload(BaseModel):
     bucket_start: float
     count: int = 0
@@ -897,73 +874,6 @@ class QualityCleanupCandidatesPayload(BaseModel):
     candidates: list[QualityCleanupCandidatePayload] = Field(default_factory=list)
 
 
-class NerdMaintenanceSummaryRowPayload(BaseModel):
-    key: str
-    label: str
-    task_names: list[str] = Field(default_factory=list)
-    total_runs: int = 0
-    completed_runs: int = 0
-    failed_runs: int = 0
-    retry_runs: int = 0
-    created_count: int = 0
-    merged_count: int = 0
-    updated_count: int = 0
-    archived_count: int = 0
-    degraded_count: int = 0
-    restored_count: int = 0
-    meaningful_actions: int = 0
-    mutation_count: int = 0
-    lines_compressed: int = 0
-    delta_total: int = 0
-    valid_plan_count: int = 0
-    no_op_count: int = 0
-    verification_failure_count: int = 0
-    provider_failure_count: int = 0
-    retry_count: int = 0
-    valid_plan_rate: float = 0.0
-    no_op_rate: float = 0.0
-    mutation_categories: dict[str, int] = Field(default_factory=dict)
-
-
-class NerdMaintenanceAgentYieldPayload(NerdMaintenanceSummaryRowPayload):
-    family_key: str
-    family_label: str
-    actions_per_completed_run: float = 0.0
-    lines_per_completed_run: float = 0.0
-    delta_per_completed_run: float = 0.0
-
-
-class NerdMaintenanceDeltaBucketPayload(BaseModel):
-    bucket_start: float
-    created_count: int = 0
-    merged_count: int = 0
-    updated_count: int = 0
-    archived_count: int = 0
-    degraded_count: int = 0
-    restored_count: int = 0
-    meaningful_actions: int = 0
-    mutation_count: int = 0
-    lines_compressed: int = 0
-    valid_plan_count: int = 0
-    no_op_count: int = 0
-    verification_failure_count: int = 0
-    provider_failure_count: int = 0
-    retry_count: int = 0
-
-
-class NerdMaintenanceDeltaSeriesPayload(BaseModel):
-    key: str
-    label: str
-    task_names: list[str] = Field(default_factory=list)
-    buckets: list[NerdMaintenanceDeltaBucketPayload] = Field(default_factory=list)
-
-
-class NerdMaintenanceSummaryPayload(BaseModel):
-    by_family: list[NerdMaintenanceSummaryRowPayload] = Field(default_factory=list)
-    by_agent: list[NerdMaintenanceAgentYieldPayload] = Field(default_factory=list)
-    family_delta_series: list[NerdMaintenanceDeltaSeriesPayload] = Field(default_factory=list)
-
-
 class NerdTimelinesPayload(BaseModel):
     memory_activity: list[MemoryTimelineBucketPayload] = Field(default_factory=list)
 
@@ -1149,13 +1059,11 @@ class NerdMetricsPayload(BaseModel):
     composition: NerdCompositionPayload = Field(default_factory=NerdCompositionPayload)
     distributions: NerdDistributionsPayload = Field(default_factory=NerdDistributionsPayload)
     timelines: NerdTimelinesPayload = Field(default_factory=NerdTimelinesPayload)
-    maintenance: NerdMaintenancePayload = Field(default_factory=NerdMaintenancePayload)
     lifecycle_trends: NerdLifecycleTrendsPayload = Field(default_factory=NerdLifecycleTrendsPayload)
     growth_dynamics: NerdGrowthDynamicsPayload = Field(default_factory=NerdGrowthDynamicsPayload)
     quality_drilldown: NerdQualityDrilldownPayload = Field(default_factory=NerdQualityDrilldownPayload)
     quality_remediation: NerdQualityRemediationPayload = Field(default_factory=NerdQualityRemediationPayload)
     retrieval: NerdRetrievalPayload = Field(default_factory=NerdRetrievalPayload)
-    maintenance_summary: NerdMaintenanceSummaryPayload = Field(default_factory=NerdMaintenanceSummaryPayload)
     queue_snapshot: QueueSnapshotPayload = Field(default_factory=QueueSnapshotPayload)
     graph_topology: GraphTopologyPayload = Field(default_factory=GraphTopologyPayload)
     memory_lifecycle: MemoryLifecyclePayload = Field(default_factory=MemoryLifecyclePayload)
