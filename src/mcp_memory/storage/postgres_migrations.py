@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from mcp_memory.utils.migration_runner import Migration, apply_migrations
 
-POSTGRES_SCHEMA_VERSION = 40
+POSTGRES_SCHEMA_VERSION = 41
 
 PostgresMigration = Migration
 
@@ -1099,6 +1099,17 @@ POSTGRES_MIGRATIONS = (
         version=40,
         name="drop_work_items",
         statements=("DROP TABLE IF EXISTS work_items",),
+    ),
+    PostgresMigration(
+        version=41,
+        name="drop_ingress_evidence",
+        statements=(
+            # Child tables first: the foreign keys from coverage and receipts block dropping their parents.
+            "DROP TABLE IF EXISTS ingress_source_coverage",
+            "DROP TABLE IF EXISTS ingress_action_receipts",
+            "DROP TABLE IF EXISTS ingress_batch_evidence",
+            "DROP TABLE IF EXISTS ingress_quality_evidence",
+        ),
     ),
 )
 
