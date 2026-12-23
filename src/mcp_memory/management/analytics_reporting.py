@@ -8,13 +8,11 @@ from statistics import median
 from mcp_memory.config import ModelPrice
 from mcp_memory.core.ports import SearchHealthPort
 from mcp_memory.core.ports.tasks import TaskReportingPort
-from mcp_memory.management.analytics_common import _bucket_starts, _datetime_to_timestamp
+from mcp_memory.management.analytics_common import _datetime_to_timestamp
 from mcp_memory.management.analytics_curation import build_curation_metrics
 from mcp_memory.management.analytics_quality import (
-    _build_backlog_series,
     build_quality_drilldown,
     build_quality_remediation,
-    build_quality_signal_series,
 )
 from mcp_memory.management.analytics_retrieval import build_retrieval_analytics
 from mcp_memory.management.health_reporting import build_search_health
@@ -24,15 +22,9 @@ from mcp_memory.management.models import (
     MemoryTimelineBucketPayload,
     NerdCompositionPayload,
     NerdCountBucketPayload,
-    NerdCountSeriesPayload,
     NerdDistributionsPayload,
-    NerdGrowthDynamicsPayload,
-    NerdLifecycleTrendsPayload,
     NerdMetricsPayload,
-    NerdShareSeriesPayload,
-    NerdTimeCountBucketPayload,
     NerdTimelinesPayload,
-    NerdTimeShareBucketPayload,
     QueueDiagnosticPayload,
     QueueSnapshotPayload,
     SearchQualityPayload,
@@ -123,7 +115,6 @@ def load_nerd_metrics_read_model(
     )
 
 _TAG_LIMIT = 10
-_DYNAMICS_LIMIT = 5
 _AGE_BUCKETS: tuple[tuple[str, str, int, int | None], ...] = (
     ("lt_1d", "< 1 day", 0, 86_400),
     ("1d_to_7d", "1-7 days", 86_400, 7 * 86_400),
@@ -137,12 +128,6 @@ _SIZE_BUCKETS: tuple[tuple[str, str, int, int | None], ...] = (
     ("1kb_to_4kb", "1-4 KiB", 1_024, 4_096),
     ("4kb_to_16kb", "4-16 KiB", 4_096, 16_384),
     ("gte_16kb", ">= 16 KiB", 16_384, None),
-)
-_STATUS_EVENT_DEFS: tuple[tuple[str, str], ...] = (
-    ("stale", "Stale promotions"),
-    ("degraded", "Degraded markings"),
-    ("archived", "Archived markings"),
-    ("restored", "Restored markings"),
 )
 _PROVENANCE_TAG_PREFIXES: tuple[str, ...] = (
     "system1",
@@ -204,7 +189,6 @@ def build_nerd_metrics(
             bucket_minutes=bucket_minutes,
         )
 
-    maintenance_rows = read_model.maintenance_rows
     memory_rows = read_model.memory_rows
     retrieval_rows = read_model.retrieval_rows
     queue_rows = read_model.queue_rows
@@ -224,19 +208,6 @@ def build_nerd_metrics(
     composition = build_composition(memory_rows)
     distributions = build_distributions(memory_rows, generated_at=generated_at)
     timelines = build_timelines(
-        memory_rows,
-        cutoff=cutoff,
-        generated_at=generated_at,
-        bucket_seconds=bucket_seconds,
-    )
-    lifecycle_trends = build_lifecycle_trends(
-        memory_rows,
-        maintenance_rows=maintenance_rows,
-        cutoff=cutoff,
-        generated_at=generated_at,
-        bucket_seconds=bucket_seconds,
-    )
-    growth_dynamics = build_growth_dynamics(
         memory_rows,
         cutoff=cutoff,
         generated_at=generated_at,
@@ -276,8 +247,6 @@ def build_nerd_metrics(
         composition=composition,
         distributions=distributions,
         timelines=timelines,
-        lifecycle_trends=lifecycle_trends,
-        growth_dynamics=growth_dynamics,
         quality_drilldown=quality_drilldown,
         quality_remediation=quality_remediation,
         retrieval=retrieval,
@@ -503,123 +472,6 @@ def build_search_quality(*, search_health, graph_topology: GraphTopologyPayload,
     )
 
 
-def build_lifecycle_trends(
-    memory_rows: list[ScopedMemoryRow],
-    *,
-    maintenance_rows: list[MaintenanceTaskRunRow],
-    cutoff: float,
-    generated_at: float,
-    bucket_seconds: int,
-) -> NerdLifecycleTrendsPayload:
-    bucket_starts = _bucket_starts(cutoff=cutoff, generated_at=generated_at, bucket_seconds=bucket_seconds)
-    if not bucket_starts:
-        return NerdLifecycleTrendsPayload()
-
-    never_surfaced_backlog = _build_backlog_series(
-        memory_rows,
-        cutoff=cutoff,
-        generated_at=generated_at,
-        bucket_seconds=bucket_seconds,
-        predicate=lambda row: row.last_surfaced_at is None,
-    )
-    cold_tail = _build_backlog_series(
-        memory_rows,
-        cutoff=cutoff,
-        generated_at=generated_at,
-        bucket_seconds=bucket_seconds,
-        predicate=lambda row: row.last_accessed_at is None,
-    )
-
-    event_buckets: dict[str, Counter[int]] = {key: Counter() for key, _ in _STATUS_EVENT_DEFS}
-    observed_event_keys: set[str] = set()
-    for row in maintenance_rows:
-        completed_at = row.completed_at
-        if completed_at < cutoff or completed_at > generated_at:
-            continue
-        bucket_start = int(completed_at // bucket_seconds) * bucket_seconds
-        status_counts = {
-            "stale": row.result.stale,
-            "degraded": row.result.degraded,
-            "archived": row.result.archived,
-            "restored": row.result.restored,
-        }
-        for key, _label in _STATUS_EVENT_DEFS:
-            value = status_counts[key]
-            if value is None:
-                continue
-            observed_event_keys.add(key)
-            if value > 0:
-                event_buckets[key][bucket_start] += value
-
-    status_events = [
-        NerdCountSeriesPayload(
-            key=key,
-            label=label,
-            buckets=[
-                NerdTimeCountBucketPayload(bucket_start=float(bucket_start), count=event_buckets[key].get(bucket_start, 0))
-                for bucket_start in bucket_starts
-            ],
-        )
-        for key, label in _STATUS_EVENT_DEFS
-        if key in observed_event_keys
-    ]
-    return NerdLifecycleTrendsPayload(
-        status_events=status_events,
-        never_surfaced_backlog=never_surfaced_backlog,
-        cold_tail=cold_tail,
-        quality_signals=build_quality_signal_series(
-            memory_rows,
-            cutoff=cutoff,
-            generated_at=generated_at,
-            bucket_seconds=bucket_seconds,
-        ),
-    )
-
-
-def build_growth_dynamics(
-    memory_rows: list[ScopedMemoryRow],
-    *,
-    cutoff: float,
-    generated_at: float,
-    bucket_seconds: int,
-) -> NerdGrowthDynamicsPayload:
-    bucket_starts = _bucket_starts(cutoff=cutoff, generated_at=generated_at, bucket_seconds=bucket_seconds)
-    if not bucket_starts or not memory_rows:
-        return NerdGrowthDynamicsPayload()
-
-    tag_counts: Counter[str] = Counter()
-    workspace_counts: Counter[str] = Counter()
-    for row in memory_rows:
-        tag_counts.update(row.tags)
-        workspace_counts.update(row.workspace_ids)
-
-    top_tag_keys, include_other_tags = _select_top_keys(tag_counts, limit=_DYNAMICS_LIMIT)
-    top_workspace_keys, include_other_workspaces = _select_top_keys(workspace_counts, limit=_DYNAMICS_LIMIT)
-
-    return NerdGrowthDynamicsPayload(
-        top_tag_trends=_build_cumulative_dimension_count_series(
-            memory_rows,
-            cutoff=cutoff,
-            generated_at=generated_at,
-            bucket_seconds=bucket_seconds,
-            bucket_starts=bucket_starts,
-            top_keys=top_tag_keys,
-            include_other=include_other_tags,
-            extractor=lambda row: row.tags,
-        ),
-        workspace_contribution_share=_build_cumulative_dimension_share_series(
-            memory_rows,
-            cutoff=cutoff,
-            generated_at=generated_at,
-            bucket_seconds=bucket_seconds,
-            bucket_starts=bucket_starts,
-            top_keys=top_workspace_keys,
-            include_other=include_other_workspaces,
-            extractor=lambda row: row.workspace_ids,
-        ),
-    )
-
-
 def is_provenance_process_tag(tag: str) -> bool:
     normalized = tag.strip().lower()
     if not normalized:
@@ -656,130 +508,6 @@ def _materialize_bucket_counts(bucket_defs, counts: dict[str, int]) -> list[Nerd
         NerdCountBucketPayload(key=key, label=label, count=counts.get(key, 0))
         for key, label, _, _ in bucket_defs
     ]
-
-
-def _select_top_keys(counts: Counter[str], *, limit: int) -> tuple[list[str], bool]:
-    ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
-    return [key for key, _count in ordered[:limit]], len(ordered) > limit
-
-
-def _dimension_labels(top_keys: list[str], *, include_other: bool) -> list[tuple[str, str]]:
-    labels = [(key, key) for key in top_keys]
-    if include_other:
-        labels.append(("other", "Other"))
-    return labels
-
-
-def _build_cumulative_dimension_count_series(
-    memory_rows: list[ScopedMemoryRow],
-    *,
-    cutoff: float,
-    generated_at: float,
-    bucket_seconds: int,
-    bucket_starts: list[int],
-    top_keys: list[str],
-    include_other: bool,
-    extractor,
-) -> list[NerdCountSeriesPayload]:
-    if not top_keys and not include_other:
-        return []
-
-    tracked_keys = _dimension_labels(top_keys, include_other=include_other)
-    running_counts = {key: 0 for key, _label in tracked_keys}
-    created_counts = {key: Counter() for key, _label in tracked_keys}
-
-    for row in memory_rows:
-        contributions = _map_dimension_contributions(extractor(row), top_keys=top_keys, include_other=include_other)
-        if not contributions:
-            continue
-        created_at = _datetime_to_timestamp(row.created_at)
-        if created_at is None or created_at > generated_at:
-            continue
-        if created_at < cutoff:
-            for key, count in contributions.items():
-                running_counts[key] += count
-            continue
-        bucket_start = int(created_at // bucket_seconds) * bucket_seconds
-        for key, count in contributions.items():
-            created_counts[key][bucket_start] += count
-
-    buckets_by_key: dict[str, list[NerdTimeCountBucketPayload]] = {key: [] for key, _label in tracked_keys}
-    for bucket_start in bucket_starts:
-        for key, _label in tracked_keys:
-            running_counts[key] += created_counts[key].get(bucket_start, 0)
-            buckets_by_key[key].append(
-                NerdTimeCountBucketPayload(bucket_start=float(bucket_start), count=running_counts[key])
-            )
-
-    return [
-        NerdCountSeriesPayload(key=key, label=label, buckets=buckets_by_key[key])
-        for key, label in tracked_keys
-    ]
-
-
-def _build_cumulative_dimension_share_series(
-    memory_rows: list[ScopedMemoryRow],
-    *,
-    cutoff: float,
-    generated_at: float,
-    bucket_seconds: int,
-    bucket_starts: list[int],
-    top_keys: list[str],
-    include_other: bool,
-    extractor,
-) -> list[NerdShareSeriesPayload]:
-    if not top_keys and not include_other:
-        return []
-
-    tracked_keys = _dimension_labels(top_keys, include_other=include_other)
-    running_counts = {key: 0 for key, _label in tracked_keys}
-    created_counts = {key: Counter() for key, _label in tracked_keys}
-
-    for row in memory_rows:
-        contributions = _map_dimension_contributions(extractor(row), top_keys=top_keys, include_other=include_other)
-        if not contributions:
-            continue
-        created_at = _datetime_to_timestamp(row.created_at)
-        if created_at is None or created_at > generated_at:
-            continue
-        if created_at < cutoff:
-            for key, count in contributions.items():
-                running_counts[key] += count
-            continue
-        bucket_start = int(created_at // bucket_seconds) * bucket_seconds
-        for key, count in contributions.items():
-            created_counts[key][bucket_start] += count
-
-    buckets_by_key: dict[str, list[NerdTimeShareBucketPayload]] = {key: [] for key, _label in tracked_keys}
-    for bucket_start in bucket_starts:
-        for key, _label in tracked_keys:
-            running_counts[key] += created_counts[key].get(bucket_start, 0)
-        total_count = sum(running_counts.values())
-        for key, _label in tracked_keys:
-            share = 0.0 if total_count == 0 else round(running_counts[key] / total_count, 4)
-            buckets_by_key[key].append(
-                NerdTimeShareBucketPayload(
-                    bucket_start=float(bucket_start),
-                    count=running_counts[key],
-                    share=share,
-                )
-            )
-
-    return [
-        NerdShareSeriesPayload(key=key, label=label, buckets=buckets_by_key[key])
-        for key, label in tracked_keys
-    ]
-
-
-def _map_dimension_contributions(values: list[str], *, top_keys: list[str], include_other: bool) -> Counter[str]:
-    contributions: Counter[str] = Counter()
-    tracked_key_set = set(top_keys)
-    for value in values:
-        if value in tracked_key_set:
-            contributions[value] += 1
-        elif include_other:
-            contributions["other"] += 1
-    return contributions
 
 
 def _bucket_key_for_value(value: float, bucket_defs) -> str:

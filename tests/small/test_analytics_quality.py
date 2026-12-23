@@ -4,10 +4,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mcp_memory.management.analytics_quality import build_quality_producer_attributions
-from mcp_memory.management.analytics_reporting import (
+from mcp_memory.management.analytics_quality import (
     build_memory_quality_signals,
     build_quality_drilldown,
+    build_quality_producer_attributions,
     build_quality_remediation,
     build_quality_signal_series,
 )

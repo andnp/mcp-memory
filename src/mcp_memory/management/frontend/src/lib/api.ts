@@ -295,34 +295,10 @@ export interface TimeCountBucket {
   count: number;
 }
 
-export interface TimeShareBucket {
-  bucket_start: number;
-  count: number;
-  share: number;
-}
-
 export interface CountSeries {
   key: string;
   label: string;
   buckets: TimeCountBucket[];
-}
-
-export interface ShareSeries {
-  key: string;
-  label: string;
-  buckets: TimeShareBucket[];
-}
-
-export interface LifecycleTrends {
-  status_events: CountSeries[];
-  never_surfaced_backlog: TimeCountBucket[];
-  cold_tail: TimeCountBucket[];
-  quality_signals: CountSeries[];
-}
-
-export interface GrowthDynamics {
-  top_tag_trends: CountSeries[];
-  workspace_contribution_share: ShareSeries[];
 }
 
 export interface QualityMemoryRow {
@@ -538,8 +514,6 @@ export interface NerdMetricsResponse {
   composition: Composition;
   distributions: Distributions;
   timelines: Timelines;
-  lifecycle_trends: LifecycleTrends;
-  growth_dynamics: GrowthDynamics;
   quality_drilldown: QualityDrilldown;
   quality_remediation: QualityRemediation;
   retrieval: RetrievalMetrics;

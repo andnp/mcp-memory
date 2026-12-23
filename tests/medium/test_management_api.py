@@ -337,9 +337,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert "composition" in nerd_metrics
         assert "distributions" in nerd_metrics
         assert "timelines" in nerd_metrics
-        assert "lifecycle_trends" in nerd_metrics
-        assert "quality_signals" in nerd_metrics["lifecycle_trends"]
-        assert "growth_dynamics" in nerd_metrics
         assert "quality_drilldown" in nerd_metrics
         assert "quality_remediation" in nerd_metrics
         assert "retrieval" in nerd_metrics
@@ -381,10 +378,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         ]
         assert sum(bucket["created_count"] for bucket in nerd_metrics["timelines"]["memory_activity"]) == 2
         assert nerd_metrics["timelines"]["memory_activity"][-1]["total_content_bytes"] > 0
-        assert nerd_metrics["lifecycle_trends"]["never_surfaced_backlog"]
-        assert nerd_metrics["lifecycle_trends"]["cold_tail"]
-        assert nerd_metrics["growth_dynamics"]["top_tag_trends"]
-        assert nerd_metrics["growth_dynamics"]["workspace_contribution_share"]
         assert nerd_metrics["retrieval"]["summary"]["search_invocations"] == 2
         assert nerd_metrics["retrieval"]["summary"]["zero_result_searches"] == 1
         assert nerd_metrics["retrieval"]["summary"]["read_events"] == 2

@@ -124,17 +124,9 @@ def test_management_service_reporting_handles_empty_store(monkeypatch: pytest.Mo
     assert [bucket.count for bucket in nerd_metrics.distributions.updated_age_buckets] == [0, 0, 0, 0, 0]
     assert [bucket.count for bucket in nerd_metrics.distributions.content_size_buckets] == [0, 0, 0, 0, 0]
     assert nerd_metrics.timelines.memory_activity == []
-    assert nerd_metrics.lifecycle_trends.status_events == []
-    assert nerd_metrics.lifecycle_trends.never_surfaced_backlog
-    assert nerd_metrics.lifecycle_trends.cold_tail
-    assert nerd_metrics.lifecycle_trends.quality_signals == []
     assert nerd_metrics.quality_drilldown.signals == []
     assert nerd_metrics.quality_remediation.stats == []
     assert nerd_metrics.quality_remediation.activity == []
-    assert all(bucket.count == 0 for bucket in nerd_metrics.lifecycle_trends.never_surfaced_backlog)
-    assert all(bucket.count == 0 for bucket in nerd_metrics.lifecycle_trends.cold_tail)
-    assert nerd_metrics.growth_dynamics.top_tag_trends == []
-    assert nerd_metrics.growth_dynamics.workspace_contribution_share == []
 
 
 def test_management_service_surfaces_persisted_embedding_integrity_event_summary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -399,8 +391,6 @@ def test_management_service_overview_is_global_even_from_workspace_context(monke
     assert {record.title for record in scoped_overview.recent_memories} == {"Workspace A fact", "Workspace B fact"}
     assert {item.provider_key for item in scoped_overview.provider_usage} == {"gemini-cli", "copilot-mini"}
     assert [(item.key, item.count) for item in scoped_nerd.composition.by_workspace] == [("workspace-a", 1)]
-    assert [item.key for item in scoped_nerd.growth_dynamics.workspace_contribution_share] == ["workspace-a"]
-    assert scoped_nerd.growth_dynamics.workspace_contribution_share[0].buckets[-1].count == 1
 
     assert global_overview.memories.total == 2
     assert global_overview.memory_metrics.total_memories == 2
@@ -411,8 +401,6 @@ def test_management_service_overview_is_global_even_from_workspace_context(monke
         ("workspace-a", 1),
         ("workspace-b", 1),
     ]
-    assert [item.key for item in global_nerd.growth_dynamics.workspace_contribution_share] == ["workspace-a", "workspace-b"]
-    assert [item.buckets[-1].count for item in global_nerd.growth_dynamics.workspace_contribution_share] == [1, 1]
 
 
 def test_management_service_nerd_metrics_accepts_global_and_workspace_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -784,15 +772,6 @@ def test_management_service_nerd_metrics_surface_memory_quality_signals(monkeypa
 
     nerd_metrics = service.get_nerd_metrics(window_hours=24, bucket_minutes=60, now=now)
 
-
-    quality_signal_keys = [series.key for series in nerd_metrics.lifecycle_trends.quality_signals]
-    assert quality_signal_keys == [
-        "trace_like_memory_count",
-        "generic_summary_count",
-        "untagged_observation_count",
-        "oversized_memory_count",
-    ]
-    assert [series.buckets[-1].count for series in nerd_metrics.lifecycle_trends.quality_signals] == [1, 1, 1, 1]
 
     drilldown_counts = {signal.key: signal.count for signal in nerd_metrics.quality_drilldown.signals}
     assert drilldown_counts == {

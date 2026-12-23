@@ -634,29 +634,10 @@ class NerdTimeCountBucketPayload(BaseModel):
     count: int = 0
 
 
-class NerdTimeShareBucketPayload(BaseModel):
-    bucket_start: float
-    count: int = 0
-    share: float = 0.0
-
-
 class NerdCountSeriesPayload(BaseModel):
     key: str
     label: str
     buckets: list[NerdTimeCountBucketPayload] = Field(default_factory=list)
-
-
-class NerdShareSeriesPayload(BaseModel):
-    key: str
-    label: str
-    buckets: list[NerdTimeShareBucketPayload] = Field(default_factory=list)
-
-
-class NerdLifecycleTrendsPayload(BaseModel):
-    status_events: list[NerdCountSeriesPayload] = Field(default_factory=list)
-    never_surfaced_backlog: list[NerdTimeCountBucketPayload] = Field(default_factory=list)
-    cold_tail: list[NerdTimeCountBucketPayload] = Field(default_factory=list)
-    quality_signals: list[NerdCountSeriesPayload] = Field(default_factory=list)
 
 
 class NerdQualityProducerPayload(BaseModel):
@@ -718,11 +699,6 @@ class NerdQualityRemediationPayload(BaseModel):
     stats: list[NerdStatPayload] = Field(default_factory=list)
     activity: list[NerdCountSeriesPayload] = Field(default_factory=list)
     signals: list[NerdQualityRemediationSignalPayload] = Field(default_factory=list)
-
-
-class NerdGrowthDynamicsPayload(BaseModel):
-    top_tag_trends: list[NerdCountSeriesPayload] = Field(default_factory=list)
-    workspace_contribution_share: list[NerdShareSeriesPayload] = Field(default_factory=list)
 
 
 class NerdRetrievalSummaryPayload(BaseModel):
@@ -1059,8 +1035,6 @@ class NerdMetricsPayload(BaseModel):
     composition: NerdCompositionPayload = Field(default_factory=NerdCompositionPayload)
     distributions: NerdDistributionsPayload = Field(default_factory=NerdDistributionsPayload)
     timelines: NerdTimelinesPayload = Field(default_factory=NerdTimelinesPayload)
-    lifecycle_trends: NerdLifecycleTrendsPayload = Field(default_factory=NerdLifecycleTrendsPayload)
-    growth_dynamics: NerdGrowthDynamicsPayload = Field(default_factory=NerdGrowthDynamicsPayload)
     quality_drilldown: NerdQualityDrilldownPayload = Field(default_factory=NerdQualityDrilldownPayload)
     quality_remediation: NerdQualityRemediationPayload = Field(default_factory=NerdQualityRemediationPayload)
     retrieval: NerdRetrievalPayload = Field(default_factory=NerdRetrievalPayload)
