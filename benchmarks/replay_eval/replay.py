@@ -11,7 +11,8 @@ from .labels import RelevanceLabel
 from .observations import ReplayObservation
 from .variants import Variant
 
-DEFAULT_LIMIT = 10
+# Agents search with this limit, so a deeper replay would credit results they never see.
+DEFAULT_LIMIT = 5
 
 # (query, workspace_id, limit) -> the ordered memory ids the ranker returned.
 SearchFn = Callable[[str, str | None, int], Sequence[str]]
