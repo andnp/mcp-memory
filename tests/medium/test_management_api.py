@@ -350,13 +350,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
             {"key": seed_runtime.workspace_id, "label": seed_runtime.workspace_id, "count": 2},
             {"key": "workspace-b", "label": "workspace-b", "count": 1},
         ]
-        assert {item["key"] for item in nerd_metrics["composition"]["by_tag"]} == {"api", "dashboard", "foreign-tag"}
-        assert {item["key"] for item in nerd_metrics["composition"]["by_content_tag"]} == {"api", "dashboard", "foreign-tag"}
-        assert nerd_metrics["composition"]["by_provenance_tag"] == []
-        assert nerd_metrics["composition"]["by_status"] == [
-            {"key": "active", "label": "active", "count": 2},
-            {"key": "stale", "label": "stale", "count": 1},
-        ]
         assert nerd_metrics["retrieval"]["summary"]["search_invocations"] == 2
         assert nerd_metrics["retrieval"]["summary"]["zero_result_searches"] == 1
         assert nerd_metrics["retrieval"]["summary"]["read_events"] == 2

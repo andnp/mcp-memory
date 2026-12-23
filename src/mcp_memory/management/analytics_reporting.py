@@ -102,29 +102,6 @@ def load_nerd_metrics_read_model(
         else build_queue_diagnostics(task_queue, workspace_id, limit=200, now=generated_at),
     )
 
-_TAG_LIMIT = 10
-_PROVENANCE_TAG_PREFIXES: tuple[str, ...] = (
-    "system1",
-    "auto-",
-    "merged-by-",
-    "deduplicator-task-",
-)
-_PROVENANCE_TAG_SUFFIXES: tuple[str, ...] = (
-    "-session",
-    "-process",
-)
-_PROVENANCE_PROCESS_TAGS: frozenset[str] = frozenset(
-    {
-        "workflow",
-        "testing-strategy",
-        "user-preferences",
-        "coding-standards",
-        "documentation-style",
-        "memory-operating-model",
-        "startup",
-    }
-)
-
 
 def build_nerd_metrics(
     *,
@@ -198,67 +175,13 @@ def build_composition(memory_rows) -> NerdCompositionPayload:
         return NerdCompositionPayload()
 
     workspace_counts: Counter[str] = Counter()
-    tag_counts: Counter[str] = Counter()
-    content_tag_counts: Counter[str] = Counter()
-    provenance_tag_counts: Counter[str] = Counter()
-    type_counts: Counter[str] = Counter()
-    status_counts: Counter[str] = Counter()
-
     for row in memory_rows:
-        type_counts[row.memory_type] += 1
-        status_counts[row.status] += 1
         workspace_counts.update(row.workspace_ids)
-        tags = row.tags
-        tag_counts.update(tags)
-        for tag in tags:
-            if is_provenance_process_tag(tag):
-                provenance_tag_counts[tag] += 1
-            else:
-                content_tag_counts[tag] += 1
 
-    return NerdCompositionPayload(
-        by_workspace=_count_buckets(workspace_counts),
-        by_tag=_count_buckets(tag_counts, limit=_TAG_LIMIT, other_key="other", other_label="Other"),
-        by_content_tag=_count_buckets(content_tag_counts, limit=_TAG_LIMIT, other_key="other", other_label="Other"),
-        by_provenance_tag=_count_buckets(
-            provenance_tag_counts,
-            limit=_TAG_LIMIT,
-            other_key="other",
-            other_label="Other",
-        ),
-        by_type=_count_buckets(type_counts),
-        by_status=_count_buckets(status_counts),
-    )
+    return NerdCompositionPayload(by_workspace=_count_buckets(workspace_counts))
 
 
-def is_provenance_process_tag(tag: str) -> bool:
-    normalized = tag.strip().lower()
-    if not normalized:
-        return False
-    return (
-        normalized in _PROVENANCE_PROCESS_TAGS
-        or normalized.startswith(_PROVENANCE_TAG_PREFIXES)
-        or normalized.endswith(_PROVENANCE_TAG_SUFFIXES)
-    )
-
-
-def _count_buckets(
-    counts: Counter[str],
-    *,
-    limit: int | None = None,
-    other_key: str | None = None,
-    other_label: str | None = None,
-) -> list[NerdCountBucketPayload]:
+def _count_buckets(counts: Counter[str]) -> list[NerdCountBucketPayload]:
     ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
-    if limit is not None and len(ordered) > limit:
-        kept = ordered[:limit]
-        other_count = sum(count for _, count in ordered[limit:])
-        ordered = kept
-        if other_count > 0 and other_key is not None and other_label is not None:
-            return [
-                *[NerdCountBucketPayload(key=key, label=key, count=count) for key, count in ordered],
-                NerdCountBucketPayload(key=other_key, label=other_label, count=other_count),
-            ]
     return [NerdCountBucketPayload(key=key, label=key, count=count) for key, count in ordered]
-
 

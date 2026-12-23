@@ -13,7 +13,6 @@ import pytest
 from mcp_memory.core.ports.journal import System1JournalPort
 from mcp_memory.core.task_handlers.constants import SYSTEM1_INGEST_TASK_NAME
 from mcp_memory.daemon_ports import ManagementControllerPort
-from mcp_memory.management.analytics_reporting import is_provenance_process_tag
 from mcp_memory.management.capabilities import ManagementCapabilities
 from mcp_memory.management.service import ManagementService
 from mcp_memory.mcp.runtime import create_runtime
@@ -112,11 +111,6 @@ def test_management_service_reporting_handles_empty_store(monkeypatch: pytest.Mo
     assert overview.tasks.by_status == {}
     assert overview.tasks.failed_count == 0
     assert nerd_metrics.composition.by_workspace == []
-    assert nerd_metrics.composition.by_tag == []
-    assert nerd_metrics.composition.by_content_tag == []
-    assert nerd_metrics.composition.by_provenance_tag == []
-    assert nerd_metrics.composition.by_type == []
-    assert nerd_metrics.composition.by_status == []
     assert nerd_metrics.quality_drilldown.signals == []
 
 
@@ -497,113 +491,6 @@ def test_management_service_nerd_metrics_composition(monkeypatch: pytest.MonkeyP
     nerd_metrics = service.get_nerd_metrics(window_hours=24 * 45, bucket_minutes=24 * 60, now=now.timestamp())
 
     assert [(item.key, item.count) for item in nerd_metrics.composition.by_workspace] == [("workspace-a", 3)]
-    assert [(item.key, item.count) for item in nerd_metrics.composition.by_type] == [
-        ("fact", 1),
-        ("plan", 1),
-        ("reflection", 1),
-    ]
-    assert [(item.key, item.count) for item in nerd_metrics.composition.by_status] == [
-        ("active", 1),
-        ("degraded", 1),
-        ("stale", 1),
-    ]
-    assert [(item.key, item.count) for item in nerd_metrics.composition.by_tag] == [
-        ("alpha", 2),
-        ("shared", 2),
-        ("beta", 1),
-        ("gamma", 1),
-    ]
-
-
-
-def test_management_service_classifies_provenance_process_tags_and_splits_composition(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    runtime = _runtime(monkeypatch, tmp_path)
-    repository = runtime.repository
-
-    repository.create_memory(
-        title="Tagged fact",
-        content="Tagged content.",
-        workspace_ids=["workspace-a"],
-        tags=[
-            "alpha",
-            "system1",
-            "system1-appended",
-            "auto-ingested",
-            "auto-defragmented",
-            "merged-by-deduplicator",
-            "deduplicator-task-123",
-            "planner-session",
-            "code-session",
-            "workflow",
-            "testing-strategy",
-            "user-preferences",
-            "coding-standards",
-            "documentation-style",
-            "memory-operating-model",
-            "startup",
-        ],
-        memory_type="fact",
-    )
-    repository.create_memory(
-        title="Second tagged fact",
-        content="More tagged content.",
-        workspace_ids=["workspace-a"],
-        tags=["alpha", "beta", "manual-review"],
-        memory_type="fact",
-    )
-
-    service = ManagementService(replace(runtime, workspace_id="workspace-a"), _controller())
-
-    nerd_metrics = service.get_nerd_metrics(window_hours=24, bucket_minutes=60, now=100.0)
-
-    assert is_provenance_process_tag("system1") is True
-    assert is_provenance_process_tag("system1-appended") is True
-    assert is_provenance_process_tag("auto-ingested") is True
-    assert is_provenance_process_tag("auto-defragmented") is True
-    assert is_provenance_process_tag("merged-by-deduplicator") is True
-    assert is_provenance_process_tag("deduplicator-task-123") is True
-    assert is_provenance_process_tag("planner-session") is True
-    assert is_provenance_process_tag("code-session") is True
-    assert is_provenance_process_tag("workflow") is True
-    assert is_provenance_process_tag("testing-strategy") is True
-    assert is_provenance_process_tag("user-preferences") is True
-    assert is_provenance_process_tag("coding-standards") is True
-    assert is_provenance_process_tag("documentation-style") is True
-    assert is_provenance_process_tag("memory-operating-model") is True
-    assert is_provenance_process_tag("startup") is True
-    assert is_provenance_process_tag("alpha") is False
-
-    assert [(item.key, item.count) for item in nerd_metrics.composition.by_content_tag] == [
-        ("alpha", 2),
-        ("beta", 1),
-        ("manual-review", 1),
-    ]
-    assert [(item.key, item.count) for item in nerd_metrics.composition.by_provenance_tag] == [
-        ("auto-defragmented", 1),
-        ("auto-ingested", 1),
-        ("code-session", 1),
-        ("coding-standards", 1),
-        ("deduplicator-task-123", 1),
-        ("documentation-style", 1),
-        ("memory-operating-model", 1),
-        ("merged-by-deduplicator", 1),
-        ("planner-session", 1),
-        ("startup", 1),
-        ("other", 5),
-    ]
-    assert [(item.key, item.count) for item in nerd_metrics.composition.by_tag] == [
-        ("alpha", 2),
-        ("auto-defragmented", 1),
-        ("auto-ingested", 1),
-        ("beta", 1),
-        ("code-session", 1),
-        ("coding-standards", 1),
-        ("deduplicator-task-123", 1),
-        ("documentation-style", 1),
-        ("manual-review", 1),
-        ("memory-operating-model", 1),
-        ("other", 8),
-    ]
 
 
 def test_management_service_analytics_handles_zero_duration_rows_and_zero_window(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -705,7 +592,6 @@ def test_management_service_nerd_metrics_surface_memory_quality_signals(monkeypa
     assert trace_like_records[0].title == "task_complete: deduplicator-1"
     oversized_records = next(signal.records for signal in nerd_metrics.quality_drilldown.signals if signal.key == "oversized_memory_count")
     assert oversized_records[0].tags == ["durable"]
-
 
 
 def test_management_search_uses_retrieval_facade_without_surfacing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
