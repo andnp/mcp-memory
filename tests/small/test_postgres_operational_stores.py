@@ -333,12 +333,12 @@ def test_postgres_structured_log_handler_writes_runtime_log() -> None:
         exc_info=None,
     )
     handler.emit(record)
+    handler.close()
     repository = PostgresRuntimeLogRepository(session_manager, workspace_id="workspace-a")
     logs = repository.list_logs(limit=10)
     assert logs[0].message == "hello world"
     assert logs[0].source == "stdio"
     repository.close()
-    handler.close()
 
 
 def test_postgres_structured_log_handler_emit_after_close_is_noop() -> None:
