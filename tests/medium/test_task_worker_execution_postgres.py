@@ -89,6 +89,35 @@ async def test_runtime_task_worker_retries_and_dead_letters_failures(
 
 
 @pytest.mark.asyncio
+async def test_failed_task_is_logged_as_an_error_only_when_it_gives_up(
+    postgres_manager: PostgresConnectionManager,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """
+    A failure that will be retried is a warning, and the last one is an error.
+    Errors raise a health alert, so a passing problem must not trigger one.
+    """
+    queue = PostgresTaskQueue(postgres_manager)
+
+    def fail_task(ctx: ApplicationContext, task) -> None:
+        raise RuntimeError("boom")
+
+    queue.enqueue("failing-task", available_at=0.0, max_retries=2, task_id="failing-task")
+    worker = RuntimeTaskWorker(
+        ApplicationContext(db_manager=postgres_manager, task_queue=queue),
+        handlers={"failing-task": fail_task},
+        retry_delay_seconds=0.0,
+    )
+
+    while (claimed := queue.claim_next()) is not None:
+        await worker._process_task(claimed)
+
+    assert queue.get_task("failing-task").status == "failed"
+    failures = [record for record in caplog.records if "boom" in record.getMessage()]
+    assert [record.levelname for record in failures] == ["WARNING", "ERROR"]
+
+
+@pytest.mark.asyncio
 async def test_runtime_task_worker_honors_exception_specific_retry_delay(
     postgres_manager: PostgresConnectionManager,
 ) -> None:

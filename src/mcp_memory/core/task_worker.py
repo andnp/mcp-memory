@@ -762,6 +762,16 @@ class RuntimeTaskWorker:
                 None,
                 task.execution_epoch,
             )
+            will_retry = failed_task.status != "failed"
+            logger.log(
+                logging.WARNING if will_retry else logging.ERROR,
+                "background task %s failed%s: %s",
+                task.task_name,
+                ", will retry" if will_retry else "",
+                exc,
+                exc_info=exc,
+                extra={"task_id": task.id, "workspace_id": task.workspace_id},
+            )
             await self._schedule_follow_up(task, failed_task)
             await asyncio.to_thread(self._reconcile_terminal_task_state, failed_task)
             return
