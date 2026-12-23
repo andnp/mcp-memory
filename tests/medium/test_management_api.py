@@ -347,8 +347,6 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert "maintenance_summary" in nerd_metrics
         assert "curation" in nerd_metrics
         assert nerd_metrics["curation"]["verified_yield"] == 0.0
-        assert nerd_metrics["agent_throughput"]
-        assert nerd_metrics["provider_latency"]
         assert nerd_metrics["graph_topology"]["total_memories"] == 3
         assert nerd_metrics["graph_topology"]["total_links"] == 1
         assert nerd_metrics["graph_topology"]["link_type_counts"] == {"SUPERSEDES": 1}

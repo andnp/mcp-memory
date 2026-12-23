@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 from datetime import datetime
 
 
@@ -18,11 +17,3 @@ def _datetime_to_timestamp(value: datetime | None) -> float | None:
     if value is None:
         return None
     return value.timestamp()
-
-
-def _percentile(values: list[float], ratio: float) -> float:
-    if not values:
-        return 0.0
-    sorted_values = sorted(values)
-    index = max(math.ceil(len(sorted_values) * ratio) - 1, 0)
-    return float(sorted_values[index])

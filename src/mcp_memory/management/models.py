@@ -968,26 +968,6 @@ class NerdTimelinesPayload(BaseModel):
     memory_activity: list[MemoryTimelineBucketPayload] = Field(default_factory=list)
 
 
-class AgentThroughputBucketPayload(BaseModel):
-    bucket_start: float
-    total_runs: int
-    completed_runs: int
-    failed_runs: int
-    retry_runs: int
-    avg_duration_seconds: float
-
-
-class ProviderLatencyBucketPayload(BaseModel):
-    bucket_start: float
-    provider_key: str
-    provider_name: str
-    model_name: str
-    call_count: int
-    failure_count: int
-    avg_duration_seconds: float
-    p95_duration_seconds: float
-
-
 class QueueSnapshotPayload(BaseModel):
     runnable_count: int = 0
     scheduled_count: int = 0
@@ -1201,8 +1181,6 @@ class NerdMetricsPayload(BaseModel):
     route_audit: list[TaskRouteAuditPayload] = Field(default_factory=list)
     provider_policy: NerdProviderPolicyPayload = Field(default_factory=NerdProviderPolicyPayload)
     curation: CurationMetricsPayload = Field(default_factory=CurationMetricsPayload)
-    agent_throughput: list[AgentThroughputBucketPayload] = Field(default_factory=list)
-    provider_latency: list[ProviderLatencyBucketPayload] = Field(default_factory=list)
 
 
 class ProviderUsagePayload(BaseModel):

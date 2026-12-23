@@ -142,8 +142,6 @@ def test_management_service_reporting_handles_empty_store(monkeypatch: pytest.Mo
     assert nerd_metrics.maintenance_summary.by_family == []
     assert nerd_metrics.maintenance_summary.by_agent == []
     assert nerd_metrics.maintenance_summary.family_delta_series == []
-    assert nerd_metrics.agent_throughput == []
-    assert nerd_metrics.provider_latency == []
 
 
 def test_management_service_surfaces_persisted_embedding_integrity_event_summary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -470,18 +468,15 @@ def test_management_service_nerd_metrics_accepts_global_and_workspace_overrides(
 
     assert default_metrics.graph_topology.total_memories == 1
     assert [(item.key, item.count) for item in default_metrics.composition.by_workspace] == [("workspace-a", 1)]
-    assert [item.provider_key for item in default_metrics.provider_latency] == ["gemini-cli"]
 
     assert global_metrics.graph_topology.total_memories == 2
     assert [(item.key, item.count) for item in global_metrics.composition.by_workspace] == [
         ("workspace-a", 1),
         ("workspace-b", 1),
     ]
-    assert {item.provider_key for item in global_metrics.provider_latency} == {"gemini-cli", "copilot-mini"}
 
     assert workspace_override_metrics.graph_topology.total_memories == 1
     assert [(item.key, item.count) for item in workspace_override_metrics.composition.by_workspace] == [("workspace-b", 1)]
-    assert [item.provider_key for item in workspace_override_metrics.provider_latency] == ["copilot-mini"]
 
 
 def test_management_service_nerd_metrics_composition_distributions_and_timelines(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -762,17 +757,6 @@ def test_management_service_analytics_handles_zero_duration_rows_and_zero_window
 
     assert nerd_metrics.window_hours == 1
     assert nerd_metrics.bucket_minutes == 0
-    assert len(nerd_metrics.agent_throughput) == 1
-    assert nerd_metrics.agent_throughput[0].total_runs == 3
-    assert nerd_metrics.agent_throughput[0].completed_runs == 1
-    assert nerd_metrics.agent_throughput[0].failed_runs == 1
-    assert nerd_metrics.agent_throughput[0].retry_runs == 1
-    assert nerd_metrics.agent_throughput[0].avg_duration_seconds == 0.0
-    assert len(nerd_metrics.provider_latency) == 1
-    assert nerd_metrics.provider_latency[0].call_count == 2
-    assert nerd_metrics.provider_latency[0].failure_count == 1
-    assert nerd_metrics.provider_latency[0].avg_duration_seconds == 0.0
-    assert nerd_metrics.provider_latency[0].p95_duration_seconds == 0.0
     assert [event.status for event in nerd_metrics.maintenance.events] == ["failed", "retry", "completed"]
     compaction_event = next(event for event in nerd_metrics.maintenance.events if event.task_name == "memory-curator" and event.status == "completed")
     assert compaction_event.strategy_used == "semantic"
@@ -793,8 +777,6 @@ def test_management_service_analytics_handles_zero_duration_rows_and_zero_window
     assert compaction_yield.lines_per_completed_run == 7.0
     assert nerd_metrics.lifecycle_trends.status_events == []
 
-    assert zero_window_metrics.agent_throughput == []
-    assert zero_window_metrics.provider_latency == []
     assert zero_window_metrics.maintenance.events == []
     assert zero_window_metrics.lifecycle_trends.status_events == []
     assert zero_window_metrics.growth_dynamics.top_tag_trends == []

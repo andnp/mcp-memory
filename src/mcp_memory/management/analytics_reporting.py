@@ -19,7 +19,6 @@ from mcp_memory.management.analytics_quality import (
     build_quality_signal_series,
 )
 from mcp_memory.management.analytics_retrieval import build_retrieval_analytics
-from mcp_memory.management.analytics_throughput import build_nerd_metrics_throughput_rollups
 from mcp_memory.management.health_reporting import build_search_health
 from mcp_memory.management.models import (
     GraphTopologyPayload,
@@ -212,19 +211,12 @@ def build_nerd_metrics(
             bucket_minutes=bucket_minutes,
         )
 
-    task_rows = read_model.task_rows
     maintenance_rows = read_model.maintenance_rows
     provider_rows = read_model.provider_rows
     provider_policy_event_rows = read_model.provider_policy_event_rows
     provider_policy_log_rows = read_model.provider_policy_log_rows
     memory_rows = read_model.memory_rows
     retrieval_rows = read_model.retrieval_rows
-    throughput_rollups = build_nerd_metrics_throughput_rollups(
-        task_rows=task_rows,
-        provider_rows=provider_rows,
-        bucket_seconds=bucket_seconds,
-    )
-
     queue_rows = read_model.queue_rows
     runnable_queue_rows = [row for row in queue_rows if row.pending_state == "runnable"]
     queue_snapshot = QueueSnapshotPayload(
@@ -336,8 +328,6 @@ def build_nerd_metrics(
         route_audit=route_audit,
         provider_policy=provider_policy,
         curation=curation,
-        agent_throughput=throughput_rollups.agent_throughput,
-        provider_latency=throughput_rollups.provider_latency,
     )
 
 

@@ -228,26 +228,6 @@ export interface NerdStat {
   unit: string | null;
 }
 
-export interface AgentThroughputBucket {
-  bucket_start: number;
-  total_runs: number;
-  completed_runs: number;
-  failed_runs: number;
-  retry_runs: number;
-  avg_duration_seconds: number;
-}
-
-export interface ProviderLatencyBucket {
-  bucket_start: number;
-  provider_key: string;
-  provider_name: string;
-  model_name: string;
-  call_count: number;
-  failure_count: number;
-  avg_duration_seconds: number;
-  p95_duration_seconds: number;
-}
-
 export interface GraphTopology {
   total_memories: number;
   total_links: number;
@@ -692,8 +672,6 @@ export interface NerdMetricsResponse {
   route_audit: TaskRouteAudit[];
   provider_policy: ProviderPolicyMetrics;
   curation: CurationMetricsPayload;
-  agent_throughput: AgentThroughputBucket[];
-  provider_latency: ProviderLatencyBucket[];
 }
 
 export interface SelectorStatsSummary {
