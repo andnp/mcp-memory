@@ -277,19 +277,6 @@ export interface Composition {
   by_status: CountBucket[];
 }
 
-export interface Distributions {
-  created_age_buckets: CountBucket[];
-  updated_age_buckets: CountBucket[];
-  content_size_buckets: CountBucket[];
-}
-
-export interface MemoryTimelineBucket {
-  bucket_start: number;
-  created_count: number;
-  updated_count: number;
-  total_content_bytes: number;
-}
-
 export interface TimeCountBucket {
   bucket_start: number;
   count: number;
@@ -464,10 +451,6 @@ export interface RetrievalMetrics {
   tag_timelines: RetrievalTagTimeline[];
 }
 
-export interface Timelines {
-  memory_activity: MemoryTimelineBucket[];
-}
-
 export interface CurationMetricsPayload {
   window_hours: number;
   run_states: Record<string, number>;
@@ -512,8 +495,6 @@ export interface NerdMetricsResponse {
   graph_topology: GraphTopology;
   memory_lifecycle: MemoryLifecycle;
   composition: Composition;
-  distributions: Distributions;
-  timelines: Timelines;
   quality_drilldown: QualityDrilldown;
   quality_remediation: QualityRemediation;
   retrieval: RetrievalMetrics;

@@ -8,7 +8,6 @@ from statistics import median
 from mcp_memory.config import ModelPrice
 from mcp_memory.core.ports import SearchHealthPort
 from mcp_memory.core.ports.tasks import TaskReportingPort
-from mcp_memory.management.analytics_common import _datetime_to_timestamp
 from mcp_memory.management.analytics_curation import build_curation_metrics
 from mcp_memory.management.analytics_quality import (
     build_quality_drilldown,
@@ -19,12 +18,9 @@ from mcp_memory.management.health_reporting import build_search_health
 from mcp_memory.management.models import (
     GraphTopologyPayload,
     MemoryLifecyclePayload,
-    MemoryTimelineBucketPayload,
     NerdCompositionPayload,
     NerdCountBucketPayload,
-    NerdDistributionsPayload,
     NerdMetricsPayload,
-    NerdTimelinesPayload,
     QueueDiagnosticPayload,
     QueueSnapshotPayload,
     SearchQualityPayload,
@@ -115,20 +111,6 @@ def load_nerd_metrics_read_model(
     )
 
 _TAG_LIMIT = 10
-_AGE_BUCKETS: tuple[tuple[str, str, int, int | None], ...] = (
-    ("lt_1d", "< 1 day", 0, 86_400),
-    ("1d_to_7d", "1-7 days", 86_400, 7 * 86_400),
-    ("7d_to_30d", "7-30 days", 7 * 86_400, 30 * 86_400),
-    ("30d_to_90d", "30-90 days", 30 * 86_400, 90 * 86_400),
-    ("gte_90d", ">= 90 days", 90 * 86_400, None),
-)
-_SIZE_BUCKETS: tuple[tuple[str, str, int, int | None], ...] = (
-    ("0b_to_255b", "0-255 B", 0, 256),
-    ("256b_to_1kb", "256 B-1 KiB", 256, 1_024),
-    ("1kb_to_4kb", "1-4 KiB", 1_024, 4_096),
-    ("4kb_to_16kb", "4-16 KiB", 4_096, 16_384),
-    ("gte_16kb", ">= 16 KiB", 16_384, None),
-)
 _PROVENANCE_TAG_PREFIXES: tuple[str, ...] = (
     "system1",
     "auto-",
@@ -206,13 +188,6 @@ def build_nerd_metrics(
     )
     memory_lifecycle = build_memory_lifecycle(db_manager, workspace_id, memory_rows=memory_rows)
     composition = build_composition(memory_rows)
-    distributions = build_distributions(memory_rows, generated_at=generated_at)
-    timelines = build_timelines(
-        memory_rows,
-        cutoff=cutoff,
-        generated_at=generated_at,
-        bucket_seconds=bucket_seconds,
-    )
     quality_drilldown = build_quality_drilldown(memory_rows)
     quality_remediation = build_quality_remediation(
         memory_rows,
@@ -245,8 +220,6 @@ def build_nerd_metrics(
         window_hours=window_hours,
         bucket_minutes=bucket_minutes,
         composition=composition,
-        distributions=distributions,
-        timelines=timelines,
         quality_drilldown=quality_drilldown,
         quality_remediation=quality_remediation,
         retrieval=retrieval,
@@ -387,78 +360,6 @@ def build_composition(memory_rows) -> NerdCompositionPayload:
     )
 
 
-def build_distributions(memory_rows, *, generated_at: float) -> NerdDistributionsPayload:
-    created_counts = {key: 0 for key, _, _, _ in _AGE_BUCKETS}
-    updated_counts = {key: 0 for key, _, _, _ in _AGE_BUCKETS}
-    size_counts = {key: 0 for key, _, _, _ in _SIZE_BUCKETS}
-
-    for row in memory_rows:
-        created_at = _datetime_to_timestamp(row.created_at)
-        updated_at = _datetime_to_timestamp(row.updated_at)
-        content_bytes = row.content_bytes
-        if created_at is not None:
-            created_counts[_bucket_key_for_value(max(generated_at - created_at, 0.0), _AGE_BUCKETS)] += 1
-        if updated_at is not None:
-            updated_counts[_bucket_key_for_value(max(generated_at - updated_at, 0.0), _AGE_BUCKETS)] += 1
-        size_counts[_bucket_key_for_value(float(content_bytes), _SIZE_BUCKETS)] += 1
-
-    return NerdDistributionsPayload(
-        created_age_buckets=_materialize_bucket_counts(_AGE_BUCKETS, created_counts),
-        updated_age_buckets=_materialize_bucket_counts(_AGE_BUCKETS, updated_counts),
-        content_size_buckets=_materialize_bucket_counts(_SIZE_BUCKETS, size_counts),
-    )
-
-
-def build_timelines(
-    memory_rows,
-    *,
-    cutoff: float,
-    generated_at: float,
-    bucket_seconds: int,
-) -> NerdTimelinesPayload:
-    if not memory_rows or generated_at < cutoff:
-        return NerdTimelinesPayload()
-
-    start_bucket = int(cutoff // bucket_seconds) * bucket_seconds
-    end_bucket = int(generated_at // bucket_seconds) * bucket_seconds
-    if end_bucket < start_bucket:
-        return NerdTimelinesPayload()
-
-    created_counts: Counter[int] = Counter()
-    updated_counts: Counter[int] = Counter()
-    created_bytes: Counter[int] = Counter()
-    baseline_bytes = 0
-
-    for row in memory_rows:
-        content_bytes = row.content_bytes
-        created_at = _datetime_to_timestamp(row.created_at)
-        updated_at = _datetime_to_timestamp(row.updated_at)
-        if created_at is not None:
-            if created_at < cutoff:
-                baseline_bytes += content_bytes
-            elif created_at <= generated_at:
-                created_bucket = int(created_at // bucket_seconds) * bucket_seconds
-                created_counts[created_bucket] += 1
-                created_bytes[created_bucket] += content_bytes
-        if updated_at is not None and cutoff <= updated_at <= generated_at:
-            updated_bucket = int(updated_at // bucket_seconds) * bucket_seconds
-            updated_counts[updated_bucket] += 1
-
-    running_bytes = baseline_bytes
-    memory_activity: list[MemoryTimelineBucketPayload] = []
-    for bucket_start in range(start_bucket, end_bucket + bucket_seconds, bucket_seconds):
-        running_bytes += created_bytes.get(bucket_start, 0)
-        memory_activity.append(
-            MemoryTimelineBucketPayload(
-                bucket_start=float(bucket_start),
-                created_count=created_counts.get(bucket_start, 0),
-                updated_count=updated_counts.get(bucket_start, 0),
-                total_content_bytes=running_bytes,
-            )
-        )
-    return NerdTimelinesPayload(memory_activity=memory_activity)
-
-
 def build_search_quality(*, search_health, graph_topology: GraphTopologyPayload, memory_lifecycle: MemoryLifecyclePayload) -> SearchQualityPayload:
     return SearchQualityPayload(
         semantic_enabled=search_health.semantic_enabled,
@@ -501,22 +402,6 @@ def _count_buckets(
                 NerdCountBucketPayload(key=other_key, label=other_label, count=other_count),
             ]
     return [NerdCountBucketPayload(key=key, label=key, count=count) for key, count in ordered]
-
-
-def _materialize_bucket_counts(bucket_defs, counts: dict[str, int]) -> list[NerdCountBucketPayload]:
-    return [
-        NerdCountBucketPayload(key=key, label=label, count=counts.get(key, 0))
-        for key, label, _, _ in bucket_defs
-    ]
-
-
-def _bucket_key_for_value(value: float, bucket_defs) -> str:
-    for key, _label, minimum, maximum in bucket_defs:
-        if value < minimum:
-            continue
-        if maximum is None or value < maximum:
-            return key
-    return str(bucket_defs[-1][0])
 
 
 def _prefer_nonzero_int(primary: int | None, fallback: int | None) -> int | None:

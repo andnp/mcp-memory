@@ -616,19 +616,6 @@ class NerdCompositionPayload(BaseModel):
     by_status: list[NerdCountBucketPayload] = Field(default_factory=list)
 
 
-class NerdDistributionsPayload(BaseModel):
-    created_age_buckets: list[NerdCountBucketPayload] = Field(default_factory=list)
-    updated_age_buckets: list[NerdCountBucketPayload] = Field(default_factory=list)
-    content_size_buckets: list[NerdCountBucketPayload] = Field(default_factory=list)
-
-
-class MemoryTimelineBucketPayload(BaseModel):
-    bucket_start: float
-    created_count: int = 0
-    updated_count: int = 0
-    total_content_bytes: int = 0
-
-
 class NerdTimeCountBucketPayload(BaseModel):
     bucket_start: float
     count: int = 0
@@ -850,10 +837,6 @@ class QualityCleanupCandidatesPayload(BaseModel):
     candidates: list[QualityCleanupCandidatePayload] = Field(default_factory=list)
 
 
-class NerdTimelinesPayload(BaseModel):
-    memory_activity: list[MemoryTimelineBucketPayload] = Field(default_factory=list)
-
-
 class QueueSnapshotPayload(BaseModel):
     runnable_count: int = 0
     scheduled_count: int = 0
@@ -1033,8 +1016,6 @@ class NerdMetricsPayload(BaseModel):
     window_hours: int
     bucket_minutes: int
     composition: NerdCompositionPayload = Field(default_factory=NerdCompositionPayload)
-    distributions: NerdDistributionsPayload = Field(default_factory=NerdDistributionsPayload)
-    timelines: NerdTimelinesPayload = Field(default_factory=NerdTimelinesPayload)
     quality_drilldown: NerdQualityDrilldownPayload = Field(default_factory=NerdQualityDrilldownPayload)
     quality_remediation: NerdQualityRemediationPayload = Field(default_factory=NerdQualityRemediationPayload)
     retrieval: NerdRetrievalPayload = Field(default_factory=NerdRetrievalPayload)

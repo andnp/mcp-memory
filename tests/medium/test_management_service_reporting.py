@@ -120,10 +120,6 @@ def test_management_service_reporting_handles_empty_store(monkeypatch: pytest.Mo
     assert nerd_metrics.composition.by_provenance_tag == []
     assert nerd_metrics.composition.by_type == []
     assert nerd_metrics.composition.by_status == []
-    assert [bucket.count for bucket in nerd_metrics.distributions.created_age_buckets] == [0, 0, 0, 0, 0]
-    assert [bucket.count for bucket in nerd_metrics.distributions.updated_age_buckets] == [0, 0, 0, 0, 0]
-    assert [bucket.count for bucket in nerd_metrics.distributions.content_size_buckets] == [0, 0, 0, 0, 0]
-    assert nerd_metrics.timelines.memory_activity == []
     assert nerd_metrics.quality_drilldown.signals == []
     assert nerd_metrics.quality_remediation.stats == []
     assert nerd_metrics.quality_remediation.activity == []
@@ -458,7 +454,7 @@ def test_management_service_nerd_metrics_accepts_global_and_workspace_overrides(
     assert [(item.key, item.count) for item in workspace_override_metrics.composition.by_workspace] == [("workspace-b", 1)]
 
 
-def test_management_service_nerd_metrics_composition_distributions_and_timelines(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_management_service_nerd_metrics_composition(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     runtime = _runtime(monkeypatch, tmp_path)
     repository = runtime.repository
     now = datetime(2026, 3, 19, 12, 0, tzinfo=UTC)
@@ -526,31 +522,6 @@ def test_management_service_nerd_metrics_composition_distributions_and_timelines
         ("gamma", 1),
     ]
 
-    assert [(bucket.key, bucket.count) for bucket in nerd_metrics.distributions.created_age_buckets] == [
-        ("lt_1d", 1),
-        ("1d_to_7d", 1),
-        ("7d_to_30d", 0),
-        ("30d_to_90d", 1),
-        ("gte_90d", 0),
-    ]
-    assert [(bucket.key, bucket.count) for bucket in nerd_metrics.distributions.updated_age_buckets] == [
-        ("lt_1d", 2),
-        ("1d_to_7d", 0),
-        ("7d_to_30d", 1),
-        ("30d_to_90d", 0),
-        ("gte_90d", 0),
-    ]
-    assert [(bucket.key, bucket.count) for bucket in nerd_metrics.distributions.content_size_buckets] == [
-        ("0b_to_255b", 1),
-        ("256b_to_1kb", 0),
-        ("1kb_to_4kb", 1),
-        ("4kb_to_16kb", 1),
-        ("gte_16kb", 0),
-    ]
-
-    assert sum(bucket.created_count for bucket in nerd_metrics.timelines.memory_activity) == 3
-    assert sum(bucket.updated_count for bucket in nerd_metrics.timelines.memory_activity) == 3
-    assert nerd_metrics.timelines.memory_activity[-1].total_content_bytes == 9_120
 
 
 def test_management_service_classifies_provenance_process_tags_and_splits_composition(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
