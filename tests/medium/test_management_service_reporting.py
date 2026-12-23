@@ -1679,12 +1679,6 @@ def test_management_service_overview_and_memory_detail(monkeypatch: pytest.Monke
     assert nerd_metrics.memory_lifecycle.cold_memory_count == 0
     assert nerd_metrics.search_quality.semantic_enabled is False
     assert nerd_metrics.search_quality.graph_supported_rate == 0.0
-    curator_route = next(item for item in nerd_metrics.route_audit if item.task_name == "memory-curator")
-    sweeper_route = next(item for item in nerd_metrics.route_audit if item.task_name == "sweeper")
-    assert curator_route.task_class == "cheap_json"
-    assert curator_route.recent_provider_key == "gemini-cli"
-    assert sweeper_route.task_class == "deterministic"
-    assert sweeper_route.resolved_provider_key is None
     assert nerd_metrics.provider_policy.stats[0].key == "provider_policy_route_exhaustion_count"
     assert nerd_metrics.provider_policy.stats[0].value == 1.0
     assert nerd_metrics.provider_policy.stats[1].value == 1.0

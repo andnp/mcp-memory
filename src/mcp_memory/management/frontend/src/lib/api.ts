@@ -567,24 +567,6 @@ export interface MaintenanceMetrics {
   events: MaintenanceEvent[];
 }
 
-export interface TaskRouteAudit {
-  task_name: string;
-  task_class: string;
-  execution_kind: string;
-  low_priority: boolean;
-  configured_primary_route: string | null;
-  configured_fallback_routes: string[];
-  resolved_provider_key: string | null;
-  resolved_model_name: string | null;
-  resolved_provider_type: string | null;
-  recent_provider_key: string | null;
-  recent_model_name: string | null;
-  recent_status: string | null;
-  recent_success_count: number;
-  recent_failure_count: number;
-  on_primary_route: boolean | null;
-}
-
 export interface ProviderPolicyTaskRollup {
   task_name: string;
   route_exhaustion_count: number;
@@ -669,7 +651,6 @@ export interface NerdMetricsResponse {
   retrieval: RetrievalMetrics;
   maintenance_summary: MaintenanceSummary;
   search_quality: SearchQuality;
-  route_audit: TaskRouteAudit[];
   provider_policy: ProviderPolicyMetrics;
   curation: CurationMetricsPayload;
 }

@@ -14,8 +14,6 @@ from mcp_memory.core.provider_policy import (
     select_provider_for_request,
 )
 from mcp_memory.core.tasks import TaskRecord
-from mcp_memory.management.models import ProviderUsagePayload
-from mcp_memory.management.route_audit import build_task_route_audit
 
 
 class _FakeProvider:
@@ -476,73 +474,6 @@ def test_select_provider_for_request_matches_task_wrapper_for_route_selection() 
     assert selected_from_request == selected_from_task
 
 
-def test_build_task_route_audit_selects_provider_without_fabricated_task_record() -> None:
-    class _AuditProvider:
-        def __init__(self, provider_key: str, model_name: str) -> None:
-            self._provider_key = provider_key
-            self._model_name = model_name
-            self.bound_calls: list[dict[str, str | None]] = []
-
-        def with_usage_context(
-            self,
-            *,
-            task_name: str | None,
-            task_id: str | None = None,
-            execution_epoch: int | None = None,
-            workspace_id: str | None = None,
-        ):
-            self.bound_calls.append(
-                {
-                    "task_name": task_name,
-                    "task_id": task_id,
-                    "workspace_id": workspace_id,
-                }
-            )
-            return SimpleNamespace(
-                _provider_key=self._provider_key,
-                _model_name=self._model_name,
-                _provider=self,
-            )
-
-    provider = _AuditProvider("gemini-cheap", "gemini-3-flash-preview")
-    config = Config(
-        provider_routing=ProviderRoutingConfig(
-            task_routes={
-                "ingest-system1": ["gemini-cheap"],
-            },
-            profiles={
-                "gemini-cheap": AIConfig(provider="copilot-sdk", model="gemini-3-flash-preview"),
-            },
-        ),
-    )
-    provider_usage_repo = SimpleNamespace(
-        list_conversations=lambda task_name, limit=1: [],
-    )
-
-    audits = build_task_route_audit(
-        config=config,
-        workspace_id="workspace-a",
-        provider_usage_repo=provider_usage_repo,
-        provider_usage_rows=[],
-        ai_json_provider=None,
-        ai_provider_registry={
-            "gemini-cheap": {
-                "json": provider,
-            }
-        },
-    )
-
-    ingest_audit = next(item for item in audits if item.task_name == "ingest-system1")
-
-    assert ingest_audit.resolved_provider_key == "gemini-cheap"
-    assert ingest_audit.resolved_model_name == "gemini-3-flash-preview"
-    assert ingest_audit.resolved_provider_type == "_AuditProvider"
-    assert {
-        (call["task_name"], call["task_id"], call["workspace_id"])
-        for call in provider.bound_calls
-    } == {
-        ("ingest-system1", "audit:ingest-system1", "workspace-a"),
-    }
 def test_select_provider_for_request_records_real_route_skip_but_route_audit_does_not() -> None:
     class _BoundSkippingProvider(SimpleNamespace):
         def record_admission_skip(self, decision) -> None:
@@ -606,34 +537,3 @@ def test_select_provider_for_request_records_real_route_skip_but_route_audit_doe
     )
 
     assert unavailable.skipped == [None]
-
-
-def test_build_task_route_audit_counts_recent_usage_from_shared_rows() -> None:
-    """Recent success and failure counts come from the usage rows handed in, so the audit does not rescan the store."""
-    usage_rows = [
-        ProviderUsagePayload(
-            task_name="ingest-system1",
-            provider_key="gemini-cheap",
-            provider_name="Gemini",
-            model_name="gemini-3-flash-preview",
-            calls_last_hour=0,
-            calls_last_day=5,
-            failures_last_hour=0,
-            failures_last_day=2,
-            avg_duration_last_hour=0.0,
-            avg_duration_last_day=0.0,
-        )
-    ]
-
-    audits = build_task_route_audit(
-        config=Config(),
-        workspace_id="workspace-a",
-        provider_usage_repo=SimpleNamespace(list_conversations=lambda task_name, limit=1: []),
-        provider_usage_rows=usage_rows,
-        ai_json_provider=None,
-        ai_provider_registry={},
-    )
-
-    audit = next(item for item in audits if item.task_name == "ingest-system1")
-    assert audit.recent_success_count == 3
-    assert audit.recent_failure_count == 2

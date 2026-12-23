@@ -407,13 +407,9 @@ async def test_management_api_exposes_dashboard_and_json_views(monkeypatch, tmp_
         assert deduplicator_yield["delta_per_completed_run"] == 1.0
         assert any(item["key"] == "compaction" for item in nerd_metrics["maintenance_summary"]["family_delta_series"])
         assert nerd_metrics["search_quality"]["semantic_enabled"] is True
-        assert any(item["task_name"] == "memory-curator" for item in nerd_metrics["route_audit"])
         assert nerd_metrics["provider_policy"]["stats"][0]["key"] == "provider_policy_route_exhaustion_count"
         assert "by_task" in nerd_metrics["provider_policy"]
         assert "by_provider" in nerd_metrics["provider_policy"]
-        sweeper_route = next(item for item in nerd_metrics["route_audit"] if item["task_name"] == "sweeper")
-        assert sweeper_route["task_class"] == "deterministic"
-        assert sweeper_route["resolved_provider_key"] is None
         assert prune_logs["deleted"] == 0
         assert repair_search["rebuilt"] is True
         sample_run = next(agent for agent in overview["agent_runs"] if agent["task_name"] == "memory-curator")

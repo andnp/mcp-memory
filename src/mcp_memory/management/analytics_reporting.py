@@ -41,7 +41,6 @@ from mcp_memory.management.models import (
     QueueSnapshotPayload,
     SearchQualityPayload,
 )
-from mcp_memory.management.overview_reporting import build_provider_usage
 from mcp_memory.management.reporting_rows import (
     MaintenanceTaskRunRow,
     MemoryToolEventRow,
@@ -61,7 +60,6 @@ from mcp_memory.management.reporting_rows import (
     list_scoped_memory_rows,
     list_task_run_rows_since,
 )
-from mcp_memory.management.route_audit import build_task_route_audit
 from mcp_memory.utils.sql_portable_runner import ManagementQueryAdapter
 
 
@@ -284,15 +282,6 @@ def build_nerd_metrics(
         memory_lifecycle=memory_lifecycle,
     )
     usage_summaries = provider_usage_repo.summarize_usage(workspace_id=workspace_id, now=generated_at)
-    provider_usage = build_provider_usage(usage_summaries, model_prices)
-    route_audit = build_task_route_audit(
-        config=config,
-        workspace_id=workspace_id,
-        provider_usage_repo=provider_usage_repo,
-        provider_usage_rows=provider_usage,
-        ai_json_provider=ai_json_provider,
-        ai_provider_registry=ai_provider_registry,
-    )
     provider_policy = build_provider_policy_rollups(
         provider_rows=provider_rows,
         provider_policy_event_rows=provider_policy_event_rows,
@@ -325,7 +314,6 @@ def build_nerd_metrics(
         graph_topology=graph_topology,
         memory_lifecycle=memory_lifecycle,
         search_quality=search_quality,
-        route_audit=route_audit,
         provider_policy=provider_policy,
         curation=curation,
     )
