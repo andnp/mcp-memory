@@ -97,22 +97,18 @@ class FakeCursor:
         elif normalized == "DELETE FROM memory_tags WHERE memory_id = %s":
             self._state.memory_tags[str(arguments[0])] = set()
             self._result = []
-        elif normalized == "INSERT INTO tags (name) VALUES (%s) ON CONFLICT (name) DO NOTHING":
-            tag_name = str(arguments[0])
-            if tag_name not in self._state.tag_ids_by_name:
-                tag_id = self._state.next_tag_id
-                self._state.next_tag_id += 1
-                self._state.tag_ids_by_name[tag_name] = tag_id
-                self._state.tags[tag_id] = tag_name
+        elif normalized == "INSERT INTO tags (name) SELECT unnest(%s::text[]) ON CONFLICT DO NOTHING":
+            for tag_name in self._as_str_sequence(arguments[0]):
+                if tag_name not in self._state.tag_ids_by_name:
+                    tag_id = self._state.next_tag_id
+                    self._state.next_tag_id += 1
+                    self._state.tag_ids_by_name[tag_name] = tag_id
+                    self._state.tags[tag_id] = tag_name
             self._result = []
-        elif normalized == "SELECT id FROM tags WHERE name = %s":
-            tag_name = str(arguments[0])
-            tag_id = self._state.tag_ids_by_name.get(tag_name)
-            self._result = [] if tag_id is None else [(tag_id,)]
-        elif normalized == "INSERT INTO memory_tags (memory_id, tag_id) VALUES (%s, %s) ON CONFLICT DO NOTHING":
-            memory_id, tag_id = str(arguments[0]), self._as_int(arguments[1])
-            self._state.memory_tags.setdefault(memory_id, set()).add(tag_id)
-            self._result = []
+        elif normalized.startswith("WITH applied AS ( INSERT INTO memory_tags (memory_id, tag_id)"):
+            memory_id, applied = str(arguments[0]), sorted(self._as_str_sequence(arguments[1]))
+            self._state.memory_tags[memory_id] = {self._state.tag_ids_by_name[tag_name] for tag_name in applied}
+            self._result = [(tag_name,) for tag_name in applied]
         elif normalized == "SELECT workspace_id FROM memory_workspaces WHERE memory_id = %s ORDER BY workspace_id ASC":
             workspaces = sorted(self._state.memory_workspaces.get(str(arguments[0]), set()))
             self._result = [(workspace_id,) for workspace_id in workspaces]

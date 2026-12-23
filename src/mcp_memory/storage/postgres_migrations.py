@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from mcp_memory.utils.migration_runner import Migration, apply_migrations
 
-POSTGRES_SCHEMA_VERSION = 41
+POSTGRES_SCHEMA_VERSION = 42
 
 PostgresMigration = Migration
 
@@ -1109,6 +1109,78 @@ POSTGRES_MIGRATIONS = (
             "DROP TABLE IF EXISTS ingress_action_receipts",
             "DROP TABLE IF EXISTS ingress_batch_evidence",
             "DROP TABLE IF EXISTS ingress_quality_evidence",
+        ),
+    ),
+    PostgresMigration(
+        version=42,
+        name="merge_duplicate_tags",
+        statements=(
+            # Ignores case, simple plurals and separators, except between digits, where 3.1 is not 31.
+            r"""
+            CREATE OR REPLACE FUNCTION memory_tag_key(name TEXT) RETURNS TEXT
+            LANGUAGE sql IMMUTABLE STRICT AS $$
+                SELECT COALESCE(
+                    NULLIF(
+                        regexp_replace(
+                            regexp_replace(lower(name), '([a-z0-9]{2}[a-hj-rtv-z])s(?![a-z0-9])', '\1', 'g'),
+                            '(?<![0-9])[^a-z0-9+#]+|[^a-z0-9+#]+(?![0-9])', '', 'g'
+                        ),
+                        ''
+                    ),
+                    name
+                )
+            $$
+            """,
+            "ALTER TABLE tags ADD COLUMN IF NOT EXISTS key TEXT GENERATED ALWAYS AS (memory_tag_key(name)) STORED",
+            """
+            CREATE TEMP TABLE merged_tags ON COMMIT DROP AS
+            SELECT id, kept_id
+            FROM (
+                SELECT
+                    tags.id,
+                    first_value(tags.id) OVER (
+                        PARTITION BY tags.key
+                        ORDER BY usage.memories DESC, (tags.name = lower(tags.name)) DESC, tags.name
+                    ) AS kept_id
+                FROM tags
+                CROSS JOIN LATERAL (
+                    SELECT count(*) AS memories FROM memory_tags WHERE memory_tags.tag_id = tags.id
+                ) AS usage
+            ) AS ranked
+            WHERE id <> kept_id
+            """,
+            """
+            CREATE TEMP TABLE retagged_memories ON COMMIT DROP AS
+            SELECT DISTINCT memory_tags.memory_id
+            FROM memory_tags
+            JOIN merged_tags ON merged_tags.id = memory_tags.tag_id
+            """,
+            """
+            INSERT INTO memory_tags (memory_id, tag_id)
+            SELECT memory_tags.memory_id, merged_tags.kept_id
+            FROM memory_tags
+            JOIN merged_tags ON merged_tags.id = memory_tags.tag_id
+            ON CONFLICT DO NOTHING
+            """,
+            "DELETE FROM tags USING merged_tags WHERE tags.id = merged_tags.id",
+            """
+            UPDATE memory_search_documents AS document
+            SET tags_text = retagged.tags_text,
+                search_document =
+                    setweight(to_tsvector('simple', COALESCE(document.title, '')), 'A')
+                    || setweight(to_tsvector('simple', COALESCE(document.summary, '')), 'A')
+                    || setweight(to_tsvector('simple', retagged.tags_text), 'B')
+                    || setweight(to_tsvector('simple', COALESCE(document.content, '')), 'C')
+            FROM (
+                SELECT memory_tags.memory_id, string_agg(tags.name, ' ' ORDER BY tags.name) AS tags_text
+                FROM retagged_memories
+                JOIN memory_tags ON memory_tags.memory_id = retagged_memories.memory_id
+                JOIN tags ON tags.id = memory_tags.tag_id
+                GROUP BY memory_tags.memory_id
+            ) AS retagged
+            WHERE document.memory_id = retagged.memory_id
+            """,
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_tags_key ON tags(key)",
         ),
     ),
 )

@@ -40,6 +40,7 @@ from mcp_memory.relational.record_helpers import (
     validate_required_text,
 )
 from mcp_memory.storage.buffered_writer import BufferedWriter
+from mcp_memory.storage.postgres_tags import replace_memory_tags
 from mcp_memory.storage.session import CursorLike, DbConnectionLike, SessionManager
 
 _SUMMARY_UNSET = object()
@@ -310,14 +311,13 @@ class PostgresRelationalMemoryRepository:
                         ),
                     )
                     self._replace_workspace_mappings(cursor, item.memory_id, item.workspace_ids)
-                    self._replace_tag_mappings(cursor, item.memory_id, item.tags)
                     self._upsert_search_document(
                         cursor,
                         memory_id=item.memory_id,
                         title=item.title,
                         summary=item.summary,
                         content=item.content,
-                        tags=item.tags,
+                        tags=replace_memory_tags(cursor, item.memory_id, item.tags),
                     )
             connection.commit()
 
@@ -634,13 +634,11 @@ class PostgresRelationalMemoryRepository:
                         resolved_memory_id,
                         normalize_values(workspace_ids),
                     )
-                if tags is not None:
-                    self._replace_tag_mappings(
-                        cursor,
-                        resolved_memory_id,
-                        normalize_values(tags),
-                    )
-                effective_tags = existing.tags if tags is None else normalize_values(tags)
+                effective_tags = (
+                    existing.tags
+                    if tags is None
+                    else replace_memory_tags(cursor, resolved_memory_id, normalize_values(tags))
+                )
                 self._upsert_search_document(
                     cursor,
                     memory_id=resolved_memory_id,
@@ -1785,22 +1783,6 @@ class PostgresRelationalMemoryRepository:
             cursor.execute(
                 "INSERT INTO memory_workspaces (memory_id, workspace_id) VALUES (%s, %s)",
                 (memory_id, workspace_id),
-            )
-
-    def _replace_tag_mappings(self, cursor: CursorLike, memory_id: str, tags: list[str]) -> None:
-        cursor.execute("DELETE FROM memory_tags WHERE memory_id = %s", (memory_id,))
-        for tag in tags:
-            cursor.execute(
-                "INSERT INTO tags (name) VALUES (%s) ON CONFLICT (name) DO NOTHING",
-                (tag,),
-            )
-            cursor.execute("SELECT id FROM tags WHERE name = %s", (tag,))
-            tag_row = cursor.fetchone()
-            if tag_row is None:
-                continue
-            cursor.execute(
-                "INSERT INTO memory_tags (memory_id, tag_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
-                (memory_id, tag_row[0]),
             )
 
     def _upsert_search_document(

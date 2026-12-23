@@ -50,6 +50,7 @@ from mcp_memory.mutation_history import (
 )
 from mcp_memory.storage.postgres_curation_store import _receipt_from_row
 from mcp_memory.storage.postgres_mutation_history_store import protection_from_row
+from mcp_memory.storage.postgres_tags import replace_memory_tags
 from mcp_memory.storage.session import CursorLike, DbConnectionLike, SessionManager
 
 logger = logging.getLogger(__name__)
@@ -656,11 +657,11 @@ class _PostgresCurationTransaction:
         if int(getattr(self._cursor, "rowcount", 0) or 0) != 1:
             raise CurationActionStaleError(f"record revision changed for {normalized_id!r}")
         self._replace_workspaces(normalized_id, prepared.workspace_ids)
-        self._replace_tags(normalized_id, prepared.tags)
+        tags = replace_memory_tags(self._cursor, normalized_id, prepared.tags)
         self.touched_ids.append(normalized_id)
         self._stage_hook("domain_mutation")
         self._replace_search_document(
-            normalized_id, prepared.title, prepared.summary, prepared.content, prepared.tags
+            normalized_id, prepared.title, prepared.summary, prepared.content, tags
         )
         self._stage_hook("projection_update")
         updated = self.get_memory(normalized_id)
@@ -689,12 +690,12 @@ class _PostgresCurationTransaction:
             ),
         )
         self._replace_workspaces(prepared.memory_id, prepared.workspace_ids)
-        self._replace_tags(prepared.memory_id, prepared.tags)
+        tags = replace_memory_tags(self._cursor, prepared.memory_id, prepared.tags)
         self.touched_ids.append(prepared.memory_id)
         self._new_ids.add(prepared.memory_id)
         self._stage_hook("domain_mutation")
         self._replace_search_document(
-            prepared.memory_id, prepared.title, prepared.summary, prepared.content, prepared.tags
+            prepared.memory_id, prepared.title, prepared.summary, prepared.content, tags
         )
         self._stage_hook("projection_update")
         record = self.get_memory(prepared.memory_id)
@@ -776,18 +777,6 @@ class _PostgresCurationTransaction:
                 "INSERT INTO memory_workspaces (memory_id, workspace_id) VALUES (%s, %s)",
                 (memory_id, workspace_id),
             )
-
-    def _replace_tags(self, memory_id: str, tags: list[str]) -> None:
-        self._cursor.execute("DELETE FROM memory_tags WHERE memory_id = %s", (memory_id,))
-        for tag in tags:
-            self._cursor.execute("INSERT INTO tags (name) VALUES (%s) ON CONFLICT (name) DO NOTHING", (tag,))
-            self._cursor.execute("SELECT id FROM tags WHERE name = %s", (tag,))
-            row = self._cursor.fetchone()
-            if row is not None:
-                self._cursor.execute(
-                    "INSERT INTO memory_tags (memory_id, tag_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
-                    (memory_id, row[0]),
-                )
 
     def _replace_search_document(
         self, memory_id: str, title: str, summary: str | None, content: str, tags: list[str]
