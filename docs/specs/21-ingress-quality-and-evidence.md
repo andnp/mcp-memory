@@ -1,6 +1,6 @@
 # Proposed Design: Ingress Quality and Evidence
 
-**Status:** Proposed design. The ingress evidence modes, replay policy, and admission controls described below were removed; `ingest-system1` writes no ingress evidence or receipts, and retired `ingress_*` keys in existing config files are ignored.
+**Status:** Proposed design. The ingress evidence modes, replay policy, and admission controls described below were removed; `ingest-system1` writes no ingress evidence or receipts, and retired `ingress_*` keys in existing config files are ignored. Migration 41 dropped the ingress evidence tables.
 
 This document defines the next hardening boundary for `ingest-system1`.
 Ingress already has stronger journal claim and recovery semantics than most
