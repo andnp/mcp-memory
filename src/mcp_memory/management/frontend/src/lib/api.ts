@@ -221,13 +221,6 @@ export interface RuntimeLogSummaryResponse {
   by_source: Record<string, number>;
 }
 
-export interface NerdStat {
-  key: string;
-  label: string;
-  value: number;
-  unit: string | null;
-}
-
 export interface CountBucket {
   key: string;
   label: string;
