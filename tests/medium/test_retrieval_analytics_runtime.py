@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from mcp_memory.config import DEFAULT_MODEL_PRICES
 from mcp_memory.management.analytics_reporting import build_nerd_metrics
 from mcp_memory.mcp.runtime import create_runtime
 from mcp_memory.mcp.services import read_memory_record_service, search_memory_records_service
@@ -138,13 +137,7 @@ def test_build_nerd_metrics_includes_retrieval_analytics(monkeypatch, tmp_path: 
         payload = build_nerd_metrics(
             db_manager=runtime.db_manager,
             workspace_id=runtime.workspace_id,
-            task_queue=runtime.task_queue,
-            provider_usage_repo=runtime.provider_usage,
-            model_prices=DEFAULT_MODEL_PRICES,
             config=runtime.config,
-            ai_json_provider=runtime.ai_json_provider,
-            ai_provider_registry=runtime.ai_provider_registry,
-            relational_search=runtime.relational_search,
             window_hours=24,
             bucket_minutes=60,
             now=time.time() + 1.0,

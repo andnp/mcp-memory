@@ -108,7 +108,6 @@ class ManagementService:
         capabilities = ctx if is_composed_capabilities else ManagementRuntimeCapabilities.from_context(ctx)
         memory = capabilities.memory
         mutation = capabilities.mutation
-        provider = capabilities.provider
         resources = (
             ManagementContextResources.from_capabilities(capabilities)
             if is_composed_capabilities
@@ -178,22 +177,11 @@ class ManagementService:
                 query_adapter=query_adapter,
             )
         )
-        self._ai_json_provider = provider.ai_json_provider
-        self._ai_provider_registry = provider.ai_provider_registry or {}
         self._analytics_service = AnalyticsService(
             AnalyticsServiceDependencies(
                 db_manager=self._db_manager,
                 workspace_id=self._workspace_id,
-                task_queue=self._task_queue,
-                provider_usage_repo=self._provider_usage,
                 config=self._config,
-                ai_json_provider=self._ai_json_provider,
-                ai_provider_registry=self._ai_provider_registry,
-                relational_search=self._relational_search,
-                model_prices=(
-                    DEFAULT_MODEL_PRICES if self._config is None else self._config.pricing.models
-                ),
-                search_health=self._search_health,
             )
         )
         self._task_administration_service = TaskAdministrationService(

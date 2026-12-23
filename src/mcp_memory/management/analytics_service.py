@@ -3,9 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from mcp_memory.application.ports import MemorySearchPort
-from mcp_memory.config import ModelPrice
-from mcp_memory.core.ports import SearchHealthPort
 from mcp_memory.management.agent_run_reporting import build_recent_agent_runs
 from mcp_memory.management.analytics_reporting import build_nerd_metrics
 from mcp_memory.management.models import (
@@ -77,14 +74,7 @@ _QUALITY_CLEANUP_RECOMMENDATIONS: dict[str, tuple[str, str, int]] = {
 class AnalyticsServiceDependencies:
     db_manager: Any
     workspace_id: str | None
-    task_queue: Any
-    provider_usage_repo: Any
     config: Any
-    ai_json_provider: Any
-    ai_provider_registry: Any
-    relational_search: MemorySearchPort | None
-    model_prices: dict[str, ModelPrice]
-    search_health: SearchHealthPort | None = None
 
 
 class AnalyticsService:
@@ -137,14 +127,7 @@ class AnalyticsService:
             db_manager=dependencies.db_manager,
             query_adapter=query_adapter,
             workspace_id=effective_workspace_id,
-            task_queue=dependencies.task_queue,
-            provider_usage_repo=dependencies.provider_usage_repo,
-            model_prices=dependencies.model_prices,
             config=dependencies.config,
-            ai_json_provider=dependencies.ai_json_provider,
-            ai_provider_registry=dependencies.ai_provider_registry,
-            relational_search=dependencies.relational_search,
-            search_health=dependencies.search_health,
             window_hours=window_hours,
             bucket_minutes=bucket_minutes,
             now=now,
